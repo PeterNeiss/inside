@@ -173,6 +173,22 @@ TEST(BigGridTest, math_grid_ops) {
     static_assert(lower_of<decltype(math::floor(x))> == -4);
 }
 
+// A point past 64 bits plus an inside on a small grid: the sum's index is counted in the wrapping work type,
+// where the point enters as its residue modulo 2^64, while compiling too (it was a cast that did not fit).
+TEST(BigGridTest, big_point_and_small_inside_in_a_constant) {
+    using X = id<"[0..9]">;
+    using Y = id<key{grid{0, 0x1p80_g, 0x1p70_g}}>; // a notch past 64 bits
+    constexpr X c{3};
+    static_assert(0x1p99_q + c == 0x1p99_q + 3_q && (0x1p99_q + c) - 0x1p99_q == 3);
+    static_assert(-0x1p99_q + c == 3_q - 0x1p99_q);
+    static_assert(0x1p99_q * c == 3_q * 0x1p99_q && c * 0x1p70_q - c * 0x1p70_q == 0);
+    constexpr Y y{0x1p71_q};
+    static_assert(y + c == 0x1p71_q + 3_q && c - y == 3_q - 0x1p71_q);
+    const X x{test::at_run_time(c)};
+    EXPECT_EQ(to_string(0x1p99_q + x), "633825300114114700748351602691");
+    EXPECT_TRUE(Y{0x1p72_q} + x - Y{0x1p72_q} == 3);
+}
+
 TEST(BigGridTest, big_and_small_points) {
     // Points past 64 bits, in either direction.
     constexpr auto big  = 0x1p100_q;

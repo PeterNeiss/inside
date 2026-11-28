@@ -8468,6 +8468,9 @@ namespace ins::detail
   }();
 
   // x's value in Units, an integer: the unit divides x's notch and Lower, or x's value for a point.
+  // W holds every value involved, or is the wrapping work type (wrap_work_t), where they count modulo 2^bits:
+  // a constant of the grids enters as truncate_to<W>, the exact value when it fits and its residue when it does
+  // not (a point 2^99 plus an inside on [0, 9]: the sum's index is exact however the terms wrapped).
   template <typename W, grid_number Unit, insidable X>
   constexpr W value_in_units(const X& x) noexcept
   {
@@ -8475,7 +8478,7 @@ namespace ins::detail
     if constexpr (point_grid<X>)
     {
       constexpr grid_int q{exact_quotient(lower_of<X>, Unit)};
-      return static_cast<W>(q);
+      return q.truncate_to<W>();
     }
     else if constexpr (!anchored<X>)
     {
@@ -8487,7 +8490,7 @@ namespace ins::detail
       {
         using U = std::make_unsigned_t<W>;
         return static_cast<W>(static_cast<U>(base.truncate_to<W>())
-                              + static_cast<U>(x.raw()) * static_cast<U>(static_cast<W>(scale)));
+                              + static_cast<U>(x.raw()) * static_cast<U>(scale.truncate_to<W>()));
       }
       else
         return static_cast<W>(base) + static_cast<W>(x.raw()) * static_cast<W>(scale);
@@ -8498,7 +8501,7 @@ namespace ins::detail
       if constexpr (scale == grid_int{1})
         return value_index<W>(x);
       else
-        return value_index<W>(x) * static_cast<W>(scale);
+        return value_index<W>(x) * scale.truncate_to<W>();
     }
   }
 
