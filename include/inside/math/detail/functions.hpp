@@ -86,7 +86,7 @@ namespace ins::math::detail
     if (!s.HasNotch && s.Flags == 0)
       return r;
     const policy_flag f{override_flags(r, s.Flags)};
-    return (s.Flags & (mode_bits | snap)) != 0 ? f : with_default_rounding(f);
+    return has_flag(s.Flags, snap) ? f : with_default_rounding(f); // (every mode carries snap)
   }
   template <insidable R, out_spec S>
   using with_spec_flags_t = id<key{grid_of<R>, spec_flags(policy_of<R>, S)}>;

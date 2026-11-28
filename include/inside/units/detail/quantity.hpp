@@ -69,9 +69,7 @@ namespace ins
     consteval bool runtime_store_with()
     {
       using A = std::remove_cvref_t<N>;
-      using P = std::remove_cvref_t<Pol>;
-      constexpr policy_flag F{override_flags(policy_of<Rep>, policy_of<P>)};
-      return insidable<A> || store_proven<with_flags_t<Rep, F>, A, F> || reports_into_errc<P>;
+      return insidable<A> || store_proven_with<Rep, A, Pol>;
     }
   } // namespace detail
 
@@ -533,25 +531,22 @@ namespace ins
     consteval id(C, Tag u, Pol&&... pol) : id(ins::detail::point_of_t<C>{}, u, std::forward<Pol>(pol)...) {}
     // A one-shot policy for this store, as for an inside:
     // a flag or make_policy<F>(ec) (Q{v, si::metre, clamp}, Q{q, round_floor}).
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::number_in_tag<id, V, Tag>
-           && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-           && (detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::number_in_tag<id, V, Tag>
+            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
+            && (detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
     constexpr id(V&& v, Tag, Pol&& pol)
       : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::number_in_tag<id, V, Tag>
-           && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-           && (!detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::number_in_tag<id, V, Tag>
+            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
+            && (!detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
     consteval id(V&& v, Tag, Pol&& pol)
       : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
     // x a quantity, converted to R's unit exactly first.
-    template <class X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::castable_from<id, X>
-           && std::constructible_from<Rep, decltype(detail::number_in<id>(std::declval<const X&>())), Pol>
+    template <class X, ins::detail::one_shot_policy Pol>
+      requires detail::castable_from<id, X>
+            && std::constructible_from<Rep, decltype(detail::number_in<id>(std::declval<const X&>())), Pol>
     constexpr id(const X& x, Pol&& pol)
       : holder(Rep(detail::number_in<id>(x), std::forward<Pol>(pol))) {}
 
@@ -560,9 +555,8 @@ namespace ins
       requires detail::bare_number_for<id, V>
     id(V&&) = delete ("units: a number alone has no unit - write Q{42, si::metre}, or "
                                   "42_q * si::metre");
-    template <class V, class Pol>
-      requires(ins::detail::flag_like<std::remove_cvref_t<Pol>> || ins::detail::policy_like<std::remove_cvref_t<Pol>>)
-           && detail::bare_number_for<id, V>
+    template <class V, ins::detail::one_shot_policy Pol>
+      requires detail::bare_number_for<id, V>
     id(V&&, Pol&&) = delete ("units: a number alone has no unit - write Q{v, si::metre, clamp}");
     // A plain number in another unit of the quantity:
     // minutes{90, si::second} is stored once, onto Rep's grid in seconds, and converts exactly.
@@ -578,19 +572,17 @@ namespace ins
             && (!detail::runtime_store<detail::twin_t<id, Tag>, V>())
     consteval id(V&& v, Tag)
       : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::raw_in_twin<id, V, Tag>
-           && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-           && (detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::raw_in_twin<id, V, Tag>
+            && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
+            && (detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
     constexpr id(V&& v, Tag, Pol&& pol)
       : holder(detail::from_twin<id, Tag>(
           detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::raw_in_twin<id, V, Tag>
-           && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-           && (!detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::raw_in_twin<id, V, Tag>
+            && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
+            && (!detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
     consteval id(V&& v, Tag, Pol&& pol)
       : holder(detail::from_twin<id, Tag>(
           detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}

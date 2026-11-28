@@ -96,6 +96,10 @@ namespace ins
     template <typename T>
     concept policy_like = is_policy_v<std::remove_cvref_t<T>>;
 
+    // A call's one-shot policy: a flag (clamp, round_ceil) or a call_policy (make_policy<F>(ec)).
+    template <typename T>
+    concept one_shot_policy = flag_like<T> || policy_like<T>;
+
     // policy_of<call_policy<F, E>> is F,
     // so the value+policy constructor and policy_ref's conversion fold the call's flags into their
     // inside_assignable check: a one-shot clamp or rounding relaxes the constraint it enables.

@@ -277,13 +277,6 @@ namespace ins
       store_value(value, make_policy<P>());
     }
 
-    // A one-shot policy Pol's flags over this type's (detail::override_flags),
-    // and this type's twin under them: the same grid, so the raw carries over.
-    template <class Pol>
-    static constexpr policy_flag flags_with = detail::override_flags(P, policy_of<Pol>);
-    template <class Pol>
-    using twin_with = id<key{G, flags_with<Pol>}>;
-
   public:
     // (Raw starts at the default value: a store that fails leaves its target unchanged,
     // and a store that rounds a fine double starts from the destination's value,
@@ -314,45 +307,26 @@ namespace ins
     // One-shot policy: a flag or make_policy<F>(ec) for this store.
     // Its rounding mode replaces the type's and its clamp or wrap the type's range handling
     // (detail::override_flags): T{v, clamp | round_ceil} saturates and rounds up whatever T declares.
-    // The store runs on twin_with<Pol>. If it reports an error (ec mode), the inside keeps its default value.
-    template <detail::numeric A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> || detail::reports_into_errc<Pol>)
+    // The store runs on detail::twin_with<id, Pol>. If it reports an error (ec mode), the inside keeps its default
+    // value.
+    template <detail::numeric A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && detail::store_proven_with<id, A, Pol>
     constexpr id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <detail::numeric A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (!detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> && !detail::reports_into_errc<Pol>
-               && !insidable<A>)
+    template <detail::numeric A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>) && (!insidable<A>)
     consteval id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <insidable A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (!detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> && !detail::reports_into_errc<Pol>)
+    template <insidable A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>)
     id(A, Pol&&) = delete ("inside: the source's values may fall outside this grid, or off its notch, at run "
                                "time - store with clamp, wrap or a rounding mode, report with T::try_make(v) or "
                                "make_policy<F>(ec), or unsafe");
 
-  private:
-    // The one-shot store of the policy constructors:
-    // on the twin of this type under the call's flags (the same grid, so the raw carries over).
-    template <detail::numeric A, typename Pol>
-    constexpr void store_with(const A& value, Pol& pol)
-    {
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      id<key{G, O}> twin;
-      detail::assignment<id<key{G, O}>, A>::assign(twin, value, detail::with_flags<O>(pol));
-      Raw = twin.raw();
-    }
-
-  public:
     // No error-code constructor:
     // a construction that can fail is try_make(value), which returns expected<inside, error>.
     // This overload only turns inside x(value, ec) into a readable error
@@ -391,27 +365,32 @@ namespace ins
     {
       detail::assign_grid_number(*this, value, make_policy<P>());
     }
-    template <std::same_as<grid_number> V, class Pol>
-      requires(detail::policy_like<Pol> || detail::flag_like<Pol>) && detail::reports_into_errc<Pol>
+    template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
+      requires detail::reports_into_errc<Pol>
     constexpr id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
-      store_grid_number_with(value, pol);
+      store_with(value, pol);
     }
-    template <std::same_as<grid_number> V, class Pol>
-      requires(detail::policy_like<Pol> || detail::flag_like<Pol>) && (!detail::reports_into_errc<Pol>)
+    template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
+      requires(!detail::reports_into_errc<Pol>)
     consteval id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
-      store_grid_number_with(value, pol);
+      store_with(value, pol);
     }
     // (x = N - 1 runs the constructor above, then the copy assignment.)
 
   private:
-    template <class Pol>
-    constexpr void store_grid_number_with(const grid_number& value, Pol& pol)
+    // The one-shot store of the policy constructors: on detail::twin_with<id, Pol>, the same grid, so the raw
+    // carries over.
+    template <typename A, typename Pol>
+    constexpr void store_with(const A& value, Pol& pol)
     {
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      id<key{G, O}> twin;
-      detail::assign_grid_number(twin, value, detail::with_flags<O>(pol));
+      constexpr policy_flag O{detail::flags_with<id, Pol>};
+      id<key{G, O}>         twin;
+      if constexpr (std::same_as<A, grid_number>)
+        detail::assign_grid_number(twin, value, detail::with_flags<O>(pol));
+      else
+        detail::assignment<id<key{G, O}>, A>::assign(twin, value, detail::with_flags<O>(pol));
       Raw = twin.raw();
     }
 
@@ -728,7 +707,7 @@ namespace ins
     // Its raw has this raw's type, so on an index raw it is a copy; on a value raw, one subtraction.
     // T::from_step(i) goes back.
     [[nodiscard]] constexpr auto step() const noexcept
-      requires(G.Notch != 0 || G.Lower == G.Upper)
+      requires(!detail::continuous_grid(G))
     {
       using I = id<key{detail::index_grid(G)}>;
       if constexpr (detail::point_storage<id>)
@@ -772,7 +751,7 @@ namespace ins
     // else a store checked by T's policy, or by a one-shot policy
     // (clamp saturates at the ends, wrap folds onto the indices).
     template <insidable I>
-      requires detail::integer_lattice<I> && (G.Notch != 0 || G.Lower == G.Upper)
+      requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     // (A step that may fall outside 0 … step_count: a std::expected.)
     [[nodiscard]] static constexpr auto from_step(const I& i)
     {
@@ -788,17 +767,16 @@ namespace ins
       else
         return detail::stored<id>(step_value(i));
     }
-    template <insidable I, typename Pol>
-      requires detail::integer_lattice<I> && (G.Notch != 0 || G.Lower == G.Upper)
-            && (detail::flag_like<Pol> || detail::policy_like<Pol>)
+    template <insidable I, detail::one_shot_policy Pol>
+      requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(const I& i, Pol&& pol)
     {
       using V = decltype(step_value(i));
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      if constexpr (detail::store_proven<id<key{G, O}>, V, O> || detail::reports_into_errc<Pol>)
+      if constexpr (detail::store_proven_with<id, V, Pol>)
         return id{step_value(i), std::forward<Pol>(pol)};
       else
-        return detail::try_store<id, O>([&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
+        return detail::try_store<id, detail::flags_with<id, Pol>>(
+          [&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
     }
 #define INSIDE_WHY_from_index \
   "inside: from_step(i) takes a notch index - an inside on the integers (step_t<T>, 3_q) or a builtin integer"
@@ -810,7 +788,7 @@ namespace ins
     static id from_step(const I&, Pol&&) = delete (INSIDE_WHY_from_index);
 #undef INSIDE_WHY_from_index
     template <std::integral T>
-      requires(G.Notch != 0 || G.Lower == G.Upper)
+      requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i)
     {
       // A builtin step: compare it with the step count, then it is the slot.
@@ -826,9 +804,8 @@ namespace ins
       else
         return from_step(as_step_inside(i));
     }
-    template <std::integral T, typename Pol>
-      requires(G.Notch != 0 || G.Lower == G.Upper)
-           && (detail::flag_like<Pol> || detail::policy_like<Pol>)
+    template <std::integral T, detail::one_shot_policy Pol>
+      requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i, Pol&& pol)
     {
       return from_step(as_step_inside(i), std::forward<Pol>(pol));
@@ -1501,11 +1478,11 @@ namespace ins
   // - step_count_of<T>: (Upper − Lower)/Notch as a point of 0 bytes, the largest index,
   //   one less than the number of values.
   template <insidable T>
-    requires(notch_of<T> != 0 || lower_of<T> == upper_of<T>)
+    requires(!detail::continuous_grid(grid_of<T>))
   using step_t = id<key{detail::index_grid(grid_of<T>)}>;
 
   template <insidable T>
-    requires(notch_of<T> != 0 || lower_of<T> == upper_of<T>)
+    requires(!detail::continuous_grid(grid_of<T>))
   inline constexpr auto step_count_of = detail::point_v<grid_number{grid_of<T>.step_count()}>;
 
   // The _q literal: a compile-time point id<key{grid{V}}> from a numeric literal.
@@ -1554,15 +1531,22 @@ namespace ins
 // A cursor is a bidirectional iterator: it steps by ++/--, *t reads its value, and end(t) is its sentinel.
 // Not random access: t - u is arithmetic, an inside, not a distance.
 // Plain insides get no traits, so they stay numbers.
+namespace ins::detail
+{
+  // A cursor's key: an inside key whose policy carries the cursor's mark.
+  template <key K>
+  concept cursor_key = inside_key<K> && has_flag(key_policy<K>, cursor_marker);
+} // namespace ins::detail
+
 template <ins::key K>
-  requires(ins::detail::inside_key<K> && ins::has_flag(ins::detail::key_policy<K>, ins::detail::cursor_marker))
+  requires ins::detail::cursor_key<K>
 struct std::incrementable_traits<ins::id<K>>
 {
   using difference_type = std::ptrdiff_t;
 };
 
 template <ins::key K>
-  requires(ins::detail::inside_key<K> && ins::has_flag(ins::detail::key_policy<K>, ins::detail::cursor_marker))
+  requires ins::detail::cursor_key<K>
 struct std::indirectly_readable_traits<ins::id<K>>
 {
   using value_type = ins::detail::cursor_value_t<ins::id<K>>;

@@ -233,6 +233,9 @@ namespace ins
     concept wrap_action = is_wrap_action<std::remove_cvref_t<T>>::value;
     template <typename T>
     concept error_action = is_error_action<std::remove_cvref_t<T>>::value;
+    // No clamp or wrap hook (no action, or on_error's): a store takes the endpoint or folds without calling one.
+    template <typename T>
+    concept no_range_hook = !clamp_action<T> && !wrap_action<T>;
 
     // implied_flags<A>: the single source of truth for "this action requires these policy bits".
     // Used by inside::on_*.

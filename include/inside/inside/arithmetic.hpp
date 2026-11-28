@@ -137,7 +137,7 @@ namespace ins
     {
       if constexpr (sizeof...(Args) == 0)
         return none;
-      else if constexpr (policy_like<std::remove_cvref_t<Args...[0]>> || flag_like<Args...[0]>)
+      else if constexpr (one_shot_policy<Args...[0]>)
         return policy_of<Args...[0]>;
       else if constexpr (std::same_as<Args...[0], error&>)
         return checked;

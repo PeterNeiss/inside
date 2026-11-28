@@ -673,8 +673,8 @@ namespace ins
     constexpr explicit(!embeds_implicitly<X>()) multivector(const X& x) : P{embed(x)} {}
 
     // The same with a one-shot policy for each part's store: {x, clamp}.
-    template <multivector_like X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>) && (embeds<X, Pol>())
+    template <multivector_like X, ins::detail::one_shot_policy Pol>
+      requires(embeds<X, Pol>())
     constexpr multivector(const X& x, const Pol& pol) : P{embed(x, pol)} {}
 
     [[nodiscard]] constexpr const parts_type& parts() const noexcept { return P; }

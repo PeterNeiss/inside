@@ -294,21 +294,9 @@ namespace ins::detail
       requires raw_integer<T>
     [[nodiscard]] constexpr bool fits() const
     {
-      constexpr bool is_signed = []
-      {
-        if constexpr (std::integral<T>)
-          return std::is_signed_v<T>;
-        else
-          return T::is_signed;
-      }();
-      constexpr int digits = []
-      {
-        if constexpr (std::integral<T>)
-          return std::numeric_limits<T>::digits;
-        else
-          return T::bits - (T::is_signed ? 1 : 0);
-      }();
-      const int bw{bit_width()};
+      constexpr bool is_signed{std::numeric_limits<T>::is_signed};
+      constexpr int  digits{std::numeric_limits<T>::digits};
+      const int      bw{bit_width()};
       if (!Negative)
         return bw <= digits;
       const bool power_of_two{

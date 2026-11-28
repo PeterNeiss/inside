@@ -161,13 +161,12 @@ namespace ins::detail
         {
           // Past a limit: a clamp stores the endpoint (rounding first would land there too);
           // a wrap folds an exact slot.
-          if constexpr (uses_flag<L, P, clamp> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>)
+          if constexpr (uses_flag<L, P, clamp> && no_range_hook<A>)
           {
             lhs = L::from_raw(endpoint_raw<L>(n < nlo), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, wrap> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && codec_fold<L>)
+          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && codec_fold<L>)
           {
             // n and n + S·period land on the same slot: reduce n by j whole S·periods first.
             // The slot (n·K − M)/S moves by j·period·K, a whole number of periods, so the fold is the same;
@@ -242,7 +241,7 @@ namespace ins::detail
                   if (handle_out_of_range(lhs, rhs, policy, action))
                     return lhs;
                 }
-                else if constexpr (q_format_fold<L, R> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
+                else if constexpr (q_format_fold<L, R> && no_range_hook<A>
                                    && (uses_flag<L, P, clamp> || uses_flag<L, P, wrap>))
                 {
                   // A 1/K notch over integer limits: the clamp is an endpoint,
@@ -1208,14 +1207,12 @@ namespace ins::detail
             lhs = L::from_raw(static_cast<raw_t<L>>(raw), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, clamp> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && !wide_valued<L>)
+          else if constexpr (uses_flag<L, P, clamp> && no_range_hook<A> && !wide_valued<L>)
           {
             lhs = L::from_raw(endpoint_raw<L>(raw < static_cast<W>(raw_lo_exact<L>)), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, wrap> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && !wide_valued<L>
+          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && !wide_valued<L>
                              && max_index_of<L> < std::uint64_t{std::numeric_limits<std::int64_t>::max()})
           {
             // A wrap folds the slot raw − raw_lo (the period fits int64):

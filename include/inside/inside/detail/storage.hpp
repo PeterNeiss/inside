@@ -217,17 +217,16 @@ namespace ins::detail
   inline constexpr bool integer_notch =
     grid_denominator(G.Notch) == grid_int{1} && G.Notch != 0 && grid_denominator(G.Lower) == grid_int{1};
 
+  // Every value an integer: an integer lattice or an integer point (see integer_limits below).
+  template <grid G>
+  inline constexpr bool integer_grid =
+    integer_notch<G> || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1});
+  template <insidable B>
+  inline constexpr bool integer_lattice = integer_grid<grid_of<B>>;
+
   // An index grid: every value an integer from 0 up, within int64.
   template <grid G>
-  inline constexpr bool index_shaped =
-    (integer_notch<G>
-     || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1}))
-    && !(G.Lower < 0) && fits_int64(G.interval());
-
-  // Every value an integer: an integer lattice or an integer point (see integer_limits below).
-  template <insidable B>
-  inline constexpr bool integer_lattice =
-    integer_notch<grid_of<B>> || (lower_of<B> == upper_of<B> && grid_denominator(lower_of<B>) == grid_int{1});
+  inline constexpr bool index_shaped = integer_grid<G> && !(G.Lower < 0) && fits_int64(G.interval());
 
   // Only the type conversion, no change of value representation.
   template <insidable B>

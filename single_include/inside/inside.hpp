@@ -3265,21 +3265,9 @@ namespace ins::detail
       requires raw_integer<T>
     [[nodiscard]] constexpr bool fits() const
     {
-      constexpr bool is_signed = []
-      {
-        if constexpr (std::integral<T>)
-          return std::is_signed_v<T>;
-        else
-          return T::is_signed;
-      }();
-      constexpr int digits = []
-      {
-        if constexpr (std::integral<T>)
-          return std::numeric_limits<T>::digits;
-        else
-          return T::bits - (T::is_signed ? 1 : 0);
-      }();
-      const int bw{bit_width()};
+      constexpr bool is_signed{std::numeric_limits<T>::is_signed};
+      constexpr int  digits{std::numeric_limits<T>::digits};
+      const int      bw{bit_width()};
       if (!Negative)
         return bw <= digits;
       const bool power_of_two{
@@ -4626,6 +4614,9 @@ namespace ins
     concept wrap_action = is_wrap_action<std::remove_cvref_t<T>>::value;
     template <typename T>
     concept error_action = is_error_action<std::remove_cvref_t<T>>::value;
+    // No clamp or wrap hook (no action, or on_error's): a store takes the endpoint or folds without calling one.
+    template <typename T>
+    concept no_range_hook = !clamp_action<T> && !wrap_action<T>;
 
     // implied_flags<A>: the single source of truth for "this action requires these policy bits".
     // Used by inside::on_*.
@@ -6449,6 +6440,10 @@ namespace ins
     template <typename T>
     concept policy_like = is_policy_v<std::remove_cvref_t<T>>;
 
+    // A call's one-shot policy: a flag (clamp, round_ceil) or a call_policy (make_policy<F>(ec)).
+    template <typename T>
+    concept one_shot_policy = flag_like<T> || policy_like<T>;
+
     // policy_of<call_policy<F, E>> is F,
     // so the value+policy constructor and policy_ref's conversion fold the call's flags into their
     // inside_assignable check: a one-shot clamp or rounding relaxes the constraint it enables.
@@ -6711,17 +6706,16 @@ namespace ins::detail
   inline constexpr bool integer_notch =
     grid_denominator(G.Notch) == grid_int{1} && G.Notch != 0 && grid_denominator(G.Lower) == grid_int{1};
 
+  // Every value an integer: an integer lattice or an integer point (see integer_limits below).
+  template <grid G>
+  inline constexpr bool integer_grid =
+    integer_notch<G> || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1});
+  template <insidable B>
+  inline constexpr bool integer_lattice = integer_grid<grid_of<B>>;
+
   // An index grid: every value an integer from 0 up, within int64.
   template <grid G>
-  inline constexpr bool index_shaped =
-    (integer_notch<G>
-     || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1}))
-    && !(G.Lower < 0) && fits_int64(G.interval());
-
-  // Every value an integer: an integer lattice or an integer point (see integer_limits below).
-  template <insidable B>
-  inline constexpr bool integer_lattice =
-    integer_notch<grid_of<B>> || (lower_of<B> == upper_of<B> && grid_denominator(lower_of<B>) == grid_int{1});
+  inline constexpr bool index_shaped = integer_grid<G> && !(G.Lower < 0) && fits_int64(G.interval());
 
   // Only the type conversion, no change of value representation.
   template <insidable B>
@@ -7561,6 +7555,15 @@ namespace ins
       || (values_in_range<L, R, policy_of<L> | P>()
           && (has_flag(policy_of<L> | P, snap) || values_on_lattice<L, R>()));
 
+    // A store under a call's one-shot policy Pol runs on L's twin under Pol's flags over L's (override_flags):
+    // the same grid, so the raw carries over. It is proven there by the grids, or Pol reports into an error&.
+    template <typename L, typename Pol>
+    inline constexpr policy_flag flags_with = override_flags(policy_of<L>, policy_of<Pol>);
+    template <typename L, typename Pol>
+    using twin_with = with_flags_t<L, flags_with<L, Pol>>;
+    template <typename L, typename R, typename Pol>
+    concept store_proven_with = store_proven<twin_with<L, Pol>, R, flags_with<L, Pol>> || reports_into_errc<Pol>;
+
     // R's notch for a diagnostic (0 for a non-inside, which never fails there).
     template <typename R>
     consteval grid_number notch_or_zero()
@@ -7580,6 +7583,13 @@ namespace ins
   template <typename L, typename R, policy_flag P = checked>
   concept inside_assignable =
     detail::numeric<R> && detail::assign_intervals_ok<L, R, P> && detail::assign_notch_ok<L, R, P>;
+
+  namespace detail
+  {
+    // R assigns to L under a call's one-shot policy Pol (store_proven_with's twin).
+    template <typename L, typename R, typename Pol>
+    concept assignable_with = inside_assignable<twin_with<L, Pol>, R, flags_with<L, Pol>>;
+  } // namespace detail
 
   // Diagnostic helper: instantiating `inside_assignable_why<L,R,P>` fires a named static_assert per failed clause,
   // with the two grids' intervals and notches.
@@ -9224,13 +9234,12 @@ namespace ins::detail
         {
           // Past a limit: a clamp stores the endpoint (rounding first would land there too);
           // a wrap folds an exact slot.
-          if constexpr (uses_flag<L, P, clamp> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>)
+          if constexpr (uses_flag<L, P, clamp> && no_range_hook<A>)
           {
             lhs = L::from_raw(endpoint_raw<L>(n < nlo), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, wrap> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && codec_fold<L>)
+          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && codec_fold<L>)
           {
             // n and n + S·period land on the same slot: reduce n by j whole S·periods first.
             // The slot (n·K − M)/S moves by j·period·K, a whole number of periods, so the fold is the same;
@@ -9305,7 +9314,7 @@ namespace ins::detail
                   if (handle_out_of_range(lhs, rhs, policy, action))
                     return lhs;
                 }
-                else if constexpr (q_format_fold<L, R> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
+                else if constexpr (q_format_fold<L, R> && no_range_hook<A>
                                    && (uses_flag<L, P, clamp> || uses_flag<L, P, wrap>))
                 {
                   // A 1/K notch over integer limits: the clamp is an endpoint,
@@ -10271,14 +10280,12 @@ namespace ins::detail
             lhs = L::from_raw(static_cast<raw_t<L>>(raw), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, clamp> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && !wide_valued<L>)
+          else if constexpr (uses_flag<L, P, clamp> && no_range_hook<A> && !wide_valued<L>)
           {
             lhs = L::from_raw(endpoint_raw<L>(raw < static_cast<W>(raw_lo_exact<L>)), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, wrap> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && !wide_valued<L>
+          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && !wide_valued<L>
                              && max_index_of<L> < std::uint64_t{std::numeric_limits<std::int64_t>::max()})
           {
             // A wrap folds the slot raw − raw_lo (the period fits int64):
@@ -10993,12 +11000,16 @@ namespace ins::detail
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool integer_wide_ops = integer_ops<L, R, F> && !integer_native_ops<L, R, F>;
 
+  // A divisor grid other than the point 0, which has no quotient and no remainder.
+  template <insidable R>
+  inline constexpr bool nonzero_divisor_grid = lower_of<R> != 0 || upper_of<R> != 0;
+
   // Whether l / r, l % r and divmod have a result under the flags F,
   // as the constraints of div, mod, divmod and their operators:
   // the quotient grid exists (no zero divisor grid), and the remainder needs integer-valued grids.
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool div_defined = (integer_native_ops<L, R, F> || integer_wide_ops<L, R, F>)
-                                        ? lower_of<R> != 0 || upper_of<R> != 0
+                                        ? nonzero_divisor_grid<R>
                                         : grid_quotient_fits(grid_of<L>, grid_of<R>);
 
   // The remainder on notched grids that are not both integer:
@@ -11015,12 +11026,11 @@ namespace ins::detail
   // A zero divisor grid has no remainder grid: |r| < |b| holds no value.
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool mod_defined =
-    (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && (lower_of<R> != 0 || upper_of<R> != 0);
+    (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && nonzero_divisor_grid<R>;
 
   template <insidable L, insidable R, policy_flag F>
-  inline constexpr bool divmod_defined = integer_ops<L, R, F | snap>
-                                           ? div_defined<L, R, F | snap>
-                                           : lattice_mod_ops<L, R> && (lower_of<R> != 0 || upper_of<R> != 0);
+  inline constexpr bool divmod_defined = integer_ops<L, R, F | snap> ? div_defined<L, R, F | snap>
+                                                                     : lattice_mod_ops<L, R> && nonzero_divisor_grid<R>;
 
   // The native div and mod paths (they need snap) take their mode from the combined flags by rounding_of
   // (policy_flag.hpp), the one precedence every rounding path shares; snap alone truncates toward zero.
@@ -12166,13 +12176,6 @@ namespace ins
       store_value(value, make_policy<P>());
     }
 
-    // A one-shot policy Pol's flags over this type's (detail::override_flags),
-    // and this type's twin under them: the same grid, so the raw carries over.
-    template <class Pol>
-    static constexpr policy_flag flags_with = detail::override_flags(P, policy_of<Pol>);
-    template <class Pol>
-    using twin_with = id<key{G, flags_with<Pol>}>;
-
   public:
     // (Raw starts at the default value: a store that fails leaves its target unchanged,
     // and a store that rounds a fine double starts from the destination's value,
@@ -12203,45 +12206,26 @@ namespace ins
     // One-shot policy: a flag or make_policy<F>(ec) for this store.
     // Its rounding mode replaces the type's and its clamp or wrap the type's range handling
     // (detail::override_flags): T{v, clamp | round_ceil} saturates and rounds up whatever T declares.
-    // The store runs on twin_with<Pol>. If it reports an error (ec mode), the inside keeps its default value.
-    template <detail::numeric A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> || detail::reports_into_errc<Pol>)
+    // The store runs on detail::twin_with<id, Pol>. If it reports an error (ec mode), the inside keeps its default
+    // value.
+    template <detail::numeric A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && detail::store_proven_with<id, A, Pol>
     constexpr id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <detail::numeric A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (!detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> && !detail::reports_into_errc<Pol>
-               && !insidable<A>)
+    template <detail::numeric A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>) && (!insidable<A>)
     consteval id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <insidable A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (!detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> && !detail::reports_into_errc<Pol>)
+    template <insidable A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>)
     id(A, Pol&&) = delete ("inside: the source's values may fall outside this grid, or off its notch, at run "
                                "time - store with clamp, wrap or a rounding mode, report with T::try_make(v) or "
                                "make_policy<F>(ec), or unsafe");
 
-  private:
-    // The one-shot store of the policy constructors:
-    // on the twin of this type under the call's flags (the same grid, so the raw carries over).
-    template <detail::numeric A, typename Pol>
-    constexpr void store_with(const A& value, Pol& pol)
-    {
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      id<key{G, O}> twin;
-      detail::assignment<id<key{G, O}>, A>::assign(twin, value, detail::with_flags<O>(pol));
-      Raw = twin.raw();
-    }
-
-  public:
     // No error-code constructor:
     // a construction that can fail is try_make(value), which returns expected<inside, error>.
     // This overload only turns inside x(value, ec) into a readable error
@@ -12280,27 +12264,32 @@ namespace ins
     {
       detail::assign_grid_number(*this, value, make_policy<P>());
     }
-    template <std::same_as<grid_number> V, class Pol>
-      requires(detail::policy_like<Pol> || detail::flag_like<Pol>) && detail::reports_into_errc<Pol>
+    template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
+      requires detail::reports_into_errc<Pol>
     constexpr id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
-      store_grid_number_with(value, pol);
+      store_with(value, pol);
     }
-    template <std::same_as<grid_number> V, class Pol>
-      requires(detail::policy_like<Pol> || detail::flag_like<Pol>) && (!detail::reports_into_errc<Pol>)
+    template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
+      requires(!detail::reports_into_errc<Pol>)
     consteval id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
-      store_grid_number_with(value, pol);
+      store_with(value, pol);
     }
     // (x = N - 1 runs the constructor above, then the copy assignment.)
 
   private:
-    template <class Pol>
-    constexpr void store_grid_number_with(const grid_number& value, Pol& pol)
+    // The one-shot store of the policy constructors: on detail::twin_with<id, Pol>, the same grid, so the raw
+    // carries over.
+    template <typename A, typename Pol>
+    constexpr void store_with(const A& value, Pol& pol)
     {
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      id<key{G, O}> twin;
-      detail::assign_grid_number(twin, value, detail::with_flags<O>(pol));
+      constexpr policy_flag O{detail::flags_with<id, Pol>};
+      id<key{G, O}>         twin;
+      if constexpr (std::same_as<A, grid_number>)
+        detail::assign_grid_number(twin, value, detail::with_flags<O>(pol));
+      else
+        detail::assignment<id<key{G, O}>, A>::assign(twin, value, detail::with_flags<O>(pol));
       Raw = twin.raw();
     }
 
@@ -12617,7 +12606,7 @@ namespace ins
     // Its raw has this raw's type, so on an index raw it is a copy; on a value raw, one subtraction.
     // T::from_step(i) goes back.
     [[nodiscard]] constexpr auto step() const noexcept
-      requires(G.Notch != 0 || G.Lower == G.Upper)
+      requires(!detail::continuous_grid(G))
     {
       using I = id<key{detail::index_grid(G)}>;
       if constexpr (detail::point_storage<id>)
@@ -12661,7 +12650,7 @@ namespace ins
     // else a store checked by T's policy, or by a one-shot policy
     // (clamp saturates at the ends, wrap folds onto the indices).
     template <insidable I>
-      requires detail::integer_lattice<I> && (G.Notch != 0 || G.Lower == G.Upper)
+      requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     // (A step that may fall outside 0 … step_count: a std::expected.)
     [[nodiscard]] static constexpr auto from_step(const I& i)
     {
@@ -12677,17 +12666,16 @@ namespace ins
       else
         return detail::stored<id>(step_value(i));
     }
-    template <insidable I, typename Pol>
-      requires detail::integer_lattice<I> && (G.Notch != 0 || G.Lower == G.Upper)
-            && (detail::flag_like<Pol> || detail::policy_like<Pol>)
+    template <insidable I, detail::one_shot_policy Pol>
+      requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(const I& i, Pol&& pol)
     {
       using V = decltype(step_value(i));
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      if constexpr (detail::store_proven<id<key{G, O}>, V, O> || detail::reports_into_errc<Pol>)
+      if constexpr (detail::store_proven_with<id, V, Pol>)
         return id{step_value(i), std::forward<Pol>(pol)};
       else
-        return detail::try_store<id, O>([&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
+        return detail::try_store<id, detail::flags_with<id, Pol>>(
+          [&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
     }
 #define INSIDE_WHY_from_index \
   "inside: from_step(i) takes a notch index - an inside on the integers (step_t<T>, 3_q) or a builtin integer"
@@ -12699,7 +12687,7 @@ namespace ins
     static id from_step(const I&, Pol&&) = delete (INSIDE_WHY_from_index);
 #undef INSIDE_WHY_from_index
     template <std::integral T>
-      requires(G.Notch != 0 || G.Lower == G.Upper)
+      requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i)
     {
       // A builtin step: compare it with the step count, then it is the slot.
@@ -12715,9 +12703,8 @@ namespace ins
       else
         return from_step(as_step_inside(i));
     }
-    template <std::integral T, typename Pol>
-      requires(G.Notch != 0 || G.Lower == G.Upper)
-           && (detail::flag_like<Pol> || detail::policy_like<Pol>)
+    template <std::integral T, detail::one_shot_policy Pol>
+      requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i, Pol&& pol)
     {
       return from_step(as_step_inside(i), std::forward<Pol>(pol));
@@ -13390,11 +13377,11 @@ namespace ins
   // - step_count_of<T>: (Upper − Lower)/Notch as a point of 0 bytes, the largest index,
   //   one less than the number of values.
   template <insidable T>
-    requires(notch_of<T> != 0 || lower_of<T> == upper_of<T>)
+    requires(!detail::continuous_grid(grid_of<T>))
   using step_t = id<key{detail::index_grid(grid_of<T>)}>;
 
   template <insidable T>
-    requires(notch_of<T> != 0 || lower_of<T> == upper_of<T>)
+    requires(!detail::continuous_grid(grid_of<T>))
   inline constexpr auto step_count_of = detail::point_v<grid_number{grid_of<T>.step_count()}>;
 
   // The _q literal: a compile-time point id<key{grid{V}}> from a numeric literal.
@@ -13443,15 +13430,22 @@ namespace ins
 // A cursor is a bidirectional iterator: it steps by ++/--, *t reads its value, and end(t) is its sentinel.
 // Not random access: t - u is arithmetic, an inside, not a distance.
 // Plain insides get no traits, so they stay numbers.
+namespace ins::detail
+{
+  // A cursor's key: an inside key whose policy carries the cursor's mark.
+  template <key K>
+  concept cursor_key = inside_key<K> && has_flag(key_policy<K>, cursor_marker);
+} // namespace ins::detail
+
 template <ins::key K>
-  requires(ins::detail::inside_key<K> && ins::has_flag(ins::detail::key_policy<K>, ins::detail::cursor_marker))
+  requires ins::detail::cursor_key<K>
 struct std::incrementable_traits<ins::id<K>>
 {
   using difference_type = std::ptrdiff_t;
 };
 
 template <ins::key K>
-  requires(ins::detail::inside_key<K> && ins::has_flag(ins::detail::key_policy<K>, ins::detail::cursor_marker))
+  requires ins::detail::cursor_key<K>
 struct std::indirectly_readable_traits<ins::id<K>>
 {
   using value_type = ins::detail::cursor_value_t<ins::id<K>>;
@@ -13593,8 +13587,9 @@ namespace ins
     // inside ⋈ integer or rational.
     // Integer storage compares as integers when the scalar's type fits int64;
     // a wide inside or an integer past 64 bits (__int128) compares exactly; everything else goes through rational.
-    template <insidable B, class A, class Cmp>
-      requires(std::integral<A> || std::same_as<A, rational>)
+    template <class A>
+    concept exact_scalar = std::integral<A> || std::same_as<A, rational>;
+    template <insidable B, exact_scalar A, class Cmp>
     constexpr auto compare_scalar(const B& lhs, A rhs, Cmp cmp)
     {
       constexpr bool int64_scalar{std::signed_integral<A>
@@ -13619,15 +13614,13 @@ namespace ins
     }
   } // namespace detail
 
-  template <insidable B, class A>
-    requires(std::integral<A> || std::same_as<A, detail::rational>)
+  template <insidable B, detail::exact_scalar A>
   [[nodiscard]] constexpr auto operator<=>(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::three_way);
   }
 
-  template <insidable B, class A>
-    requires(std::integral<A> || std::same_as<A, detail::rational>)
+  template <insidable B, detail::exact_scalar A>
   [[nodiscard]] constexpr bool operator==(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::equal_to);
@@ -13834,7 +13827,7 @@ namespace ins
     {
       if constexpr (sizeof...(Args) == 0)
         return none;
-      else if constexpr (policy_like<std::remove_cvref_t<Args...[0]>> || flag_like<Args...[0]>)
+      else if constexpr (one_shot_policy<Args...[0]>)
         return policy_of<Args...[0]>;
       else if constexpr (std::same_as<Args...[0], error&>)
         return checked;
@@ -16268,12 +16261,11 @@ namespace ins::detail
   };
 
   // The rounding a format spec applies to B:
-  // B's own mode when its policy names one (as storing at that precision would round), else ties to even.
+  // B's own mode when its policy names one (as storing at that precision would round; every mode carries snap),
+  // else ties to even.
   template <insidable B>
   inline constexpr round_mode display_rounding =
-    has_any_flag(policy_of<B>, round_floor | round_ceil | round_half_away | round_half_even | snap)
-    ? rounding_of(policy_of<B>)
-    : round_mode::half_even;
+    has_flag(policy_of<B>, snap) ? rounding_of(policy_of<B>) : round_mode::half_even;
 } // namespace ins::detail
 
 // Empty `{}` prints to_string.
@@ -16530,23 +16522,12 @@ namespace ins
     // How the storage is read and written: as plain values, or as raws.
     enum class storage_kind : unsigned char { value, raw };
 
-    // The range of a raw type: a builtin's limits, or a wide_int's bits.
+    // The range of a raw type, a builtin or a wide_int (std::numeric_limits has both).
     template <class R>
-    inline constexpr grid_int raw_type_min = []
-    {
-      if constexpr (std::integral<R>)
-        return grid_int{std::numeric_limits<R>::min()};
-      else
-        return R::is_signed ? -(grid_int{1} << (R::bits - 1)) : grid_int{0};
-    }();
+    inline constexpr grid_int raw_type_max = (grid_int{1} << std::numeric_limits<R>::digits) - grid_int{1};
     template <class R>
-    inline constexpr grid_int raw_type_max = []
-    {
-      if constexpr (std::integral<R>)
-        return grid_int{std::numeric_limits<R>::max()};
-      else
-        return (grid_int{1} << (R::is_signed ? R::bits - 1 : R::bits)) - grid_int{1};
-    }();
+    inline constexpr grid_int raw_type_min =
+      std::numeric_limits<R>::is_signed ? -(grid_int{1} << std::numeric_limits<R>::digits) : grid_int{0};
 
     template <class E, class T, storage_kind K>
     constexpr E read_stored(const T& t)
@@ -20036,7 +20017,7 @@ namespace ins::math::detail
     if (!s.HasNotch && s.Flags == 0)
       return r;
     const policy_flag f{override_flags(r, s.Flags)};
-    return (s.Flags & (mode_bits | snap)) != 0 ? f : with_default_rounding(f);
+    return has_flag(s.Flags, snap) ? f : with_default_rounding(f); // (every mode carries snap)
   }
   template <insidable R, out_spec S>
   using with_spec_flags_t = id<key{grid_of<R>, spec_flags(policy_of<R>, S)}>;
@@ -26636,7 +26617,7 @@ namespace ins
     template <unit_value U>
     consteval auto operator()(unit_t<U>) const
     {
-      static_assert(U.size() == 1 && U.Atoms[0].Exp == 1 && U.Atoms[0].Prefix == 0 && U.Scale.is_one(),
+      static_assert(detail::is_single_named(U) && U.Atoms[0].Prefix == 0,
                     "units: a prefix applies to a named unit without a prefix (kilo(metre), not kilo(m/s))");
       return unit_t<detail::unit_prefixed(U, P)>{};
     }
@@ -26726,7 +26707,7 @@ namespace ins
   template <class U>
   consteval auto kind_t<S>::operator[](U) const
   {
-    static_assert(detail::is_reference_tag_v<U> && requires { U::value.Atoms; }, "units: kind[unit] takes a unit");
+    static_assert(detail::is_unit_tag_v<U>, "units: kind[unit] takes a unit");
     constexpr unit_value u{U::value};
     static_assert(dimension_of(u) == S->Dim, "units: kind[unit] - the unit has another dimension than the kind");
     constexpr kind_ref k{kind_of(u)};
@@ -28010,9 +27991,7 @@ namespace ins
     consteval bool runtime_store_with()
     {
       using A = std::remove_cvref_t<N>;
-      using P = std::remove_cvref_t<Pol>;
-      constexpr policy_flag F{override_flags(policy_of<Rep>, policy_of<P>)};
-      return insidable<A> || store_proven<with_flags_t<Rep, F>, A, F> || reports_into_errc<P>;
+      return insidable<A> || store_proven_with<Rep, A, Pol>;
     }
   } // namespace detail
 
@@ -28474,25 +28453,22 @@ namespace ins
     consteval id(C, Tag u, Pol&&... pol) : id(ins::detail::point_of_t<C>{}, u, std::forward<Pol>(pol)...) {}
     // A one-shot policy for this store, as for an inside:
     // a flag or make_policy<F>(ec) (Q{v, si::metre, clamp}, Q{q, round_floor}).
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::number_in_tag<id, V, Tag>
-           && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-           && (detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::number_in_tag<id, V, Tag>
+            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
+            && (detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
     constexpr id(V&& v, Tag, Pol&& pol)
       : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::number_in_tag<id, V, Tag>
-           && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-           && (!detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::number_in_tag<id, V, Tag>
+            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
+            && (!detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
     consteval id(V&& v, Tag, Pol&& pol)
       : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
     // x a quantity, converted to R's unit exactly first.
-    template <class X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::castable_from<id, X>
-           && std::constructible_from<Rep, decltype(detail::number_in<id>(std::declval<const X&>())), Pol>
+    template <class X, ins::detail::one_shot_policy Pol>
+      requires detail::castable_from<id, X>
+            && std::constructible_from<Rep, decltype(detail::number_in<id>(std::declval<const X&>())), Pol>
     constexpr id(const X& x, Pol&& pol)
       : holder(Rep(detail::number_in<id>(x), std::forward<Pol>(pol))) {}
 
@@ -28501,9 +28477,8 @@ namespace ins
       requires detail::bare_number_for<id, V>
     id(V&&) = delete ("units: a number alone has no unit - write Q{42, si::metre}, or "
                                   "42_q * si::metre");
-    template <class V, class Pol>
-      requires(ins::detail::flag_like<std::remove_cvref_t<Pol>> || ins::detail::policy_like<std::remove_cvref_t<Pol>>)
-           && detail::bare_number_for<id, V>
+    template <class V, ins::detail::one_shot_policy Pol>
+      requires detail::bare_number_for<id, V>
     id(V&&, Pol&&) = delete ("units: a number alone has no unit - write Q{v, si::metre, clamp}");
     // A plain number in another unit of the quantity:
     // minutes{90, si::second} is stored once, onto Rep's grid in seconds, and converts exactly.
@@ -28519,19 +28494,17 @@ namespace ins
             && (!detail::runtime_store<detail::twin_t<id, Tag>, V>())
     consteval id(V&& v, Tag)
       : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::raw_in_twin<id, V, Tag>
-           && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-           && (detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::raw_in_twin<id, V, Tag>
+            && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
+            && (detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
     constexpr id(V&& v, Tag, Pol&& pol)
       : holder(detail::from_twin<id, Tag>(
           detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::raw_in_twin<id, V, Tag>
-           && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-           && (!detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
+    template <class V, class Tag, ins::detail::one_shot_policy Pol>
+      requires detail::raw_in_twin<id, V, Tag>
+            && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
+            && (!detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
     consteval id(V&& v, Tag, Pol&& pol)
       : holder(detail::from_twin<id, Tag>(
           detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
@@ -31612,8 +31585,8 @@ namespace ins
     constexpr explicit(!embeds_implicitly<X>()) multivector(const X& x) : P{embed(x)} {}
 
     // The same with a one-shot policy for each part's store: {x, clamp}.
-    template <multivector_like X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>) && (embeds<X, Pol>())
+    template <multivector_like X, ins::detail::one_shot_policy Pol>
+      requires(embeds<X, Pol>())
     constexpr multivector(const X& x, const Pol& pol) : P{embed(x, pol)} {}
 
     [[nodiscard]] constexpr const parts_type& parts() const noexcept { return P; }

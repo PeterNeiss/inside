@@ -855,12 +855,11 @@ namespace ins::detail
   };
 
   // The rounding a format spec applies to B:
-  // B's own mode when its policy names one (as storing at that precision would round), else ties to even.
+  // B's own mode when its policy names one (as storing at that precision would round; every mode carries snap),
+  // else ties to even.
   template <insidable B>
   inline constexpr round_mode display_rounding =
-    has_any_flag(policy_of<B>, round_floor | round_ceil | round_half_away | round_half_even | snap)
-    ? rounding_of(policy_of<B>)
-    : round_mode::half_even;
+    has_flag(policy_of<B>, snap) ? rounding_of(policy_of<B>) : round_mode::half_even;
 } // namespace ins::detail
 
 // Empty `{}` prints to_string.

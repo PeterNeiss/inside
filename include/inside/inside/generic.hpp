@@ -85,6 +85,15 @@ namespace ins
       || (values_in_range<L, R, policy_of<L> | P>()
           && (has_flag(policy_of<L> | P, snap) || values_on_lattice<L, R>()));
 
+    // A store under a call's one-shot policy Pol runs on L's twin under Pol's flags over L's (override_flags):
+    // the same grid, so the raw carries over. It is proven there by the grids, or Pol reports into an error&.
+    template <typename L, typename Pol>
+    inline constexpr policy_flag flags_with = override_flags(policy_of<L>, policy_of<Pol>);
+    template <typename L, typename Pol>
+    using twin_with = with_flags_t<L, flags_with<L, Pol>>;
+    template <typename L, typename R, typename Pol>
+    concept store_proven_with = store_proven<twin_with<L, Pol>, R, flags_with<L, Pol>> || reports_into_errc<Pol>;
+
     // R's notch for a diagnostic (0 for a non-inside, which never fails there).
     template <typename R>
     consteval grid_number notch_or_zero()
@@ -104,6 +113,13 @@ namespace ins
   template <typename L, typename R, policy_flag P = checked>
   concept inside_assignable =
     detail::numeric<R> && detail::assign_intervals_ok<L, R, P> && detail::assign_notch_ok<L, R, P>;
+
+  namespace detail
+  {
+    // R assigns to L under a call's one-shot policy Pol (store_proven_with's twin).
+    template <typename L, typename R, typename Pol>
+    concept assignable_with = inside_assignable<twin_with<L, Pol>, R, flags_with<L, Pol>>;
+  } // namespace detail
 
   // Diagnostic helper: instantiating `inside_assignable_why<L,R,P>` fires a named static_assert per failed clause,
   // with the two grids' intervals and notches.
