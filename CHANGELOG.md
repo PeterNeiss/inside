@@ -153,6 +153,11 @@ leaves it out), and kind and origin references are plain pointers.
   200 quantity expressions +0.8 %, `units.test.cpp` +0.8 %,
   `arithmetic.test.cpp` +2.8 %. The 12 injected errors of `examples/` print
   0.3 % more. Run time: unchanged.
+- A reference holds its parts in one plain form; the union that held a named
+  unit as its atom only shortened unit tags and internal symbols once types
+  were spelled as text. Compile time: 200 quantity expressions +0.5 %
+  (longer internal symbols, +0.6 % at -O0), `units.test.cpp` −1.0 %, the rest
+  within ±0.3 %; diagnostics and run time unchanged.
 
 ### Fixed
 
