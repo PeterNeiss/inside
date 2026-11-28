@@ -404,7 +404,8 @@ namespace ins::math
     }
     // The point within Eps of the constant: its simplest such fraction.
     template <auto Eps>
-    static constexpr auto within = ins::detail::point_v<detail::constants::convergent_within<Id, ::ins::grid_number{Eps}>()>;
+    static constexpr auto within =
+      ins::detail::point_v<detail::constants::convergent_within<Id, ::ins::grid_number{Eps}>()>;
   };
 
   // x op c: c as the point x's resolution needs (see the top of the file).

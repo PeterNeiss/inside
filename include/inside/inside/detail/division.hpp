@@ -336,8 +336,8 @@ namespace ins::detail
       }
     }();
 
-    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c| (grid operator/),
-    // so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
+    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c|
+    // (grid operator/), so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
     // Exact and in range by construction: it cannot fail.
     static constexpr bool point_divisor =
       !native_div && !notch_div && point_grid<R> && lower_of<R> != 0 && notched<result>;
@@ -695,7 +695,7 @@ namespace ins::detail
       // (Generic: its body is formed only where a zero divisor is possible.)
       auto fail = [&](auto code) -> return_t
       {
-        if constexpr (uses_error_ref<std::remove_cvref_t<decltype(policy)>>)
+        if constexpr (reports_into_errc<decltype(policy)>)
           policy.report(code);
         return std::unexpected{code};
       };

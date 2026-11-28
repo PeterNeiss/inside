@@ -157,7 +157,10 @@ namespace ins::detail::gaexp
         const I p{static_cast<I>(eng::pi_q<T>)};
         return approx<K>{Sign < 0 ? -p : p, T, 1};
       }
-      const auto times_b = [&](const I& f, std::uint64_t df, int Sc) { return times_part(f, df, Sc, Y[Part], Sign, Mb); };
+      const auto times_b = [&](const I& f, std::uint64_t df, int Sc)
+      {
+        return times_part(f, df, Sc, Y[Part], Sign, Mb);
+      };
       const I s{eng::to_q<T, K>(A)}; // within ½ unit
       if (!z.Num.negative())         // z > 0: f = atan2(√z, s)/√z
       {
@@ -409,9 +412,7 @@ namespace ins::detail::gaexp
     }();
     static constexpr double part_bound = []
     {
-      double m{principal ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
-      if (any_neg)
-        m = 3.1415926535897932 * (1 + 0x1p-20);
+      double m{principal || any_neg ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
       if (any_pos)
         m = std::max(m, 0.5 * (2 * Ms + 2 + Rq) * 0.6931471805599453 * (1 + 0x1p-20) + 0x1p-20);
       bool zero_square{!any_neg || any_pos}; // z = 0 with y ≠ 0: a null part, or squares of both signs
@@ -534,7 +535,8 @@ namespace ins::detail::gaexp
     using DP = typename F::DP;
     using CP = typename F::CP;
     constexpr std::size_t N{F::N};
-    static_assert(F::covers, "math::log, math::sqrt: CoDomain must hold the scalar part and every blade of the argument");
+    static_assert(F::covers,
+                  "math::log, math::sqrt: CoDomain must hold the scalar part and every blade of the argument");
     []<std::size_t... I>(std::index_sequence<I...>)
     {
       static_assert((plain_part<std::tuple_element_t<I, DP>>() && ...),

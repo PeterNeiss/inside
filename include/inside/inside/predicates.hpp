@@ -105,10 +105,7 @@ namespace ins
         return exact_lossy<B>(exact_of(as_rational(value)));
       return std::nullopt;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // An integer source on a grid within int64 whose policy cannot round an integer past a limit back in:
     // in range exactly when it lies between the limits' integer ceiling and floor, two compares.
     template <insidable B, typename A>

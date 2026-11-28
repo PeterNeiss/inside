@@ -278,6 +278,9 @@ namespace ins::math::detail::entry
                   "(declare it with round_half_away, round_floor, ...)");
   }
 
+  // π as atan2(0, −1), for the bounds below.
+  inline constexpr engine::atan2_core<1> pi_core{engine::exact_of<1>(0), engine::exact_of<1>(-1)};
+
   // tan's domain: an input interval strictly inside one branch (kπ − π/2, kπ + π/2),
   // decided at compile time with π bounded to 2^-200.
   // A lattice value is rational and a pole is not, but tan near a pole passes any bound,
@@ -287,10 +290,8 @@ namespace ins::math::detail::entry
   {
     using ::ins::detail::grid_int;
     inline constexpr grid_number notch = grid_number{1} / grid_number{grid_int{1} << 200};
-    inline constexpr grid_number pi_lo =
-      engine::lattice_bound<notch, false>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
-    inline constexpr grid_number pi_hi =
-      engine::lattice_bound<notch, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_lo = engine::lattice_bound<notch, false>(pi_core);
+    inline constexpr grid_number pi_hi = engine::lattice_bound<notch, true>(pi_core);
 
     // A bound on m·π: below (up false) or above.
     consteval grid_number pi_times(const grid_number& m, bool up) { return (m < 0) != up ? m * pi_hi : m * pi_lo; }
@@ -446,8 +447,7 @@ namespace ins::math::detail::entry
 
     // atan2: [−π, π] rounded outward on N (π = atan2(0, −1)).
     template <grid_number N>
-    inline constexpr grid_number pi_up =
-      engine::lattice_bound<N, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_up = engine::lattice_bound<N, true>(pi_core);
     template <grid_number N, insidable InY, insidable InX>
     using atan2 = id<key{grid{{-pi_up<N>, pi_up<N>}, N}, engine::result_policy<InY>}>;
 

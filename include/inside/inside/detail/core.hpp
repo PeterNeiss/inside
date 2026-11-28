@@ -1129,11 +1129,9 @@ namespace ins
     // A rational has no grid, like an int or a double:
     // a compound assign takes an inside (x += 0.5_q, x += "1/3"_q), as the binary operators do
     // (arithmetic.hpp deletes inside ⋈ rational the same way).
-#define INSIDE_NO_RATIONAL_ASSIGN(op)                                                                         \
-  template <std::same_as<detail::rational> A>                                                                 \
-  id& operator op(const A&) = delete ("an inside cannot be combined with a rational: write the constant " \
-                                          "as 0.5_q or \"1/3\"_q (a grid), or store the rational into an "    \
-                                          "inside first");
+#define INSIDE_NO_RATIONAL_ASSIGN(op)                       \
+  template <std::same_as<detail::rational> A>               \
+  id& operator op(const A&) = delete (INSIDE_WHY_rational);
     INSIDE_NO_RATIONAL_ASSIGN(+=)
     INSIDE_NO_RATIONAL_ASSIGN(-=)
     INSIDE_NO_RATIONAL_ASSIGN(*=)

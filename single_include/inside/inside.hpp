@@ -296,22 +296,6 @@ namespace ins
       __builtin_trap(); // the handler must not return; trap if it did
     }
 
-    // The compile-time text of a failed checked store: what happened, and the fix.
-    constexpr const char* store_failure_message(error e) noexcept
-    {
-      switch (e)
-      {
-        case error::overflow:
-          return "inside: a checked store in a constant expression is outside the grid's interval - widen the "
-                 "interval, or store with clamp or wrap";
-        case error::rounding_error:
-          return "inside: a checked store in a constant expression is not on the grid's notch - write the value "
-                 "exactly (3.49_q, \"1/3\"_q), or store with a rounding policy";
-        default:
-          return error_message(e);
-      }
-    }
-
     // A compile-time-only diagnostic:
     // a fixed_string template argument carries the message into the type,
     // so a malformed literal or an overflow stops constant evaluation with the text in the instantiation.
@@ -328,19 +312,6 @@ namespace ins
     [[noreturn]] [[gnu::cold]] [[gnu::noinline]] inline void constexpr_error()
     {
       raise(error::overflow, Msg.Data);
-    }
-
-    // A checked store that fails in a constant expression:
-    // what happened, and the fix (store_failure_message's text, without exceptions).
-    constexpr void store_constexpr_error(error code)
-    {
-      if (code == error::overflow)
-        constexpr_error<"inside: a checked store in a constant expression is outside the grid's interval - widen "
-                        "the interval, or store with clamp or wrap">();
-      if (code == error::rounding_error)
-        constexpr_error<"inside: a checked store in a constant expression is not on the grid's notch - write the "
-                        "value exactly (3.49_q, \"1/3\"_q), or store with a rounding policy">();
-      constexpr_error_of(code);
     }
 
     constexpr void constexpr_error_of(error code)
@@ -381,6 +352,22 @@ namespace ins
       }
 #endif
       raise(code, Msg.Data);
+    }
+
+    // A checked store that fails in a constant expression: what happened, and the fix.
+    inline constexpr fixed_string store_outside_text{
+      "inside: a checked store in a constant expression is outside the grid's interval - widen the interval, or "
+      "store with clamp or wrap"};
+    inline constexpr fixed_string store_off_notch_text{
+      "inside: a checked store in a constant expression is not on the grid's notch - write the value exactly "
+      "(3.49_q, \"1/3\"_q), or store with a rounding policy"};
+    [[noreturn]] constexpr void store_failure(error code)
+    {
+      if (code == error::overflow)
+        fail_hard<store_outside_text>(code);
+      if (code == error::rounding_error)
+        fail_hard<store_off_notch_text>(code);
+      raise(code);
     }
   } // namespace detail
 } // namespace ins
@@ -2610,7 +2597,7 @@ namespace ins::detail
 } // namespace ins::detail
 
 // (detail::rational is the library's own: the raw of a bounded continuous inside and the fast path of exact
-// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, 0.1_q, a / b).)
+// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, "1/3"_q, a / b).)
 
 
 // ======================================================================
@@ -2634,7 +2621,7 @@ namespace ins::detail
 
 namespace ins::detail
 {
-  // The number parser of the _q and _r literals (inside/detail/core.hpp's _q, _r below). It accepts:
+  // The number parser of the literals (inside/detail/core.hpp's _q). It accepts:
   //   integer             5, 1'000
   //   decimal             1.25, .5
   //   decimal scientific  1.5e2, 2.5e-1
@@ -2686,7 +2673,7 @@ namespace ins::detail
     parse_fail Fail;
   };
 
-  // An unsigned number in the grammar of the _q, _r and _g literals, scanned in one pass:
+  // An unsigned number in the grammar of the _q and _g literals, scanned in one pass:
   // the radix and the exponent come back,
   // and each mantissa digit goes to on_digit(d, in_frac, base) (false stops the scan: the builder's overflow).
   // parse_number (64-bit), parse_exact (wide, wide_value.hpp), parse_grid_literal (the _g literal) and stand_in
@@ -2776,7 +2763,7 @@ namespace ins::detail
     return r;
   }
 
-  // An unsigned number in [first, last), in the grammar of the _q and _r literals.
+  // An unsigned number in [first, last), in the literal grammar, as a 64-bit rational (parse_text's).
   constexpr parsed_number parse_number(const char* first, const char* last)
   {
     auto fail = [](parse_fail f) { return parsed_number{rational{}, f}; };
@@ -2868,31 +2855,6 @@ namespace ins::detail
   consteval bool octal_literal()
   {
     return sizeof...(Chars) >= 2 && Chars...[0] == '0' && ((Chars == '\'' || (Chars >= '0' && Chars <= '9')) && ...);
-  }
-
-  template <char... Chars>
-  consteval rational parse_rational_literal()
-  {
-    constexpr char          src[] = {Chars..., '\0'};
-    constexpr parsed_number r{parse_number(src, src + sizeof...(Chars))};
-    if constexpr (octal_literal<Chars...>())
-      constexpr_error<"_r literal: a leading 0 makes an octal literal; write the number without it">();
-    // (A malformed number is no literal token: only a value can fail.)
-    else if constexpr (r.Fail == parse_fail::numerator_overflow)
-      constexpr_error<"_r literal: numerator overflow">();
-    else if constexpr (r.Fail == parse_fail::denominator_overflow)
-      constexpr_error<"_r literal: denominator overflow">();
-    else if constexpr (r.Fail == parse_fail::hex_fraction_too_long)
-      constexpr_error<"_r literal: hex fraction too long">();
-    else if constexpr (r.Fail == parse_fail::p_exponent_too_large)
-      constexpr_error<"_r literal: p exponent too large">();
-    else if constexpr (r.Fail == parse_fail::p_exponent_denominator_overflow)
-      constexpr_error<"_r literal: p exponent denominator overflow">();
-    else if constexpr (r.Fail == parse_fail::e_exponent_numerator_overflow)
-      constexpr_error<"_r literal: e exponent numerator overflow">();
-    else if constexpr (r.Fail == parse_fail::e_exponent_denominator_overflow)
-      constexpr_error<"_r literal: e exponent denominator overflow">();
-    return r.Value;
   }
 
   // Text as an optional sign and the number's [First, Slash), with the denominator after Slash when Slash != last.
@@ -3013,19 +2975,7 @@ namespace ins::detail
       return std::unexpected{r.Fail >= parse_fail::numerator_overflow ? error::overflow : error::invalid_format};
     return neg ? -r.Value : r.Value;
   }
-
-  template <char... Chars>
-  constexpr rational operator""_r()
-  {
-    return parse_rational_literal<Chars...>();
-  }
 } // namespace ins::detail
-
-namespace ins
-{
-  // The literals (_q, _g) live in the inline namespace literals: using namespace ins::literals brings only them.
-  // (detail::operator""_r, an exact decimal as a detail::rational, is the library's own.)
-} // namespace ins
 
 
 // ======================================================================
@@ -4158,7 +4108,7 @@ namespace ins::detail
   }
 
   // parse_grid_literal: the exact literal (scan_exact), of any size.
-  // The _g literal, and _q (its point); _r parses the same grammar into the 64-bit rational.
+  // The _g literal, and _q (its point); parse_number reads the same grammar into the 64-bit rational.
   template <char... Chars>
   consteval grid_number parse_grid_literal()
   {
@@ -4175,10 +4125,7 @@ namespace ins::detail
       constexpr_error<"_g/_q literal: digits, a point and an exponent only">();
     return out;
   }
-} // namespace ins::detail
 
-namespace ins::detail
-{
   // The checked builder of per<D> below, so a static_assert here fires at the user's spelling.
   // D is an integer of at least 1, a builtin or a grid number of any size:
   // 1/D as the 64-bit rational where it fits one, else a grid number.
@@ -4213,7 +4160,6 @@ namespace ins
   // 64 bits).
   // Any other exact ratio is the point "N/D"_q (inside/detail/core.hpp):
   // a limit like -1.2_q for -1.2, or another step like ("360/4096"_q).
-  // (The _r literal, an exact decimal or hex value, 0.1_r exactly 1/10, is in inside/detail/number_text.hpp.)
   // Integer steps are plain integers ({{0, 100}, 5}); grid::validate rejects a negative notch however it is spelled.
   template <auto D>
   inline constexpr auto per = detail::make_per<D>();
@@ -4265,14 +4211,6 @@ namespace ins
     [[nodiscard]] constexpr bool divides_evenly(const grid_number& notch) const
     {
       return detail::grid_same_lattice(Upper, Lower, notch);
-    }
-
-    // The span in units of `notch` (the step count of a grid).
-    [[nodiscard]] consteval std::expected<grid_number, error> operator/(const grid_number& notch) const
-    {
-      if (notch == 0)
-        return std::unexpected{error::division_by_zero};
-      return (Upper - Lower) / notch;
     }
   };
 
@@ -4607,10 +4545,7 @@ namespace ins
     {
       return has_any_flag(set, clamp | wrap) || is_checked(set);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // The rounding mode a flag set selects, the ONE precedence every rounding path uses
     // (integer and rational storage, division, math stores).
     // An explicit directional or half-even mode beats round_half_away;
@@ -4630,10 +4565,7 @@ namespace ins
         return round_mode::nearest;
       return round_mode::trunc;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // no_action: zero-overhead default, a store without a hook.
     struct no_action {};
 
@@ -4887,7 +4819,7 @@ namespace ins
     {
       if constexpr (std::floating_point<T>)
         if (std::is_constant_evaluated() && detail::grid_int{1024} < detail::grid_denominator(grid_number{v}))
-          detail::constexpr_error<"float limit: use _r literal (0.1_r) or give a notch {{lo, hi}, per<D>}; "
+          detail::constexpr_error<"float limit: write it as 0.1_q or give a notch {{lo, hi}, per<D>}; "
                                   "grid{lo, hi} derives a notch from a floating-point limit only down to "
                                   "1/1024 (0.1 is not 1/10 in binary)">();
     }
@@ -6199,10 +6131,7 @@ namespace ins
       return diag_text{} << "inside: id<\"" << text << "\">: expected " << s.Expected << " at "
                          << grid_number{s.Stop} << " (\"" << text.substr(0, s.Stop) << "\" read)";
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // The text of a value literal, "42 [1..100)"_q (inside/detail/core.hpp): a number, as id's text reads one,
     // then the text of its type, or nothing for the point. A plain class, so the literal deduces nothing.
     // A number that does not read keeps the whole text in Key, with the mark, and NumberOk false.
@@ -6331,10 +6260,7 @@ namespace ins
     // B's policy without a cursor's mark: the policy its values and its results carry.
     template <class B>
     inline constexpr policy_flag value_policy = policy_of<B> & ~cursor_marker;
-  } // namespace detail
 
-  namespace detail
-  {
     // The policy of an arithmetic result (and of the common type): the one both operands share,
     // where a default-policy point (0_q, std::cw<0>) is neutral, so (a + 0_q) / 2_q rounds as a / 2_q does.
     // Different policies give the default. A cursor's marker never carries over.
@@ -6506,22 +6432,13 @@ namespace ins
         {
           if consteval
           {
-#if INSIDE_HAS_EXCEPTIONS
-            raise(code, store_failure_message(code));
-#else
-            store_constexpr_error(code);
-#endif
+            store_failure(code);
           }
           raise(code);
         }
       }
     };
 
-    call_policy(error&) -> call_policy<none, error_ref>;
-  } // namespace detail
-
-  namespace detail
-  {
     // Whether T is a call_policy: the free functions use it so P never binds an action tag.
     template <typename T>
     inline constexpr bool is_policy_v = false;
@@ -6538,12 +6455,10 @@ namespace ins
     template <policy_flag F, typename E>
     inline constexpr policy_flag policy_of_impl<call_policy<F, E>> = F;
 
-    // Whether a policy carries an ins::error&:
+    // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)):
     // the free functions then report a failure into it as well as returning the std::unexpected.
-    template <typename T>
-    inline constexpr bool uses_error_ref = false;
-    template <policy_flag F>
-    inline constexpr bool uses_error_ref<call_policy<F, error_ref>> = true;
+    template <typename Pol>
+    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
   } // namespace detail
 
   template <policy_flag F = detail::none>
@@ -6564,20 +6479,17 @@ namespace ins
     template <insidable Result, typename P>
     constexpr std::expected<Result, error> report_or_unexpected(P&& policy, error code)
     {
-      if constexpr (uses_error_ref<std::remove_cvref_t<P>>)
+      if constexpr (reports_into_errc<P>)
         policy.report(code);
       return std::unexpected{code};
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // A call's one-shot policy (a named flag, or a call_policy from make_policy) as a call_policy with the flags O,
     // keeping its error& if it has one.
     template <policy_flag O, class Pol>
     constexpr auto with_flags(Pol&& pol)
     {
-      if constexpr (uses_error_ref<std::remove_cvref_t<Pol>>)
+      if constexpr (reports_into_errc<Pol>)
         return call_policy<O, error_ref>{pol.Code};
       else
         return call_policy<O, empty_ref>{};
@@ -7648,10 +7560,6 @@ namespace ins
       !is_checked(policy_of<L> | P)
       || (values_in_range<L, R, policy_of<L> | P>()
           && (has_flag(policy_of<L> | P, snap) || values_on_lattice<L, R>()));
-
-    // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)).
-    template <typename Pol>
-    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
 
     // R's notch for a diagnostic (0 for a non-inside, which never fails there).
     template <typename R>
@@ -10822,12 +10730,14 @@ namespace ins
       }
 
       // A rational has no grid: as on the inside itself, a compound assignment takes an inside
-      // (0.5_q, "1/3"_q).
-#define INSIDE_NO_RATIONAL_ASSIGN(op)                                                                    \
-  template <std::same_as<rational> C>                                                                    \
-  B& operator op(const C&) = delete ("an inside cannot be combined with a rational: write the constant " \
-                                     "as 0.5_q or \"1/3\"_q (a grid), or store the rational into an "    \
-                                     "inside first");
+      // (0.5_q, "1/3"_q). (The message serves inside/detail/core.hpp and arithmetic.hpp too; inside.hpp undefines
+      // it.)
+#define INSIDE_WHY_rational                                                                           \
+  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
+  "or store the rational into an inside first"
+#define INSIDE_NO_RATIONAL_ASSIGN(op)                      \
+  template <std::same_as<rational> C>                      \
+  B& operator op(const C&) = delete (INSIDE_WHY_rational);
       INSIDE_NO_RATIONAL_ASSIGN(+=)
       INSIDE_NO_RATIONAL_ASSIGN(-=)
       INSIDE_NO_RATIONAL_ASSIGN(*=)
@@ -10914,8 +10824,9 @@ namespace ins::detail
   inline constexpr bool exact_path_fits =
     rational_storage<Result> && (!exact_fits<Op, Result, L, R> || wide_valued<L> || wide_valued<R>);
 
-  // x * detail::point_v<c> and x / detail::point_v<c> (c != 0): the result lattice is x's scaled by c or 1/c (grid operator* and
-  // operator/), so the result's offset is x's offset, counted from the far end when the scale is negative.
+  // x * detail::point_v<c> and x / detail::point_v<c> (c != 0): the result lattice is x's scaled by c or 1/c
+  // (grid operator* and operator/), so the result's offset is x's offset, counted from the far end when the scale
+  // is negative.
   // No multiply or divide at all.
   template <insidable Point, insidable X, insidable Result>
   inline constexpr bool point_scale =
@@ -11367,8 +11278,8 @@ namespace ins::detail
       }
     }();
 
-    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c| (grid operator/),
-    // so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
+    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c|
+    // (grid operator/), so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
     // Exact and in range by construction: it cannot fail.
     static constexpr bool point_divisor =
       !native_div && !notch_div && point_grid<R> && lower_of<R> != 0 && notched<result>;
@@ -11726,7 +11637,7 @@ namespace ins::detail
       // (Generic: its body is formed only where a zero divisor is possible.)
       auto fail = [&](auto code) -> return_t
       {
-        if constexpr (uses_error_ref<std::remove_cvref_t<decltype(policy)>>)
+        if constexpr (reports_into_errc<decltype(policy)>)
           policy.report(code);
         return std::unexpected{code};
       };
@@ -11901,10 +11812,7 @@ namespace ins
         return exact_lossy<B>(exact_of(as_rational(value)));
       return std::nullopt;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // An integer source on a grid within int64 whose policy cannot round an integer past a limit back in:
     // in range exactly when it lies between the limits' integer ceiling and floor, two compares.
     template <insidable B, typename A>
@@ -13110,11 +13018,9 @@ namespace ins
     // A rational has no grid, like an int or a double:
     // a compound assign takes an inside (x += 0.5_q, x += "1/3"_q), as the binary operators do
     // (arithmetic.hpp deletes inside ⋈ rational the same way).
-#define INSIDE_NO_RATIONAL_ASSIGN(op)                                                                         \
-  template <std::same_as<detail::rational> A>                                                                 \
-  id& operator op(const A&) = delete ("an inside cannot be combined with a rational: write the constant " \
-                                          "as 0.5_q or \"1/3\"_q (a grid), or store the rational into an "    \
-                                          "inside first");
+#define INSIDE_NO_RATIONAL_ASSIGN(op)                       \
+  template <std::same_as<detail::rational> A>               \
+  id& operator op(const A&) = delete (INSIDE_WHY_rational);
     INSIDE_NO_RATIONAL_ASSIGN(+=)
     INSIDE_NO_RATIONAL_ASSIGN(-=)
     INSIDE_NO_RATIONAL_ASSIGN(*=)
@@ -13637,10 +13543,7 @@ namespace ins
       else
         return cmp(as_rational(lhs), as_rational(rhs));
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Two insides, or an inside and a std::cw<V>, its point (inside/detail/constant.hpp): x <= std::cw<upper_of<T>>.
     template <class L, class R>
     concept compared_insides =
@@ -13732,10 +13635,10 @@ namespace ins
 
   // No comparison with a floating-point value:
   // 0.1 is not 1/10 in binary, so an inside holding 1/10 would compare unequal to 0.1.
-  // Compare with a rational (0.1_r), a point (0.1_q) or an inside. (So with std::cw<0.1>.)
-#define INSIDE_WHY_float_compare                                                                        \
-  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_r, " \
-  "0.1_q or an inside"
+  // Compare with a point (0.1_q) or an inside. (So with std::cw<0.1>.)
+#define INSIDE_WHY_float_compare                                                                           \
+  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_q or an " \
+  "inside"
   namespace detail
   {
     template <class A>
@@ -14092,10 +13995,7 @@ namespace ins
         policy.report(r.Code);
       return r.Value;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // mul<Out> / div<Out> between anchored integer-raw lattices within int64:
     // Out's value index J = round(Ja·Jb·Cp / Cq) for a product, round(Ja·Cp / (Jb·Cq)) for a quotient,
     // with C = Notch_A·Notch_B / Notch_Out or Notch_A / (Notch_B·Notch_Out) reduced at compile time:
@@ -14424,10 +14324,7 @@ namespace ins
       return m == 0 ? std::int64_t{1} << 30
                     : static_cast<std::int64_t>(std::min<std::uint64_t>(limit / m, std::uint64_t{1} << 30));
     }();
-  } // namespace detail
 
-  namespace detail
-  {
     // A sum of fractions p/q with q ≤ D is a whole number of 1/lcm(1, …, D):
     // continuous elements add exactly as numerators over that denominator.
     // Its bits are capped (D up to about 2800);
@@ -14996,14 +14893,11 @@ namespace ins
   // an expected<rational, error> without a grid.
   // Deleted, with the spelling that keeps the grid;
   // so are the compound assignments (inside/detail/core.hpp, policy_ref.hpp).
-#define INSIDE_RATIONAL_MSG                                                                           \
-  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
-  "or store the rational into an inside first"
 #define INSIDE_NO_RATIONAL(op)                                         \
   template <insidable B, std::same_as<detail::rational> Q>             \
-  void operator op(B const&, Q const&) = delete (INSIDE_RATIONAL_MSG); \
+  void operator op(B const&, Q const&) = delete (INSIDE_WHY_rational); \
   template <std::same_as<detail::rational> Q, insidable B>             \
-  void operator op(Q const&, B const&) = delete (INSIDE_RATIONAL_MSG);
+  void operator op(Q const&, B const&) = delete (INSIDE_WHY_rational);
 
   INSIDE_NO_RATIONAL(+)
   INSIDE_NO_RATIONAL(-)
@@ -15011,7 +14905,6 @@ namespace ins
   INSIDE_NO_RATIONAL(/)
   INSIDE_NO_RATIONAL(%)
 #undef INSIDE_NO_RATIONAL
-#undef INSIDE_RATIONAL_MSG
 
 } // namespace ins
 
@@ -15457,6 +15350,8 @@ struct std::hash<ins::id<K>>
 };
 
 
+#undef INSIDE_WHY_rational
+
 
 // ======================================================================
 //  inside/inside/formats.hpp
@@ -15494,13 +15389,13 @@ namespace ins::formats
   // Unsigned normalized (UNORM): [0, 1] at N-bit resolution, `round_half_away`.
   // The notch denominator is the type max, so the index 0..max fills the native width;
   // both endpoints (0 and 1) are exactly representable.
-  using unorm8  = id<"[0..1] 1/255 round_half_away">;                 // uint8
-  using unorm16 = id<"[0..1] 1/65535 round_half_away">;               // uint16
-  using unorm32 = id<"[0..1] 1/4294967295 round_half_away">;          // uint32
+  using unorm8  = id<"[0..1] 1/255 round_half_away">;        // uint8
+  using unorm16 = id<"[0..1] 1/65535 round_half_away">;      // uint16
+  using unorm32 = id<"[0..1] 1/4294967295 round_half_away">; // uint32
 
   // Q-format fixed-point: unsigned integer.fraction, power-of-two notch, full natural range. `round_half_away`.
-  using uq4_4   = id<"[0..255/16] 1/16 round_half_away">;                               // uint8: [0, 15.9375]
-  using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;                           // uint16
+  using uq4_4   = id<"[0..255/16] 1/16 round_half_away">;              // uint8: [0, 15.9375]
+  using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;          // uint16
   using uq16_16 = id<"[0..4294967295/65536] 1/65536 round_half_away">; // uint32
 
   // Counters: an inside over [0, Max] whose overflow policy says what `++` does at the ceiling
@@ -19973,7 +19868,8 @@ namespace ins::math
     }
     // The point within Eps of the constant: its simplest such fraction.
     template <auto Eps>
-    static constexpr auto within = ins::detail::point_v<detail::constants::convergent_within<Id, ::ins::grid_number{Eps}>()>;
+    static constexpr auto within =
+      ins::detail::point_v<detail::constants::convergent_within<Id, ::ins::grid_number{Eps}>()>;
   };
 
   // x op c: c as the point x's resolution needs (see the top of the file).
@@ -20087,7 +19983,7 @@ namespace ins::math::detail
 {
   using namespace ins::detail;
 
-  // Output specs: a notch (a rational or a grid number: per<K>, 0.5_r, 1e-30_g) and policy flags,
+  // Output specs: a notch (a grid number or a rational: per<K>, 1e-30_g) and policy flags,
   // as template arguments of the call.
   struct out_spec
   {
@@ -20608,15 +20504,8 @@ namespace ins::math
     inline constexpr int sum_bits = bit_width_of((count_upper<Ks> + ...));
 
     // gcd and lcm: the result lattices.
-    // Every value of X is a multiple of its unit (gcd of Lower and Notch, |Lower| for a point),
+    // Every value of X is a multiple of its unit (unit_of: gcd of Lower and Notch, |Lower| for a point),
     // so every gcd is a multiple of g = gcd(u_a, u_b) and every lcm of l = lcm(u_a, u_b).
-    template <insidable X>
-    consteval grid_number unit_of_values()
-    {
-      if (notch_of<X> == 0)
-        return abs(lower_of<X>);
-      return grid_of<X>.value_unit();
-    }
     template <insidable X>
     inline constexpr bool holds_zero = grid_of<X>.representable(grid_number{0});
     template <insidable X>
@@ -20647,7 +20536,7 @@ namespace ins::math
     template <insidable A, insidable B>
     consteval grid gcd_grid_of()
     {
-      const grid_number g{gcd(unit_of_values<A>(), unit_of_values<B>())};
+      const grid_number g{gcd(ins::detail::unit_of<A>, ins::detail::unit_of<B>)};
       if (point_grid<A> && point_grid<B>) // the gcd itself
         return grid{g};
       if (g == 0) // both the point 0
@@ -20670,7 +20559,7 @@ namespace ins::math
     template <insidable X>
     inline constexpr bool has_lattice = notched<X> || point_grid<X>;
     template <insidable A, insidable B>
-    inline constexpr grid_number gcd_unit = gcd(unit_of_values<A>(), unit_of_values<B>());
+    inline constexpr grid_number gcd_unit = gcd(ins::detail::unit_of<A>, ins::detail::unit_of<B>);
     template <insidable A, insidable B>
     inline constexpr bool integer_operands = integer_lattice<A> && integer_lattice<B>;
 
@@ -20683,7 +20572,7 @@ namespace ins::math
     template <insidable A, insidable B>
     consteval grid lcm_grid_of()
     {
-      const grid_number ua{unit_of_values<A>()}, ub{unit_of_values<B>()};
+      const grid_number ua{ins::detail::unit_of<A>}, ub{ins::detail::unit_of<B>};
       if (ua == 0 || ub == 0) // a point 0: every lcm is 0
         return grid{grid_number{0}};
       const grid_number l{ua / gcd(ua, ub) * ub};
@@ -24215,6 +24104,9 @@ namespace ins::math::detail::entry
                   "(declare it with round_half_away, round_floor, ...)");
   }
 
+  // π as atan2(0, −1), for the bounds below.
+  inline constexpr engine::atan2_core<1> pi_core{engine::exact_of<1>(0), engine::exact_of<1>(-1)};
+
   // tan's domain: an input interval strictly inside one branch (kπ − π/2, kπ + π/2),
   // decided at compile time with π bounded to 2^-200.
   // A lattice value is rational and a pole is not, but tan near a pole passes any bound,
@@ -24224,10 +24116,8 @@ namespace ins::math::detail::entry
   {
     using ::ins::detail::grid_int;
     inline constexpr grid_number notch = grid_number{1} / grid_number{grid_int{1} << 200};
-    inline constexpr grid_number pi_lo =
-      engine::lattice_bound<notch, false>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
-    inline constexpr grid_number pi_hi =
-      engine::lattice_bound<notch, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_lo = engine::lattice_bound<notch, false>(pi_core);
+    inline constexpr grid_number pi_hi = engine::lattice_bound<notch, true>(pi_core);
 
     // A bound on m·π: below (up false) or above.
     consteval grid_number pi_times(const grid_number& m, bool up) { return (m < 0) != up ? m * pi_hi : m * pi_lo; }
@@ -24383,8 +24273,7 @@ namespace ins::math::detail::entry
 
     // atan2: [−π, π] rounded outward on N (π = atan2(0, −1)).
     template <grid_number N>
-    inline constexpr grid_number pi_up =
-      engine::lattice_bound<N, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_up = engine::lattice_bound<N, true>(pi_core);
     template <grid_number N, insidable InY, insidable InX>
     using atan2 = id<key{grid{{-pi_up<N>, pi_up<N>}, N}, engine::result_policy<InY>}>;
 
@@ -24817,13 +24706,6 @@ namespace ins::math
     template <insidable In>
     inline constexpr policy_flag out_policy = value_policy<In>;
 
-    // A 64-bit grid operation's result through Out's assignment.
-    template <insidable Out, typename V>
-    constexpr Out store_value(const V& v)
-    {
-      return ins::detail::stored<Out>(v);
-    }
-
     // The sign of a grid number, for the deduced sign() output.
     constexpr grid_number grid_sign(const grid_number& r) { return grid_number{(r > 0) - (r < 0)}; }
 
@@ -24968,7 +24850,7 @@ namespace ins::math
           return from_value_index<Out>(div_rounded(j, q, M));
       }
       else // (as a rational: the integer may pass int64, a uint64's)
-        return store_value<Out>(round_to_integral(rational{x}, M));
+        return ins::detail::stored<Out>(round_to_integral(rational{x}, M));
     }
 
     // Gate for fmod's integer fast path.
@@ -25050,7 +24932,7 @@ namespace ins::math
                                             && rational{std::numeric_limits<std::int64_t>::min()} < *q)
           if (const auto qy = try_mul(rational{trunc(*q)}, yv))
             if (const auto r = try_sub(xv, *qy)) [[likely]]
-              return store_value<Out>(*r);
+              return ins::detail::stored<Out>(*r);
         return exact();
       }
     }
@@ -25156,7 +25038,7 @@ namespace ins::math
                                              : static_cast<std::uint64_t>(j));
         }
         else
-          return store_value<Out>(ins::detail::abs(rational{x}));
+          return ins::detail::stored<Out>(ins::detail::abs(rational{x}));
       }
     };
 
@@ -25168,7 +25050,7 @@ namespace ins::math
       template <insidable Out, insidable In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
-        return store_value<Out>(std::int64_t{(x > 0) - (x < 0)});
+        return ins::detail::stored<Out>(std::int64_t{(x > 0) - (x < 0)});
       }
     };
 
@@ -25198,7 +25080,7 @@ namespace ins::math
         else
         {
           const rational a{ins::detail::abs(rational{mag})};
-          return store_value<Out>(sgn < 0 ? -a : a);
+          return ins::detail::stored<Out>(sgn < 0 ? -a : a);
         }
       }
     };
@@ -25321,12 +25203,12 @@ namespace ins::math
 // Opt-in: physical units and quantity kinds on inside, the main features of mp-units
 // with an inside as the only representation.
 //
-//   id<"[0..10] [m]"> d{7, si::metre};   // 7 m: a number and its unit
-//   auto k = 5_q * si::kilo(si::metre);                 // 5 km, a point grid
-//   auto s = k + d;                                         // 5007 m, exact
-//   auto v = d.in(si::milli(si::metre));                    // 7000 mm, the same raw
-//   d.numerical_value_in(si::metre);                        // 7: read in a named unit
-//   id<quantity_key<isq::height[si::metre], H>> h{…};               // a quantity kind
+//   id<"[0..10] [m]"> d{7, si::metre};           // 7 m: a number and its unit
+//   auto k = 5_q * si::kilo(si::metre);          // 5 km, a point grid
+//   auto s = k + d;                              // 5007 m, exact
+//   auto v = d.in(si::milli(si::metre));         // 7000 mm, the same raw
+//   d.numerical_value_in(si::metre);             // 7: read in a named unit
+//   id<"[0..100] [m]{height}"> h{20, si::metre}; // a quantity kind: isq::height
 //
 // A unit conversion is a grid rescale: km → m multiplies the interval and notch by 1000 and keeps the raw,
 // so it is exact, total and free.
@@ -25816,6 +25698,14 @@ namespace ins
       const blade b = blade_of(d);
       return blade_sign(b, b);
     }
+    // B·B for an inverse, B⁻¹ = B·B²: a null blade has none.
+    consteval int inverse_square(const blade& b)
+    {
+      const int s{blade_sign(b, b)};
+      if (s == 0)
+        ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no inverse">();
+      return s;
+    }
     // The sign of B's reverse, involute and Clifford conjugate, by its grade k:
     // (-1)^(k(k-1)/2), (-1)^k, (-1)^(k(k+1)/2).
     constexpr int grade_of(const dimension& d) { return static_cast<int>(blade_of(d).size()); }
@@ -26177,8 +26067,6 @@ namespace ins
     return detail::kind_combine(kind_expr{}, detail::expr_of(a), -1);
   }
 
-  struct unit_def;
-
   // origin_def: where a point's number counts from.
   // An absolute origin (absolute zero) or one at an exact offset from one, in the coherent unit of the dimension
   // (the ice point: absolute zero + 273.15 K).
@@ -26528,11 +26416,9 @@ namespace ins
           continue;
         const blade b = blade_of(u.Atoms[i].U->Dim);
         const int   e = u.Atoms[i].Exp;
-        if (e < 0 && blade_sign(b, b) == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
+        const int   f{e < 0 ? inverse_square(b) : 1};
         for (int k = 0; k < (e < 0 ? -e : e); ++k)
-          s *= (e < 0 ? blade_sign(b, b) : 1) * blade_mul(acc, b); // B⁻¹ = B·B²
+          s *= f * blade_mul(acc, b); // B⁻¹ = B·B²
       }
       return s;
     }
@@ -26562,13 +26448,7 @@ namespace ins
       const blade     br = blade_of(db);
       int             s{blade_mul(bl, br)};
       if (sign < 0) // B⁻¹ = B·B²
-      {
-        const int sq{blade_sign(br, br)};
-        if (sq == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
-        s *= sq;
-      }
+        s *= inverse_square(br);
       const magnitude target{sign > 0 ? magnitude_of(a) * magnitude_of(b) : magnitude_of(a) / magnitude_of(b)};
 
       unit_value             r{};
@@ -26609,9 +26489,7 @@ namespace ins
       r.Scale = s == 0 ? magnitude{grid_number{0}} : target * magnitude{grid_number{s}} / magnitude_of(r);
       return r;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     // One named unit (with a prefix too) to the power 1, unscaled: its kind, origin and spacing are the unit's.
     consteval bool is_single_named(const unit_value& u)
     {
@@ -26681,9 +26559,7 @@ namespace ins
       else
         return n;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     template <const auto& N>
       requires std::same_as<std::remove_cvref_t<decltype(N)>, unit_def>
             || std::same_as<std::remove_cvref_t<decltype(N)>, basis_vector_def>
@@ -27081,6 +26957,7 @@ namespace ins
 // ======================================================================
 // id<quantity_key<R, Rep>>: construction, arithmetic, casts and inside's algorithms on quantities.
 // Internal: include <inside/units.hpp> or <inside/units/core.hpp>.
+// Defines INSIDE_UNITS_WHY_SIGN and INSIDE_UNITS_WHY_GEOALG, which units/core.hpp undefines.
 
 
 
@@ -28074,6 +27951,11 @@ namespace ins::detail
 } // namespace ins::detail
 
 
+// A unit whose spelling carries a sign (units/core.hpp undefines it).
+#define INSIDE_UNITS_WHY_SIGN                                                                                   \
+  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and negate the " \
+  "number"
+
 namespace ins
 {
   // A quantity: id<K> for a key with a unit (and no origin).
@@ -28096,8 +27978,7 @@ namespace ins
     consteval key quantity_key_of()
     {
       if constexpr (R.unit().Scale.Ratio.negative() || R.unit().Scale.Ratio.is_zero())
-        constexpr_error<"units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order "
-                        "and negate the number">();
+        constexpr_error<INSIDE_UNITS_WHY_SIGN>();
       else if constexpr (!reference_has_text<R, O, Point>())
         constexpr_error<"units: this quantity's unit or kind has no text that names it here - give a unit of your "
                         "own a symbol of its own (a symbol the catalog reads names the catalog's unit), and a kind "
@@ -28113,10 +27994,7 @@ namespace ins
     // A point's quantity: its key without the origin.
     template <key K>
     using point_quantity_t = id<key_of(key_grid<K>, key_policy<K>, quantity_name_of(key_spec<K>, false))>;
-  } // namespace detail
 
-  namespace detail
-  {
     // Whether Rep{n} (Rep{n, pol}) stores at run time, as the constructor an inside chooses: an inside, a number
     // the grids prove, or a policy that reports; else only while compiling (a consteval store of a constant).
     // A quantity's constructors split the same way (constexpr and consteval), so that a function one level above
@@ -28192,10 +28070,7 @@ namespace ins
       else
         return T(std::forward<N>(n), reference_t<T::reference>{}, pol...);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // An exact conversion factor from unit From to unit To: it holds no π.
     template <unit_value From, unit_value To>
     inline constexpr bool exact_rescale_v = exact_factor_v<conversion_factor<From, To>>;
@@ -28517,10 +28392,7 @@ namespace ins
     {
       return quantity_action_ref<Q, std::remove_cvref_t<Ref>>{q, std::forward<Ref>(r)};
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Where a quantity keeps its number (and a point its quantity).
     // A point number (5_q, 1.8288_q) holds no data, so it can sit in a public base:
     // a quantity of one is then a structural type, a template argument (unit<"ftm", 1.8288_q * si::metre>).
@@ -28558,9 +28430,7 @@ namespace ins
     static constexpr ins::reference R{detail::key_reference<K>};
     using Rep = detail::key_rep<K>;
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
     using holder = detail::member_holder<K, Rep>;
     using holder::Value;
 
@@ -30001,9 +29871,7 @@ namespace ins
     using holder = detail::member_holder<K, Q>;
     using holder::Value; // the quantity from the origin
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
 
   public:
     using quantity_type = Q;
@@ -30126,9 +29994,6 @@ namespace ins
 
   // value_cast on a point: its quantity from the origin cast, the origin kept.
   // (The point of a cast quantity, or an expected one: the cast's error passed on.)
-  namespace detail
-  {
-  } // namespace detail
   template <insidable Rep2, point_like P>
     requires requires(const typename P::quantity_type& q) { value_cast<Rep2>(q); }
   [[nodiscard]] constexpr auto value_cast(const P& p)
@@ -30422,6 +30287,7 @@ namespace ins
 
 #undef INSIDE_UNITS_WHY_PI
 #undef INSIDE_UNITS_WHY_GEOALG
+#undef INSIDE_UNITS_WHY_SIGN
 
 
 // ======================================================================
@@ -30689,9 +30555,7 @@ namespace ins
     inline constexpr unit_def gram_def{"g", detail::mag<1_g / 1000_g>, isq::mass};
     inline constexpr auto     gram = defined_by<gram_def>;
     inline constexpr auto kilogram = kilo(gram);
-  } // namespace si
-  namespace si
-  {
+
     inline constexpr unit_def ampere_def{"A", isq::electric_current};
     inline constexpr auto     ampere = defined_by<ampere_def>;
     inline constexpr origin_def absolute_zero_def{"absolute_zero", isq::thermodynamic_temperature};
@@ -30777,9 +30641,7 @@ namespace ins
     inline constexpr unit_def tonne_def{"t", detail::mag<1000> * si::kilogram};
     inline constexpr auto     tonne = defined_by<tonne_def>;
     inline constexpr auto hectare = hecto(are);
-  } // namespace si
-  namespace si
-  {
+
     inline constexpr unit_def dalton_def{"Da", detail::mag<1.66053906892e-27_g> * si::kilogram}; // CODATA 2022
     inline constexpr auto     dalton = defined_by<dalton_def>;
     inline constexpr unit_def electronvolt_def{"eV", detail::mag<1.602176634e-19_g> * si::joule};
@@ -30964,8 +30826,7 @@ namespace ins
     inline constexpr auto     magnetic_flux_quantum = defined_by<magnetic_flux_quantum_def>;
     inline constexpr unit_def stefan_boltzmann_constant_def{
       "σ",
-      detail::mag<2> * detail::mag_pi * detail::mag_pi * detail::mag_pi * detail::mag_pi * detail::mag_pi
-        * square(square(si2019::boltzmann_constant))
+      mag_t<magnitude{2, 5}>{} * square(square(si2019::boltzmann_constant))
         / (detail::mag<15> * cubic(si2019::planck_constant) * square(si2019::speed_of_light_in_vacuum)),
       {.ascii = "sigma"}};
     inline constexpr auto     stefan_boltzmann_constant = defined_by<stefan_boltzmann_constant_def>;
@@ -31027,51 +30888,44 @@ namespace ins
 
   // The constants as quantities: the number 1 of the constant's unit, under its ISQ kind where the kind is
   // unambiguous.
-  namespace detail
-  {
-    template <reference R>
-    inline constexpr auto one_of =
-      quantity_access::make<id<quantity_key<R, std::remove_cvref_t<decltype(1_q)>>>>(1_q);
-  } // namespace detail
-
   namespace constants
   {
     // SI 2019 defining constants, standard gravity and the standard atmosphere.
     inline constexpr auto hyperfine_structure_transition_frequency_of_cs =
-      detail::one_of<isq::frequency[si2019::hyperfine_structure_transition_frequency_of_cs]>;
-    inline constexpr auto speed_of_light_in_vacuum = detail::one_of<isq::speed[si2019::speed_of_light_in_vacuum]>;
-    inline constexpr auto luminous_efficacy = detail::one_of<si2019::luminous_efficacy>;
-    inline constexpr auto standard_gravity = detail::one_of<isq::acceleration_of_free_fall[si2019::standard_gravity]>;
-    inline constexpr auto standard_atmosphere = detail::one_of<isq::pressure[si2019::standard_atmosphere]>;
-    inline constexpr auto planck_constant = detail::one_of<isq::action[si2019::planck_constant]>;
-    inline constexpr auto reduced_planck_constant = detail::one_of<isq::action[si2019::reduced_planck_constant]>;
-    inline constexpr auto elementary_charge = detail::one_of<isq::electric_charge[si2019::elementary_charge]>;
-    inline constexpr auto boltzmann_constant = detail::one_of<si2019::boltzmann_constant>;
-    inline constexpr auto avogadro_constant = detail::one_of<si2019::avogadro_constant>;
-    inline constexpr auto molar_gas_constant = detail::one_of<si2019::molar_gas_constant>;
-    inline constexpr auto faraday_constant = detail::one_of<si2019::faraday_constant>;
-    inline constexpr auto josephson_constant = detail::one_of<si2019::josephson_constant>;
-    inline constexpr auto von_klitzing_constant = detail::one_of<isq::resistance[si2019::von_klitzing_constant]>;
-    inline constexpr auto conductance_quantum = detail::one_of<isq::conductance[si2019::conductance_quantum]>;
-    inline constexpr auto magnetic_flux_quantum = detail::one_of<isq::magnetic_flux[si2019::magnetic_flux_quantum]>;
+      1_q * isq::frequency[si2019::hyperfine_structure_transition_frequency_of_cs];
+    inline constexpr auto speed_of_light_in_vacuum = 1_q * isq::speed[si2019::speed_of_light_in_vacuum];
+    inline constexpr auto luminous_efficacy = 1_q * si2019::luminous_efficacy;
+    inline constexpr auto standard_gravity = 1_q * isq::acceleration_of_free_fall[si2019::standard_gravity];
+    inline constexpr auto standard_atmosphere = 1_q * isq::pressure[si2019::standard_atmosphere];
+    inline constexpr auto planck_constant = 1_q * isq::action[si2019::planck_constant];
+    inline constexpr auto reduced_planck_constant = 1_q * isq::action[si2019::reduced_planck_constant];
+    inline constexpr auto elementary_charge = 1_q * isq::electric_charge[si2019::elementary_charge];
+    inline constexpr auto boltzmann_constant = 1_q * si2019::boltzmann_constant;
+    inline constexpr auto avogadro_constant = 1_q * si2019::avogadro_constant;
+    inline constexpr auto molar_gas_constant = 1_q * si2019::molar_gas_constant;
+    inline constexpr auto faraday_constant = 1_q * si2019::faraday_constant;
+    inline constexpr auto josephson_constant = 1_q * si2019::josephson_constant;
+    inline constexpr auto von_klitzing_constant = 1_q * isq::resistance[si2019::von_klitzing_constant];
+    inline constexpr auto conductance_quantum = 1_q * isq::conductance[si2019::conductance_quantum];
+    inline constexpr auto magnetic_flux_quantum = 1_q * isq::magnetic_flux[si2019::magnetic_flux_quantum];
 
-    inline constexpr auto stefan_boltzmann_constant = detail::one_of<si2019::stefan_boltzmann_constant>;
-    inline constexpr auto first_radiation_constant = detail::one_of<si2019::first_radiation_constant>;
-    inline constexpr auto second_radiation_constant = detail::one_of<si2019::second_radiation_constant>;
+    inline constexpr auto stefan_boltzmann_constant = 1_q * si2019::stefan_boltzmann_constant;
+    inline constexpr auto first_radiation_constant = 1_q * si2019::first_radiation_constant;
+    inline constexpr auto second_radiation_constant = 1_q * si2019::second_radiation_constant;
 
     // CODATA 2022 recommended values.
-    inline constexpr auto gravitational_constant = detail::one_of<codata2022::gravitational_constant>;
-    inline constexpr auto fine_structure_constant = detail::one_of<codata2022::fine_structure_constant>;
-    inline constexpr auto rydberg_constant = detail::one_of<codata2022::rydberg_constant>;
-    inline constexpr auto vacuum_magnetic_permeability = detail::one_of<codata2022::vacuum_magnetic_permeability>;
+    inline constexpr auto gravitational_constant = 1_q * codata2022::gravitational_constant;
+    inline constexpr auto fine_structure_constant = 1_q * codata2022::fine_structure_constant;
+    inline constexpr auto rydberg_constant = 1_q * codata2022::rydberg_constant;
+    inline constexpr auto vacuum_magnetic_permeability = 1_q * codata2022::vacuum_magnetic_permeability;
     inline constexpr auto characteristic_impedance_of_vacuum =
-      detail::one_of<isq::impedance[codata2022::characteristic_impedance_of_vacuum]>;
-    inline constexpr auto electron_mass = detail::one_of<isq::mass[codata2022::electron_mass]>;
-    inline constexpr auto proton_mass = detail::one_of<isq::mass[codata2022::proton_mass]>;
-    inline constexpr auto neutron_mass = detail::one_of<isq::mass[codata2022::neutron_mass]>;
-    inline constexpr auto atomic_mass_constant = detail::one_of<isq::mass[codata2022::atomic_mass_constant]>;
-    inline constexpr auto bohr_radius = detail::one_of<isq::radius[codata2022::bohr_radius]>;
-    inline constexpr auto vacuum_electric_permittivity = detail::one_of<codata2022::vacuum_electric_permittivity>;
+      1_q * isq::impedance[codata2022::characteristic_impedance_of_vacuum];
+    inline constexpr auto electron_mass = 1_q * isq::mass[codata2022::electron_mass];
+    inline constexpr auto proton_mass = 1_q * isq::mass[codata2022::proton_mass];
+    inline constexpr auto neutron_mass = 1_q * isq::mass[codata2022::neutron_mass];
+    inline constexpr auto atomic_mass_constant = 1_q * isq::mass[codata2022::atomic_mass_constant];
+    inline constexpr auto bohr_radius = 1_q * isq::radius[codata2022::bohr_radius];
+    inline constexpr auto vacuum_electric_permittivity = 1_q * codata2022::vacuum_electric_permittivity;
   } // namespace constants
 
 } // namespace ins
@@ -33058,7 +32912,8 @@ namespace ins::math::detail::engine
       {
         constexpr int v[5][2] = {{-1, 1}, {-1, 2}, {0, 1}, {1, 2}, {1, 1}};
         // asin: -½, -⅙, 0, ⅙, ½ half turns; acos: 1, ⅔, ½, ⅓, 0.
-        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}}, {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
+        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}},
+                                    {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
         for (int k = 0; k < 5; ++k)
           if (is(X, v[k][0], v[k][1]))
             return std::pair{h[Fn == arc_fn::acos][k][0], h[Fn == arc_fn::acos][k][1]};
@@ -33105,7 +32960,8 @@ namespace ins::math::detail::engine
       const J    y{(J{a.Value} * J{D} << T) / (J{N} * static_cast<J>(pi_q<T>))}; // at a's scale
       using I = fixed_t<W + 2 * Amp + 40>;
       const double e{static_cast<double>(a.Error) * ::ins::detail::ldexp(1.0, Amp) + 3};
-      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale, e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
+      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale,
+                                 e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
     }
   };
 
@@ -33297,7 +33153,7 @@ namespace ins
       namespace fpk    = ins::math::detail::fp;
       using S = pi_scaled<magnitude_of(R.unit()).Ratio, V>;
       using K = fpk::trig_k<engine::fp_target<Out, engine::fp_sin>>;
-      constexpr double   c2{3.141592653589793238462643383279502884 / (2.0 * static_cast<double>(S::b))};
+      constexpr double   c2{fpk::pi_double / (2.0 * static_cast<double>(S::b))};
       const std::int64_t two{2 * S::units(x) * S::a};
       std::int64_t       k{two / S::b}, rem{two - k * S::b};
       if (2 * rem > S::b)
@@ -33464,8 +33320,8 @@ namespace ins
                                                        : (engine::fp_exact_input<In> && ...)))
         if !consteval
         {
-          constexpr double c{static_cast<double>(P::d)
-                             / (static_cast<double>(P::n) * 3.141592653589793238462643383279502884)};
+          namespace fpk = ins::math::detail::fp;
+          constexpr double c{static_cast<double>(P::d) / (static_cast<double>(P::n) * fpk::pi_double)};
           NO               out;
           if (!engine::integer_only() && pi_arc_double<P::fn>(c, out, x...)) [[likely]]
             return quantity_access::make<C>(out);
@@ -33499,7 +33355,8 @@ namespace ins
       static consteval scan_result scan()
       {
         const grid_number lo{lower_of<V>}, hi{upper_of<V>}, n{notch_of<V>}, half{grid_number{1} / grid_number{2}};
-        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}}, m1{floor_of(hi * Ratio - half) + grid_number{1}};
+        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}};
+        const grid_number m1{floor_of(hi * Ratio - half) + grid_number{1}};
         if (grid_number{1000000} < m1 - m0)
           ins::detail::constexpr_error<"units: tan of an angle with a factor of pi - the grid spans too many turns">();
         grid_number best{-1};
@@ -33526,10 +33383,12 @@ namespace ins
       }
       static constexpr scan_result s{scan()};
       static constexpr bool        pole{s.Pole};
-      static constexpr grid_number bound{pole ? grid_number{0} : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
+      static constexpr grid_number bound{pole ? grid_number{0}
+                                              : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
       static constexpr int         kmax{
         pole ? 0
-             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width() + 2};
+             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width()
+                 + 2};
     };
 
     // tan of an angle with a factor of π (°, a turn), rounded once onto Out: Out where its range holds every value tan
@@ -33557,10 +33416,7 @@ namespace ins
       else
         return engine::evaluate_checked<Out, engine::start_bits<Out>>(core);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // x·(n/d)·π^±1 rounded once onto Out, exactly (the engine).
     template <magnitude F, insidable Out, quantity_like QR>
     constexpr Out pi_cast_exact(const QR& q)
@@ -33606,7 +33462,7 @@ namespace ins
     if constexpr (S::ints && engine::fp_output<Out>)
       if !consteval
       {
-        constexpr double pi{3.141592653589793238462643383279502884};
+        constexpr double pi{ins::math::detail::fp::pi_double};
         constexpr double c {f.Pi == 1 ? pi / static_cast<double>(S::b) : 1.0 / (pi * static_cast<double>(S::b))};
         const double     y {static_cast<double>(S::units(ins::detail::value_of(q)) * S::a) * c};
         Out              out;
@@ -33929,7 +33785,7 @@ namespace ins::math::detail
         constexpr ins::reference R{Args...[0]::reference};
         if constexpr (ins::detail::radians_v<R>)
           return named(ins::detail::value_of(x...[0]));
-        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected where NO can miss
+        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected if NO misses
           return ins::detail::pi_tan<NO>(x...[0]);
         else // (a degree input: the pi-scaled engine, into NO as named)
           return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
@@ -35448,10 +35304,7 @@ namespace ins::detail::gaexp
   {
     return body<Domain, CoDomain, true>(x);
   }
-} // namespace ins::detail::gaexp
 
-namespace ins::detail::gaexp
-{
   // The output of exp over Domain: the scalar part, then each blade of y in Domain's unit,
   // on the number N (the deduced output's, or one named).
   template <class Domain, template <std::size_t> class N>
@@ -35748,7 +35601,10 @@ namespace ins::detail::gaexp
         const I p{static_cast<I>(eng::pi_q<T>)};
         return approx<K>{Sign < 0 ? -p : p, T, 1};
       }
-      const auto times_b = [&](const I& f, std::uint64_t df, int Sc) { return times_part(f, df, Sc, Y[Part], Sign, Mb); };
+      const auto times_b = [&](const I& f, std::uint64_t df, int Sc)
+      {
+        return times_part(f, df, Sc, Y[Part], Sign, Mb);
+      };
       const I s{eng::to_q<T, K>(A)}; // within ½ unit
       if (!z.Num.negative())         // z > 0: f = atan2(√z, s)/√z
       {
@@ -36000,9 +35856,7 @@ namespace ins::detail::gaexp
     }();
     static constexpr double part_bound = []
     {
-      double m{principal ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
-      if (any_neg)
-        m = 3.1415926535897932 * (1 + 0x1p-20);
+      double m{principal || any_neg ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
       if (any_pos)
         m = std::max(m, 0.5 * (2 * Ms + 2 + Rq) * 0.6931471805599453 * (1 + 0x1p-20) + 0x1p-20);
       bool zero_square{!any_neg || any_pos}; // z = 0 with y ≠ 0: a null part, or squares of both signs
@@ -36125,7 +35979,8 @@ namespace ins::detail::gaexp
     using DP = typename F::DP;
     using CP = typename F::CP;
     constexpr std::size_t N{F::N};
-    static_assert(F::covers, "math::log, math::sqrt: CoDomain must hold the scalar part and every blade of the argument");
+    static_assert(F::covers,
+                  "math::log, math::sqrt: CoDomain must hold the scalar part and every blade of the argument");
     []<std::size_t... I>(std::index_sequence<I...>)
     {
       static_assert((plain_part<std::tuple_element_t<I, DP>>() && ...),

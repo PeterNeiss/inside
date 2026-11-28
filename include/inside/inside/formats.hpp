@@ -36,13 +36,13 @@ namespace ins::formats
   // Unsigned normalized (UNORM): [0, 1] at N-bit resolution, `round_half_away`.
   // The notch denominator is the type max, so the index 0..max fills the native width;
   // both endpoints (0 and 1) are exactly representable.
-  using unorm8  = id<"[0..1] 1/255 round_half_away">;                 // uint8
-  using unorm16 = id<"[0..1] 1/65535 round_half_away">;               // uint16
-  using unorm32 = id<"[0..1] 1/4294967295 round_half_away">;          // uint32
+  using unorm8  = id<"[0..1] 1/255 round_half_away">;        // uint8
+  using unorm16 = id<"[0..1] 1/65535 round_half_away">;      // uint16
+  using unorm32 = id<"[0..1] 1/4294967295 round_half_away">; // uint32
 
   // Q-format fixed-point: unsigned integer.fraction, power-of-two notch, full natural range. `round_half_away`.
-  using uq4_4   = id<"[0..255/16] 1/16 round_half_away">;                               // uint8: [0, 15.9375]
-  using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;                           // uint16
+  using uq4_4   = id<"[0..255/16] 1/16 round_half_away">;              // uint8: [0, 15.9375]
+  using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;          // uint16
   using uq16_16 = id<"[0..4294967295/65536] 1/65536 round_half_away">; // uint32
 
   // Counters: an inside over [0, Max] whose overflow policy says what `++` does at the ceiling

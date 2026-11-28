@@ -537,27 +537,12 @@ TEST(IntervalTest, interval_ordering) {
     static_assert((a <=> c) == std::partial_ordering::unordered);
 }
 
-// interval / rational notch
+// interval: a rational notch divides it evenly
 TEST(IntervalTest, interval_rational_notch) {
     constexpr interval a{0, 10};
-
-    {
-        SCOPED_TRACE("divides_evenly");
-        static_assert(a.divides_evenly(1_r));
-        static_assert(a.divides_evenly(0.5_r));
-        static_assert(!(a.divides_evenly(3_r)));
-    }
-
-    {
-        SCOPED_TRACE("operator/ rational gives notch count");
-        constexpr auto r = a / 1_r;
-        static_assert(r.has_value());
-        static_assert(*r == 10);
-
-        constexpr auto r2 = a / 0.5_r;
-        static_assert(r2.has_value());
-        static_assert(*r2 == 20);
-    }
+    static_assert(a.divides_evenly(1_r));
+    static_assert(a.divides_evenly(0.5_r));
+    static_assert(!(a.divides_evenly(3_r)));
 }
 } // namespace interval_tests
 

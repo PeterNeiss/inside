@@ -42,14 +42,6 @@ namespace ins
     {
       return detail::grid_same_lattice(Upper, Lower, notch);
     }
-
-    // The span in units of `notch` (the step count of a grid).
-    [[nodiscard]] consteval std::expected<grid_number, error> operator/(const grid_number& notch) const
-    {
-      if (notch == 0)
-        return std::unexpected{error::division_by_zero};
-      return (Upper - Lower) / notch;
-    }
   };
 
   // Containment / disjointness: free functions over the public endpoints

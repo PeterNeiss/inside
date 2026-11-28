@@ -98,9 +98,7 @@ namespace ins
     using holder = detail::member_holder<K, Q>;
     using holder::Value; // the quantity from the origin
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
 
   public:
     using quantity_type = Q;
@@ -223,9 +221,6 @@ namespace ins
 
   // value_cast on a point: its quantity from the origin cast, the origin kept.
   // (The point of a cast quantity, or an expected one: the cast's error passed on.)
-  namespace detail
-  {
-  } // namespace detail
   template <insidable Rep2, point_like P>
     requires requires(const typename P::quantity_type& q) { value_cast<Rep2>(q); }
   [[nodiscard]] constexpr auto value_cast(const P& p)

@@ -14,7 +14,7 @@
 
 namespace ins::detail
 {
-  // The number parser of the _q and _r literals (inside/detail/core.hpp's _q, _r below). It accepts:
+  // The number parser of the literals (inside/detail/core.hpp's _q). It accepts:
   //   integer             5, 1'000
   //   decimal             1.25, .5
   //   decimal scientific  1.5e2, 2.5e-1
@@ -66,7 +66,7 @@ namespace ins::detail
     parse_fail Fail;
   };
 
-  // An unsigned number in the grammar of the _q, _r and _g literals, scanned in one pass:
+  // An unsigned number in the grammar of the _q and _g literals, scanned in one pass:
   // the radix and the exponent come back,
   // and each mantissa digit goes to on_digit(d, in_frac, base) (false stops the scan: the builder's overflow).
   // parse_number (64-bit), parse_exact (wide, wide_value.hpp), parse_grid_literal (the _g literal) and stand_in
@@ -156,7 +156,7 @@ namespace ins::detail
     return r;
   }
 
-  // An unsigned number in [first, last), in the grammar of the _q and _r literals.
+  // An unsigned number in [first, last), in the literal grammar, as a 64-bit rational (parse_text's).
   constexpr parsed_number parse_number(const char* first, const char* last)
   {
     auto fail = [](parse_fail f) { return parsed_number{rational{}, f}; };
@@ -248,31 +248,6 @@ namespace ins::detail
   consteval bool octal_literal()
   {
     return sizeof...(Chars) >= 2 && Chars...[0] == '0' && ((Chars == '\'' || (Chars >= '0' && Chars <= '9')) && ...);
-  }
-
-  template <char... Chars>
-  consteval rational parse_rational_literal()
-  {
-    constexpr char          src[] = {Chars..., '\0'};
-    constexpr parsed_number r{parse_number(src, src + sizeof...(Chars))};
-    if constexpr (octal_literal<Chars...>())
-      constexpr_error<"_r literal: a leading 0 makes an octal literal; write the number without it">();
-    // (A malformed number is no literal token: only a value can fail.)
-    else if constexpr (r.Fail == parse_fail::numerator_overflow)
-      constexpr_error<"_r literal: numerator overflow">();
-    else if constexpr (r.Fail == parse_fail::denominator_overflow)
-      constexpr_error<"_r literal: denominator overflow">();
-    else if constexpr (r.Fail == parse_fail::hex_fraction_too_long)
-      constexpr_error<"_r literal: hex fraction too long">();
-    else if constexpr (r.Fail == parse_fail::p_exponent_too_large)
-      constexpr_error<"_r literal: p exponent too large">();
-    else if constexpr (r.Fail == parse_fail::p_exponent_denominator_overflow)
-      constexpr_error<"_r literal: p exponent denominator overflow">();
-    else if constexpr (r.Fail == parse_fail::e_exponent_numerator_overflow)
-      constexpr_error<"_r literal: e exponent numerator overflow">();
-    else if constexpr (r.Fail == parse_fail::e_exponent_denominator_overflow)
-      constexpr_error<"_r literal: e exponent denominator overflow">();
-    return r.Value;
   }
 
   // Text as an optional sign and the number's [First, Slash), with the denominator after Slash when Slash != last.
@@ -393,18 +368,6 @@ namespace ins::detail
       return std::unexpected{r.Fail >= parse_fail::numerator_overflow ? error::overflow : error::invalid_format};
     return neg ? -r.Value : r.Value;
   }
-
-  template <char... Chars>
-  constexpr rational operator""_r()
-  {
-    return parse_rational_literal<Chars...>();
-  }
 } // namespace ins::detail
-
-namespace ins
-{
-  // The literals (_q, _g) live in the inline namespace literals: using namespace ins::literals brings only them.
-  // (detail::operator""_r, an exact decimal as a detail::rational, is the library's own.)
-} // namespace ins
 
 #endif // INSIDE_INSIDE_DETAIL_NUMBER_TEXT_HPP

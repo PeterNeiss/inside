@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // id<quantity_key<R, Rep>>: construction, arithmetic, casts and inside's algorithms on quantities.
 // Internal: include <inside/units.hpp> or <inside/units/core.hpp>.
+// Defines INSIDE_UNITS_WHY_SIGN and INSIDE_UNITS_WHY_GEOALG, which units/core.hpp undefines.
 #ifndef INSIDE_UNITS_DETAIL_QUANTITY_HPP
 #define INSIDE_UNITS_DETAIL_QUANTITY_HPP
 
@@ -8,6 +9,11 @@
 
 #include <inside/units/detail/algebra.hpp>
 #include <inside/units/detail/unit_key.hpp>
+
+// A unit whose spelling carries a sign (units/core.hpp undefines it).
+#define INSIDE_UNITS_WHY_SIGN                                                                                   \
+  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and negate the " \
+  "number"
 
 namespace ins
 {
@@ -31,8 +37,7 @@ namespace ins
     consteval key quantity_key_of()
     {
       if constexpr (R.unit().Scale.Ratio.negative() || R.unit().Scale.Ratio.is_zero())
-        constexpr_error<"units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order "
-                        "and negate the number">();
+        constexpr_error<INSIDE_UNITS_WHY_SIGN>();
       else if constexpr (!reference_has_text<R, O, Point>())
         constexpr_error<"units: this quantity's unit or kind has no text that names it here - give a unit of your "
                         "own a symbol of its own (a symbol the catalog reads names the catalog's unit), and a kind "
@@ -48,10 +53,7 @@ namespace ins
     // A point's quantity: its key without the origin.
     template <key K>
     using point_quantity_t = id<key_of(key_grid<K>, key_policy<K>, quantity_name_of(key_spec<K>, false))>;
-  } // namespace detail
 
-  namespace detail
-  {
     // Whether Rep{n} (Rep{n, pol}) stores at run time, as the constructor an inside chooses: an inside, a number
     // the grids prove, or a policy that reports; else only while compiling (a consteval store of a constant).
     // A quantity's constructors split the same way (constexpr and consteval), so that a function one level above
@@ -127,10 +129,7 @@ namespace ins
       else
         return T(std::forward<N>(n), reference_t<T::reference>{}, pol...);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // An exact conversion factor from unit From to unit To: it holds no π.
     template <unit_value From, unit_value To>
     inline constexpr bool exact_rescale_v = exact_factor_v<conversion_factor<From, To>>;
@@ -452,10 +451,7 @@ namespace ins
     {
       return quantity_action_ref<Q, std::remove_cvref_t<Ref>>{q, std::forward<Ref>(r)};
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Where a quantity keeps its number (and a point its quantity).
     // A point number (5_q, 1.8288_q) holds no data, so it can sit in a public base:
     // a quantity of one is then a structural type, a template argument (unit<"ftm", 1.8288_q * si::metre>).
@@ -493,9 +489,7 @@ namespace ins
     static constexpr ins::reference R{detail::key_reference<K>};
     using Rep = detail::key_rep<K>;
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
     using holder = detail::member_holder<K, Rep>;
     using holder::Value;
 

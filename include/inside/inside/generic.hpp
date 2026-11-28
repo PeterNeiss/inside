@@ -85,10 +85,6 @@ namespace ins
       || (values_in_range<L, R, policy_of<L> | P>()
           && (has_flag(policy_of<L> | P, snap) || values_on_lattice<L, R>()));
 
-    // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)).
-    template <typename Pol>
-    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
-
     // R's notch for a diagnostic (0 for a non-inside, which never fails there).
     template <typename R>
     consteval grid_number notch_or_zero()

@@ -254,15 +254,8 @@ namespace ins::math
     inline constexpr int sum_bits = bit_width_of((count_upper<Ks> + ...));
 
     // gcd and lcm: the result lattices.
-    // Every value of X is a multiple of its unit (gcd of Lower and Notch, |Lower| for a point),
+    // Every value of X is a multiple of its unit (unit_of: gcd of Lower and Notch, |Lower| for a point),
     // so every gcd is a multiple of g = gcd(u_a, u_b) and every lcm of l = lcm(u_a, u_b).
-    template <insidable X>
-    consteval grid_number unit_of_values()
-    {
-      if (notch_of<X> == 0)
-        return abs(lower_of<X>);
-      return grid_of<X>.value_unit();
-    }
     template <insidable X>
     inline constexpr bool holds_zero = grid_of<X>.representable(grid_number{0});
     template <insidable X>
@@ -293,7 +286,7 @@ namespace ins::math
     template <insidable A, insidable B>
     consteval grid gcd_grid_of()
     {
-      const grid_number g{gcd(unit_of_values<A>(), unit_of_values<B>())};
+      const grid_number g{gcd(ins::detail::unit_of<A>, ins::detail::unit_of<B>)};
       if (point_grid<A> && point_grid<B>) // the gcd itself
         return grid{g};
       if (g == 0) // both the point 0
@@ -316,7 +309,7 @@ namespace ins::math
     template <insidable X>
     inline constexpr bool has_lattice = notched<X> || point_grid<X>;
     template <insidable A, insidable B>
-    inline constexpr grid_number gcd_unit = gcd(unit_of_values<A>(), unit_of_values<B>());
+    inline constexpr grid_number gcd_unit = gcd(ins::detail::unit_of<A>, ins::detail::unit_of<B>);
     template <insidable A, insidable B>
     inline constexpr bool integer_operands = integer_lattice<A> && integer_lattice<B>;
 
@@ -329,7 +322,7 @@ namespace ins::math
     template <insidable A, insidable B>
     consteval grid lcm_grid_of()
     {
-      const grid_number ua{unit_of_values<A>()}, ub{unit_of_values<B>()};
+      const grid_number ua{ins::detail::unit_of<A>}, ub{ins::detail::unit_of<B>};
       if (ua == 0 || ub == 0) // a point 0: every lcm is 0
         return grid{grid_number{0}};
       const grid_number l{ua / gcd(ua, ub) * ub};

@@ -298,10 +298,7 @@ namespace ins
         policy.report(r.Code);
       return r.Value;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // mul<Out> / div<Out> between anchored integer-raw lattices within int64:
     // Out's value index J = round(Ja·Jb·Cp / Cq) for a product, round(Ja·Cp / (Jb·Cq)) for a quotient,
     // with C = Notch_A·Notch_B / Notch_Out or Notch_A / (Notch_B·Notch_Out) reduced at compile time:
@@ -630,10 +627,7 @@ namespace ins
       return m == 0 ? std::int64_t{1} << 30
                     : static_cast<std::int64_t>(std::min<std::uint64_t>(limit / m, std::uint64_t{1} << 30));
     }();
-  } // namespace detail
 
-  namespace detail
-  {
     // A sum of fractions p/q with q ≤ D is a whole number of 1/lcm(1, …, D):
     // continuous elements add exactly as numerators over that denominator.
     // Its bits are capped (D up to about 2800);
@@ -1202,14 +1196,11 @@ namespace ins
   // an expected<rational, error> without a grid.
   // Deleted, with the spelling that keeps the grid;
   // so are the compound assignments (inside/detail/core.hpp, policy_ref.hpp).
-#define INSIDE_RATIONAL_MSG                                                                           \
-  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
-  "or store the rational into an inside first"
 #define INSIDE_NO_RATIONAL(op)                                         \
   template <insidable B, std::same_as<detail::rational> Q>             \
-  void operator op(B const&, Q const&) = delete (INSIDE_RATIONAL_MSG); \
+  void operator op(B const&, Q const&) = delete (INSIDE_WHY_rational); \
   template <std::same_as<detail::rational> Q, insidable B>             \
-  void operator op(Q const&, B const&) = delete (INSIDE_RATIONAL_MSG);
+  void operator op(Q const&, B const&) = delete (INSIDE_WHY_rational);
 
   INSIDE_NO_RATIONAL(+)
   INSIDE_NO_RATIONAL(-)
@@ -1217,7 +1208,6 @@ namespace ins
   INSIDE_NO_RATIONAL(/)
   INSIDE_NO_RATIONAL(%)
 #undef INSIDE_NO_RATIONAL
-#undef INSIDE_RATIONAL_MSG
 
 } // namespace ins
 

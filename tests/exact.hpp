@@ -10,12 +10,7 @@
 #include <concepts>
 #include <ostream>
 
-// (The tests name the library's own exact fraction and its literal, as an
-// oracle: detail::rational is no part of the user API.)
-namespace ins {
-using detail::rational;
-using detail::operator""_r;
-} // namespace ins
+#include "rational_literal.hpp"
 
 namespace ins::test {
 // An exact fraction for run-time oracles. A rational's arithmetic is compile

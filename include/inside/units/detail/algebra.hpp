@@ -442,6 +442,14 @@ namespace ins
       const blade b = blade_of(d);
       return blade_sign(b, b);
     }
+    // B·B for an inverse, B⁻¹ = B·B²: a null blade has none.
+    consteval int inverse_square(const blade& b)
+    {
+      const int s{blade_sign(b, b)};
+      if (s == 0)
+        ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no inverse">();
+      return s;
+    }
     // The sign of B's reverse, involute and Clifford conjugate, by its grade k:
     // (-1)^(k(k-1)/2), (-1)^k, (-1)^(k(k+1)/2).
     constexpr int grade_of(const dimension& d) { return static_cast<int>(blade_of(d).size()); }
@@ -803,8 +811,6 @@ namespace ins
     return detail::kind_combine(kind_expr{}, detail::expr_of(a), -1);
   }
 
-  struct unit_def;
-
   // origin_def: where a point's number counts from.
   // An absolute origin (absolute zero) or one at an exact offset from one, in the coherent unit of the dimension
   // (the ice point: absolute zero + 273.15 K).
@@ -1154,11 +1160,9 @@ namespace ins
           continue;
         const blade b = blade_of(u.Atoms[i].U->Dim);
         const int   e = u.Atoms[i].Exp;
-        if (e < 0 && blade_sign(b, b) == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
+        const int   f{e < 0 ? inverse_square(b) : 1};
         for (int k = 0; k < (e < 0 ? -e : e); ++k)
-          s *= (e < 0 ? blade_sign(b, b) : 1) * blade_mul(acc, b); // B⁻¹ = B·B²
+          s *= f * blade_mul(acc, b); // B⁻¹ = B·B²
       }
       return s;
     }
@@ -1188,13 +1192,7 @@ namespace ins
       const blade     br = blade_of(db);
       int             s{blade_mul(bl, br)};
       if (sign < 0) // B⁻¹ = B·B²
-      {
-        const int sq{blade_sign(br, br)};
-        if (sq == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
-        s *= sq;
-      }
+        s *= inverse_square(br);
       const magnitude target{sign > 0 ? magnitude_of(a) * magnitude_of(b) : magnitude_of(a) / magnitude_of(b)};
 
       unit_value             r{};
@@ -1235,9 +1233,7 @@ namespace ins
       r.Scale = s == 0 ? magnitude{grid_number{0}} : target * magnitude{grid_number{s}} / magnitude_of(r);
       return r;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     // One named unit (with a prefix too) to the power 1, unscaled: its kind, origin and spacing are the unit's.
     consteval bool is_single_named(const unit_value& u)
     {
@@ -1307,9 +1303,7 @@ namespace ins
       else
         return n;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     template <const auto& N>
       requires std::same_as<std::remove_cvref_t<decltype(N)>, unit_def>
             || std::same_as<std::remove_cvref_t<decltype(N)>, basis_vector_def>

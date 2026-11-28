@@ -1472,10 +1472,7 @@ namespace ins::detail::gaexp
   {
     return body<Domain, CoDomain, true>(x);
   }
-} // namespace ins::detail::gaexp
 
-namespace ins::detail::gaexp
-{
   // The output of exp over Domain: the scalar part, then each blade of y in Domain's unit,
   // on the number N (the deduced output's, or one named).
   template <class Domain, template <std::size_t> class N>

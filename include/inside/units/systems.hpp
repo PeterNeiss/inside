@@ -265,9 +265,7 @@ namespace ins
     inline constexpr unit_def gram_def{"g", detail::mag<1_g / 1000_g>, isq::mass};
     inline constexpr auto     gram = defined_by<gram_def>;
     inline constexpr auto kilogram = kilo(gram);
-  } // namespace si
-  namespace si
-  {
+
     inline constexpr unit_def ampere_def{"A", isq::electric_current};
     inline constexpr auto     ampere = defined_by<ampere_def>;
     inline constexpr origin_def absolute_zero_def{"absolute_zero", isq::thermodynamic_temperature};
@@ -353,9 +351,7 @@ namespace ins
     inline constexpr unit_def tonne_def{"t", detail::mag<1000> * si::kilogram};
     inline constexpr auto     tonne = defined_by<tonne_def>;
     inline constexpr auto hectare = hecto(are);
-  } // namespace si
-  namespace si
-  {
+
     inline constexpr unit_def dalton_def{"Da", detail::mag<1.66053906892e-27_g> * si::kilogram}; // CODATA 2022
     inline constexpr auto     dalton = defined_by<dalton_def>;
     inline constexpr unit_def electronvolt_def{"eV", detail::mag<1.602176634e-19_g> * si::joule};

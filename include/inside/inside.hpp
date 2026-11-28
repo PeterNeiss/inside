@@ -17,4 +17,6 @@
 #include <inside/inside/cursor.hpp>
 #include <inside/inside/numeric_limits.hpp>
 
+#undef INSIDE_WHY_rational
+
 #endif // INSIDE_INSIDE_HPP

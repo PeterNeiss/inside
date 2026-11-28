@@ -88,10 +88,7 @@ namespace ins
       else
         return cmp(as_rational(lhs), as_rational(rhs));
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Two insides, or an inside and a std::cw<V>, its point (inside/detail/constant.hpp): x <= std::cw<upper_of<T>>.
     template <class L, class R>
     concept compared_insides =
@@ -183,10 +180,10 @@ namespace ins
 
   // No comparison with a floating-point value:
   // 0.1 is not 1/10 in binary, so an inside holding 1/10 would compare unequal to 0.1.
-  // Compare with a rational (0.1_r), a point (0.1_q) or an inside. (So with std::cw<0.1>.)
-#define INSIDE_WHY_float_compare                                                                        \
-  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_r, " \
-  "0.1_q or an inside"
+  // Compare with a point (0.1_q) or an inside. (So with std::cw<0.1>.)
+#define INSIDE_WHY_float_compare                                                                           \
+  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_q or an " \
+  "inside"
   namespace detail
   {
     template <class A>

@@ -395,7 +395,7 @@ namespace ins::detail
   }
 
   // parse_grid_literal: the exact literal (scan_exact), of any size.
-  // The _g literal, and _q (its point); _r parses the same grammar into the 64-bit rational.
+  // The _g literal, and _q (its point); parse_number reads the same grammar into the 64-bit rational.
   template <char... Chars>
   consteval grid_number parse_grid_literal()
   {
@@ -412,10 +412,7 @@ namespace ins::detail
       constexpr_error<"_g/_q literal: digits, a point and an exponent only">();
     return out;
   }
-} // namespace ins::detail
 
-namespace ins::detail
-{
   // The checked builder of per<D> below, so a static_assert here fires at the user's spelling.
   // D is an integer of at least 1, a builtin or a grid number of any size:
   // 1/D as the 64-bit rational where it fits one, else a grid number.
@@ -450,7 +447,6 @@ namespace ins
   // 64 bits).
   // Any other exact ratio is the point "N/D"_q (inside/detail/core.hpp):
   // a limit like -1.2_q for -1.2, or another step like ("360/4096"_q).
-  // (The _r literal, an exact decimal or hex value, 0.1_r exactly 1/10, is in inside/detail/number_text.hpp.)
   // Integer steps are plain integers ({{0, 100}, 5}); grid::validate rejects a negative notch however it is spelled.
   template <auto D>
   inline constexpr auto per = detail::make_per<D>();

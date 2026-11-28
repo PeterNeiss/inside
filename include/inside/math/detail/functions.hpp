@@ -33,7 +33,7 @@ namespace ins::math::detail
 {
   using namespace ins::detail;
 
-  // Output specs: a notch (a rational or a grid number: per<K>, 0.5_r, 1e-30_g) and policy flags,
+  // Output specs: a notch (a grid number or a rational: per<K>, 1e-30_g) and policy flags,
   // as template arguments of the call.
   struct out_spec
   {

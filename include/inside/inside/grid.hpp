@@ -160,7 +160,7 @@ namespace ins
     {
       if constexpr (std::floating_point<T>)
         if (std::is_constant_evaluated() && detail::grid_int{1024} < detail::grid_denominator(grid_number{v}))
-          detail::constexpr_error<"float limit: use _r literal (0.1_r) or give a notch {{lo, hi}, per<D>}; "
+          detail::constexpr_error<"float limit: write it as 0.1_q or give a notch {{lo, hi}, per<D>}; "
                                   "grid{lo, hi} derives a notch from a floating-point limit only down to "
                                   "1/1024 (0.1 is not 1/10 in binary)">();
     }

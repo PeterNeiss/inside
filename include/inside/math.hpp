@@ -40,13 +40,6 @@ namespace ins::math
     template <insidable In>
     inline constexpr policy_flag out_policy = value_policy<In>;
 
-    // A 64-bit grid operation's result through Out's assignment.
-    template <insidable Out, typename V>
-    constexpr Out store_value(const V& v)
-    {
-      return ins::detail::stored<Out>(v);
-    }
-
     // The sign of a grid number, for the deduced sign() output.
     constexpr grid_number grid_sign(const grid_number& r) { return grid_number{(r > 0) - (r < 0)}; }
 
@@ -191,7 +184,7 @@ namespace ins::math
           return from_value_index<Out>(div_rounded(j, q, M));
       }
       else // (as a rational: the integer may pass int64, a uint64's)
-        return store_value<Out>(round_to_integral(rational{x}, M));
+        return ins::detail::stored<Out>(round_to_integral(rational{x}, M));
     }
 
     // Gate for fmod's integer fast path.
@@ -273,7 +266,7 @@ namespace ins::math
                                             && rational{std::numeric_limits<std::int64_t>::min()} < *q)
           if (const auto qy = try_mul(rational{trunc(*q)}, yv))
             if (const auto r = try_sub(xv, *qy)) [[likely]]
-              return store_value<Out>(*r);
+              return ins::detail::stored<Out>(*r);
         return exact();
       }
     }
@@ -379,7 +372,7 @@ namespace ins::math
                                              : static_cast<std::uint64_t>(j));
         }
         else
-          return store_value<Out>(ins::detail::abs(rational{x}));
+          return ins::detail::stored<Out>(ins::detail::abs(rational{x}));
       }
     };
 
@@ -391,7 +384,7 @@ namespace ins::math
       template <insidable Out, insidable In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
-        return store_value<Out>(std::int64_t{(x > 0) - (x < 0)});
+        return ins::detail::stored<Out>(std::int64_t{(x > 0) - (x < 0)});
       }
     };
 
@@ -421,7 +414,7 @@ namespace ins::math
         else
         {
           const rational a{ins::detail::abs(rational{mag})};
-          return store_value<Out>(sgn < 0 ? -a : a);
+          return ins::detail::stored<Out>(sgn < 0 ? -a : a);
         }
       }
     };

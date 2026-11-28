@@ -152,22 +152,6 @@ namespace ins
       __builtin_trap(); // the handler must not return; trap if it did
     }
 
-    // The compile-time text of a failed checked store: what happened, and the fix.
-    constexpr const char* store_failure_message(error e) noexcept
-    {
-      switch (e)
-      {
-        case error::overflow:
-          return "inside: a checked store in a constant expression is outside the grid's interval - widen the "
-                 "interval, or store with clamp or wrap";
-        case error::rounding_error:
-          return "inside: a checked store in a constant expression is not on the grid's notch - write the value "
-                 "exactly (3.49_q, \"1/3\"_q), or store with a rounding policy";
-        default:
-          return error_message(e);
-      }
-    }
-
     // A compile-time-only diagnostic:
     // a fixed_string template argument carries the message into the type,
     // so a malformed literal or an overflow stops constant evaluation with the text in the instantiation.
@@ -184,19 +168,6 @@ namespace ins
     [[noreturn]] [[gnu::cold]] [[gnu::noinline]] inline void constexpr_error()
     {
       raise(error::overflow, Msg.Data);
-    }
-
-    // A checked store that fails in a constant expression:
-    // what happened, and the fix (store_failure_message's text, without exceptions).
-    constexpr void store_constexpr_error(error code)
-    {
-      if (code == error::overflow)
-        constexpr_error<"inside: a checked store in a constant expression is outside the grid's interval - widen "
-                        "the interval, or store with clamp or wrap">();
-      if (code == error::rounding_error)
-        constexpr_error<"inside: a checked store in a constant expression is not on the grid's notch - write the "
-                        "value exactly (3.49_q, \"1/3\"_q), or store with a rounding policy">();
-      constexpr_error_of(code);
     }
 
     constexpr void constexpr_error_of(error code)
@@ -237,6 +208,22 @@ namespace ins
       }
 #endif
       raise(code, Msg.Data);
+    }
+
+    // A checked store that fails in a constant expression: what happened, and the fix.
+    inline constexpr fixed_string store_outside_text{
+      "inside: a checked store in a constant expression is outside the grid's interval - widen the interval, or "
+      "store with clamp or wrap"};
+    inline constexpr fixed_string store_off_notch_text{
+      "inside: a checked store in a constant expression is not on the grid's notch - write the value exactly "
+      "(3.49_q, \"1/3\"_q), or store with a rounding policy"};
+    [[noreturn]] constexpr void store_failure(error code)
+    {
+      if (code == error::overflow)
+        fail_hard<store_outside_text>(code);
+      if (code == error::rounding_error)
+        fail_hard<store_off_notch_text>(code);
+      raise(code);
     }
   } // namespace detail
 } // namespace ins

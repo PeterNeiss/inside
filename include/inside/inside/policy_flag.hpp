@@ -152,10 +152,7 @@ namespace ins
     {
       return has_any_flag(set, clamp | wrap) || is_checked(set);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // The rounding mode a flag set selects, the ONE precedence every rounding path uses
     // (integer and rational storage, division, math stores).
     // An explicit directional or half-even mode beats round_half_away;
@@ -175,10 +172,7 @@ namespace ins
         return round_mode::nearest;
       return round_mode::trunc;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // no_action: zero-overhead default, a store without a hook.
     struct no_action {};
 

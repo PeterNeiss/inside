@@ -162,7 +162,8 @@ namespace ins::math::detail::engine
       {
         constexpr int v[5][2] = {{-1, 1}, {-1, 2}, {0, 1}, {1, 2}, {1, 1}};
         // asin: -½, -⅙, 0, ⅙, ½ half turns; acos: 1, ⅔, ½, ⅓, 0.
-        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}}, {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
+        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}},
+                                    {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
         for (int k = 0; k < 5; ++k)
           if (is(X, v[k][0], v[k][1]))
             return std::pair{h[Fn == arc_fn::acos][k][0], h[Fn == arc_fn::acos][k][1]};
@@ -209,7 +210,8 @@ namespace ins::math::detail::engine
       const J    y{(J{a.Value} * J{D} << T) / (J{N} * static_cast<J>(pi_q<T>))}; // at a's scale
       using I = fixed_t<W + 2 * Amp + 40>;
       const double e{static_cast<double>(a.Error) * ::ins::detail::ldexp(1.0, Amp) + 3};
-      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale, e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
+      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale,
+                                 e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
     }
   };
 
@@ -401,7 +403,7 @@ namespace ins
       namespace fpk    = ins::math::detail::fp;
       using S = pi_scaled<magnitude_of(R.unit()).Ratio, V>;
       using K = fpk::trig_k<engine::fp_target<Out, engine::fp_sin>>;
-      constexpr double   c2{3.141592653589793238462643383279502884 / (2.0 * static_cast<double>(S::b))};
+      constexpr double   c2{fpk::pi_double / (2.0 * static_cast<double>(S::b))};
       const std::int64_t two{2 * S::units(x) * S::a};
       std::int64_t       k{two / S::b}, rem{two - k * S::b};
       if (2 * rem > S::b)
@@ -568,8 +570,8 @@ namespace ins
                                                        : (engine::fp_exact_input<In> && ...)))
         if !consteval
         {
-          constexpr double c{static_cast<double>(P::d)
-                             / (static_cast<double>(P::n) * 3.141592653589793238462643383279502884)};
+          namespace fpk = ins::math::detail::fp;
+          constexpr double c{static_cast<double>(P::d) / (static_cast<double>(P::n) * fpk::pi_double)};
           NO               out;
           if (!engine::integer_only() && pi_arc_double<P::fn>(c, out, x...)) [[likely]]
             return quantity_access::make<C>(out);
@@ -603,7 +605,8 @@ namespace ins
       static consteval scan_result scan()
       {
         const grid_number lo{lower_of<V>}, hi{upper_of<V>}, n{notch_of<V>}, half{grid_number{1} / grid_number{2}};
-        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}}, m1{floor_of(hi * Ratio - half) + grid_number{1}};
+        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}};
+        const grid_number m1{floor_of(hi * Ratio - half) + grid_number{1}};
         if (grid_number{1000000} < m1 - m0)
           ins::detail::constexpr_error<"units: tan of an angle with a factor of pi - the grid spans too many turns">();
         grid_number best{-1};
@@ -630,10 +633,12 @@ namespace ins
       }
       static constexpr scan_result s{scan()};
       static constexpr bool        pole{s.Pole};
-      static constexpr grid_number bound{pole ? grid_number{0} : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
+      static constexpr grid_number bound{pole ? grid_number{0}
+                                              : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
       static constexpr int         kmax{
         pole ? 0
-             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width() + 2};
+             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width()
+                 + 2};
     };
 
     // tan of an angle with a factor of π (°, a turn), rounded once onto Out: Out where its range holds every value tan
@@ -661,10 +666,7 @@ namespace ins
       else
         return engine::evaluate_checked<Out, engine::start_bits<Out>>(core);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // x·(n/d)·π^±1 rounded once onto Out, exactly (the engine).
     template <magnitude F, insidable Out, quantity_like QR>
     constexpr Out pi_cast_exact(const QR& q)
@@ -710,7 +712,7 @@ namespace ins
     if constexpr (S::ints && engine::fp_output<Out>)
       if !consteval
       {
-        constexpr double pi{3.141592653589793238462643383279502884};
+        constexpr double pi{ins::math::detail::fp::pi_double};
         constexpr double c {f.Pi == 1 ? pi / static_cast<double>(S::b) : 1.0 / (pi * static_cast<double>(S::b))};
         const double     y {static_cast<double>(S::units(ins::detail::value_of(q)) * S::a) * c};
         Out              out;
@@ -1033,7 +1035,7 @@ namespace ins::math::detail
         constexpr ins::reference R{Args...[0]::reference};
         if constexpr (ins::detail::radians_v<R>)
           return named(ins::detail::value_of(x...[0]));
-        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected where NO can miss
+        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected if NO misses
           return ins::detail::pi_tan<NO>(x...[0]);
         else // (a degree input: the pi-scaled engine, into NO as named)
           return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);

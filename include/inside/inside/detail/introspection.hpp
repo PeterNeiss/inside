@@ -75,10 +75,7 @@ namespace ins
     // B's policy without a cursor's mark: the policy its values and its results carry.
     template <class B>
     inline constexpr policy_flag value_policy = policy_of<B> & ~cursor_marker;
-  } // namespace detail
 
-  namespace detail
-  {
     // The policy of an arithmetic result (and of the common type): the one both operands share,
     // where a default-policy point (0_q, std::cw<0>) is neutral, so (a + 0_q) / 2_q rounds as a / 2_q does.
     // Different policies give the default. A cursor's marker never carries over.

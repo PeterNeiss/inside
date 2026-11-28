@@ -46,8 +46,7 @@ namespace ins
     inline constexpr auto     magnetic_flux_quantum = defined_by<magnetic_flux_quantum_def>;
     inline constexpr unit_def stefan_boltzmann_constant_def{
       "σ",
-      detail::mag<2> * detail::mag_pi * detail::mag_pi * detail::mag_pi * detail::mag_pi * detail::mag_pi
-        * square(square(si2019::boltzmann_constant))
+      mag_t<magnitude{2, 5}>{} * square(square(si2019::boltzmann_constant))
         / (detail::mag<15> * cubic(si2019::planck_constant) * square(si2019::speed_of_light_in_vacuum)),
       {.ascii = "sigma"}};
     inline constexpr auto     stefan_boltzmann_constant = defined_by<stefan_boltzmann_constant_def>;
@@ -109,51 +108,44 @@ namespace ins
 
   // The constants as quantities: the number 1 of the constant's unit, under its ISQ kind where the kind is
   // unambiguous.
-  namespace detail
-  {
-    template <reference R>
-    inline constexpr auto one_of =
-      quantity_access::make<id<quantity_key<R, std::remove_cvref_t<decltype(1_q)>>>>(1_q);
-  } // namespace detail
-
   namespace constants
   {
     // SI 2019 defining constants, standard gravity and the standard atmosphere.
     inline constexpr auto hyperfine_structure_transition_frequency_of_cs =
-      detail::one_of<isq::frequency[si2019::hyperfine_structure_transition_frequency_of_cs]>;
-    inline constexpr auto speed_of_light_in_vacuum = detail::one_of<isq::speed[si2019::speed_of_light_in_vacuum]>;
-    inline constexpr auto luminous_efficacy = detail::one_of<si2019::luminous_efficacy>;
-    inline constexpr auto standard_gravity = detail::one_of<isq::acceleration_of_free_fall[si2019::standard_gravity]>;
-    inline constexpr auto standard_atmosphere = detail::one_of<isq::pressure[si2019::standard_atmosphere]>;
-    inline constexpr auto planck_constant = detail::one_of<isq::action[si2019::planck_constant]>;
-    inline constexpr auto reduced_planck_constant = detail::one_of<isq::action[si2019::reduced_planck_constant]>;
-    inline constexpr auto elementary_charge = detail::one_of<isq::electric_charge[si2019::elementary_charge]>;
-    inline constexpr auto boltzmann_constant = detail::one_of<si2019::boltzmann_constant>;
-    inline constexpr auto avogadro_constant = detail::one_of<si2019::avogadro_constant>;
-    inline constexpr auto molar_gas_constant = detail::one_of<si2019::molar_gas_constant>;
-    inline constexpr auto faraday_constant = detail::one_of<si2019::faraday_constant>;
-    inline constexpr auto josephson_constant = detail::one_of<si2019::josephson_constant>;
-    inline constexpr auto von_klitzing_constant = detail::one_of<isq::resistance[si2019::von_klitzing_constant]>;
-    inline constexpr auto conductance_quantum = detail::one_of<isq::conductance[si2019::conductance_quantum]>;
-    inline constexpr auto magnetic_flux_quantum = detail::one_of<isq::magnetic_flux[si2019::magnetic_flux_quantum]>;
+      1_q * isq::frequency[si2019::hyperfine_structure_transition_frequency_of_cs];
+    inline constexpr auto speed_of_light_in_vacuum = 1_q * isq::speed[si2019::speed_of_light_in_vacuum];
+    inline constexpr auto luminous_efficacy = 1_q * si2019::luminous_efficacy;
+    inline constexpr auto standard_gravity = 1_q * isq::acceleration_of_free_fall[si2019::standard_gravity];
+    inline constexpr auto standard_atmosphere = 1_q * isq::pressure[si2019::standard_atmosphere];
+    inline constexpr auto planck_constant = 1_q * isq::action[si2019::planck_constant];
+    inline constexpr auto reduced_planck_constant = 1_q * isq::action[si2019::reduced_planck_constant];
+    inline constexpr auto elementary_charge = 1_q * isq::electric_charge[si2019::elementary_charge];
+    inline constexpr auto boltzmann_constant = 1_q * si2019::boltzmann_constant;
+    inline constexpr auto avogadro_constant = 1_q * si2019::avogadro_constant;
+    inline constexpr auto molar_gas_constant = 1_q * si2019::molar_gas_constant;
+    inline constexpr auto faraday_constant = 1_q * si2019::faraday_constant;
+    inline constexpr auto josephson_constant = 1_q * si2019::josephson_constant;
+    inline constexpr auto von_klitzing_constant = 1_q * isq::resistance[si2019::von_klitzing_constant];
+    inline constexpr auto conductance_quantum = 1_q * isq::conductance[si2019::conductance_quantum];
+    inline constexpr auto magnetic_flux_quantum = 1_q * isq::magnetic_flux[si2019::magnetic_flux_quantum];
 
-    inline constexpr auto stefan_boltzmann_constant = detail::one_of<si2019::stefan_boltzmann_constant>;
-    inline constexpr auto first_radiation_constant = detail::one_of<si2019::first_radiation_constant>;
-    inline constexpr auto second_radiation_constant = detail::one_of<si2019::second_radiation_constant>;
+    inline constexpr auto stefan_boltzmann_constant = 1_q * si2019::stefan_boltzmann_constant;
+    inline constexpr auto first_radiation_constant = 1_q * si2019::first_radiation_constant;
+    inline constexpr auto second_radiation_constant = 1_q * si2019::second_radiation_constant;
 
     // CODATA 2022 recommended values.
-    inline constexpr auto gravitational_constant = detail::one_of<codata2022::gravitational_constant>;
-    inline constexpr auto fine_structure_constant = detail::one_of<codata2022::fine_structure_constant>;
-    inline constexpr auto rydberg_constant = detail::one_of<codata2022::rydberg_constant>;
-    inline constexpr auto vacuum_magnetic_permeability = detail::one_of<codata2022::vacuum_magnetic_permeability>;
+    inline constexpr auto gravitational_constant = 1_q * codata2022::gravitational_constant;
+    inline constexpr auto fine_structure_constant = 1_q * codata2022::fine_structure_constant;
+    inline constexpr auto rydberg_constant = 1_q * codata2022::rydberg_constant;
+    inline constexpr auto vacuum_magnetic_permeability = 1_q * codata2022::vacuum_magnetic_permeability;
     inline constexpr auto characteristic_impedance_of_vacuum =
-      detail::one_of<isq::impedance[codata2022::characteristic_impedance_of_vacuum]>;
-    inline constexpr auto electron_mass = detail::one_of<isq::mass[codata2022::electron_mass]>;
-    inline constexpr auto proton_mass = detail::one_of<isq::mass[codata2022::proton_mass]>;
-    inline constexpr auto neutron_mass = detail::one_of<isq::mass[codata2022::neutron_mass]>;
-    inline constexpr auto atomic_mass_constant = detail::one_of<isq::mass[codata2022::atomic_mass_constant]>;
-    inline constexpr auto bohr_radius = detail::one_of<isq::radius[codata2022::bohr_radius]>;
-    inline constexpr auto vacuum_electric_permittivity = detail::one_of<codata2022::vacuum_electric_permittivity>;
+      1_q * isq::impedance[codata2022::characteristic_impedance_of_vacuum];
+    inline constexpr auto electron_mass = 1_q * isq::mass[codata2022::electron_mass];
+    inline constexpr auto proton_mass = 1_q * isq::mass[codata2022::proton_mass];
+    inline constexpr auto neutron_mass = 1_q * isq::mass[codata2022::neutron_mass];
+    inline constexpr auto atomic_mass_constant = 1_q * isq::mass[codata2022::atomic_mass_constant];
+    inline constexpr auto bohr_radius = 1_q * isq::radius[codata2022::bohr_radius];
+    inline constexpr auto vacuum_electric_permittivity = 1_q * codata2022::vacuum_electric_permittivity;
   } // namespace constants
 
 } // namespace ins
