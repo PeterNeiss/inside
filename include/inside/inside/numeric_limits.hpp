@@ -82,7 +82,7 @@ private:
     {
       B          b{};
       ins::error ec{};
-      d::assign_exact<d::rational>(b, d::exact_of_grid<d::exact_limbs<B>>(v), ins::make_policy<P>(ec),
+      d::assign_exact<d::rational>(b, d::exact_of<d::exact_limbs<B>>(v), ins::make_policy<P>(ec),
                                    ins::detail::no_action{});
       return b;
     }

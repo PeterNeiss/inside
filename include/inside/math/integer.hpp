@@ -258,11 +258,6 @@ namespace ins::math
     // so every gcd is a multiple of g = gcd(u_a, u_b) and every lcm of l = lcm(u_a, u_b).
     template <insidable X>
     inline constexpr bool holds_zero = grid_of<X>.representable(grid_number{0});
-    template <insidable X>
-    consteval grid_number largest_magnitude()
-    {
-      return abs(lower_of<X>) < abs(upper_of<X>) ? abs(upper_of<X>) : abs(lower_of<X>);
-    }
     // The least |v| over X's values.
     template <insidable X>
     consteval grid_number least_magnitude()
@@ -291,7 +286,7 @@ namespace ins::math
         return grid{g};
       if (g == 0) // both the point 0
         return grid{grid_number{0}};
-      const grid_number ma{largest_magnitude<A>()}, mb{largest_magnitude<B>()};
+      const grid_number ma{abs_bound<A>}, mb{abs_bound<B>};
       grid_number       hi{ma < mb ? ma : mb};
       if (holds_zero<A> && hi < mb)
         hi = mb;
@@ -317,8 +312,8 @@ namespace ins::math
     // at most |x·y| on integers, |x·y| / gcd_unit on fractions.
     template <insidable A, insidable B>
     inline constexpr grid_number lcm_upper =
-      integer_operands<A, B> ? largest_magnitude<A>() * largest_magnitude<B>()
-                             : largest_magnitude<A>() * largest_magnitude<B>() / gcd_unit<A, B>;
+      integer_operands<A, B> ? abs_bound<A> * abs_bound<B>
+                             : abs_bound<A> * abs_bound<B> / gcd_unit<A, B>;
     template <insidable A, insidable B>
     consteval grid lcm_grid_of()
     {
@@ -569,6 +564,21 @@ namespace ins::math
       return from_value_in_units<R, gcd_unit<A, B>>(n);
     }
 
+    // The gcd and the lcm of two magnitudes of one unsigned type, builtin or wide (lcm: both nonzero).
+    template <class U>
+    constexpr U any_gcd(const U& a, const U& b)
+    {
+      if constexpr (wide_integer<U>)
+        return wide_gcd(a, b);
+      else
+        return std::gcd(a, b);
+    }
+    template <class U>
+    constexpr U any_lcm(const U& a, const U& b)
+    {
+      return a / any_gcd(a, b) * b;
+    }
+
     // gcd and lcm of two lattices: of integers as std::gcd and std::lcm;
     // of fractions x = a·u, y = b·u (u the gcd of the value units) u·gcd(a, b) and u·lcm(a, b),
     // the largest common divisor and the least common multiple on the lattice uℤ.
@@ -585,27 +595,21 @@ namespace ins::math
       else if constexpr (!detail::integer_operands<A, B>)
       {
         constexpr grid_number u{detail::gcd_unit<A, B>};
-        constexpr int         bits{std::max(bit_width_of(grid_numerator(detail::largest_magnitude<A>() / u)),
-                                            bit_width_of(grid_numerator(detail::largest_magnitude<B>() / u)))};
+        constexpr int         bits{std::max(bit_width_of(grid_numerator(abs_bound<A> / u)),
+                                            bit_width_of(grid_numerator(abs_bound<B> / u)))};
         const auto ux{detail::magnitude_in_units<A, B, bits>(a)}, uy{detail::magnitude_in_units<A, B, bits>(b)};
-        if constexpr (detail::wide_integer<decltype(ux)>)
-          return detail::from_units<R, A, B>(detail::wide_gcd(ux, uy));
-        else
-          return detail::from_units<R, A, B>(std::gcd(ux, uy));
+        return detail::from_units<R, A, B>(detail::any_gcd(ux, uy));
       }
       else
       {
         // Magnitudes in one unsigned type that holds both.
-        constexpr int bits{std::max(bit_width_of(grid_numerator(detail::largest_magnitude<A>())),
-                                    bit_width_of(grid_numerator(detail::largest_magnitude<B>())))};
+        constexpr int bits{std::max(bit_width_of(grid_numerator(abs_bound<A>)),
+                                    bit_width_of(grid_numerator(abs_bound<B>)))};
         using S = detail::int_for_bits_t<bits, true>;
         using U = detail::count_work_t<bits>;
         const S x{detail::integer_value<S>(a)}, y{detail::integer_value<S>(b)};
         const U ux{static_cast<U>(x < S{0} ? -x : x)}, uy{static_cast<U>(y < S{0} ? -y : y)};
-        if constexpr (detail::wide_integer<U>)
-          return detail::lattice_inside<R>(detail::wide_gcd(ux, uy));
-        else
-          return detail::lattice_inside<R>(std::gcd(ux, uy));
+        return detail::lattice_inside<R>(detail::any_gcd(ux, uy));
       }
     }
 
@@ -627,10 +631,7 @@ namespace ins::math
         using U = decltype(ux);
         if (ux == U{0} || uy == U{0})
           return detail::from_units<R, A, B>(U{0});
-        if constexpr (detail::wide_integer<U>)
-          return detail::from_units<R, A, B>(ux / detail::wide_gcd(ux, uy) * uy);
-        else
-          return detail::from_units<R, A, B>(std::lcm(ux, uy));
+        return detail::from_units<R, A, B>(detail::any_lcm(ux, uy));
       }
       else
       {
@@ -642,10 +643,7 @@ namespace ins::math
         const U ux{static_cast<U>(x < S{0} ? -x : x)}, uy{static_cast<U>(y < S{0} ? -y : y)};
         if (ux == U{0} || uy == U{0})
           return detail::lattice_inside<R>(U{0});
-        if constexpr (detail::wide_integer<U>)
-          return detail::lattice_inside<R>(ux / detail::wide_gcd(ux, uy) * uy);
-        else
-          return detail::lattice_inside<R>(std::lcm(ux, uy));
+        return detail::lattice_inside<R>(detail::any_lcm(ux, uy));
       }
     }
 

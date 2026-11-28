@@ -69,8 +69,10 @@ namespace ins::detail
     return {-a.Num, a.Den};
   }
 
-  template <std::size_t K = exact_min_limbs>
-  constexpr wide_rational<K> exact_of(rational r) noexcept
+  // A rational, or a grid number (a limit or a notch, of any size), as an exact value.
+  template <std::size_t K = exact_min_limbs, class R>
+    requires std::same_as<R, rational> || std::same_as<R, grid_number>
+  constexpr wide_rational<K> exact_of(const R& r) noexcept
   {
     return {static_cast<wide_sint<K>>(grid_numerator(r)), static_cast<wide_sint<K>>(grid_denominator(r))};
   }
@@ -79,13 +81,6 @@ namespace ins::detail
   constexpr wide_rational<K> exact_of(T v) noexcept
   {
     return {wide_sint<K>{v}, wide_sint<K>{1}};
-  }
-
-  // A grid number (a limit or a notch, of any size) as an exact value.
-  template <std::size_t K>
-  constexpr wide_rational<K> exact_of_grid(const grid_number& r) noexcept
-  {
-    return {static_cast<wide_sint<K>>(grid_numerator(r)), static_cast<wide_sint<K>>(grid_denominator(r))};
   }
 
   // a / b for grid numbers, known at compile time to be an integer.
@@ -153,7 +148,7 @@ namespace ins::detail
     constexpr std::size_t K{exact_limbs<B>};
     using I = wide_sint<K>;
     if constexpr (point_storage<B>)
-      return exact_of_grid<K>(lower_of<B>);
+      return exact_of<K>(lower_of<B>);
     else if constexpr (rational_storage<B>)
       return exact_of<K>(b.raw());
     else if constexpr (fraction_storage<B>)
@@ -162,7 +157,7 @@ namespace ins::detail
       return wide_rational<K>{value_index<I>(b) * static_cast<I>(grid_numerator(notch_of<B>)),
                               static_cast<I>(grid_denominator(notch_of<B>))};
     else // an unanchored index raw: Lower + raw·Notch over their common denominator
-      return exact_of_grid<K>(lower_of<B>)
+      return exact_of<K>(lower_of<B>)
            + wide_rational<K>{static_cast<I>(b.raw()) * static_cast<I>(grid_numerator(notch_of<B>)),
                               static_cast<I>(grid_denominator(notch_of<B>))};
   }
@@ -601,7 +596,7 @@ namespace ins::detail
     else
     {
       // The offset (f − Lower)/Notch rounded in value space (rounds_up).
-      const wide_rational<KK> o{g + -exact_of_grid<KK>(lower_of<L>)};
+      const wide_rational<KK> o{g + -exact_of<KK>(lower_of<L>)};
       const I                 n{o.Num * static_cast<I>(grid_denominator(notch_of<L>))};
       const I                 d{o.Den * static_cast<I>(grid_numerator(notch_of<L>))}; // > 0 (Den > 0)
       const auto [q, r] = floor_divmod(n, d);
@@ -676,7 +671,7 @@ namespace ins::detail
       if constexpr (zero)
         return {};
       else
-        return raw_t<B>{exact_of_grid<continuous_limbs<grid_of<B>>>(lower_of<B>)};
+        return raw_t<B>{exact_of<continuous_limbs<grid_of<B>>>(lower_of<B>)};
     }
     else if constexpr (zero)
       return raw_of_slot<B>(-slot_base<B>);

@@ -1292,7 +1292,7 @@ namespace ins
   [[nodiscard]] constexpr auto operator/(const V& v, const QA& a)
   {
     constexpr ins::reference A{QA::reference};
-    constexpr reference R{detail::product_reference<reference{&kind_def::none, true, {}, unit_value{}}, A, -1>()};
+    constexpr reference R{detail::product_reference<reference::empty_product(), A, -1>()};
     return detail::make_quantity<R>(v / ins::detail::value_of(a));
   }
   // A quantity times a unit: (5 * m) / s.
@@ -1765,7 +1765,7 @@ namespace ins
   [[nodiscard]] constexpr auto div(const V& v, const QA& a, Args&&... args)
   {
     constexpr ins::reference A{QA::reference};
-    constexpr reference R{detail::product_reference<reference{&kind_def::none, true, {}, unit_value{}}, A, -1>()};
+    constexpr reference R{detail::product_reference<reference::empty_product(), A, -1>()};
     return detail::make_quantity<R>(ins::div(v, ins::detail::value_of(a), std::forward<Args>(args)...));
   }
 

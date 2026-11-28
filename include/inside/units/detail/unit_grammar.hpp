@@ -51,13 +51,26 @@ namespace ins::detail
     std::vector<const kind_def*>   Kinds;
     std::vector<const origin_def*> Origins;
 
+    // Each tag once: an atom, kind or origin equal by content to one there is skipped.
     consteval void add(unit_atom a)
     {
       a.Exp = 1;
-      for (const unit_atom& v : Units)
-        if (v.Prefix == a.Prefix && same(v.U, a.U))
+      add_new(Units, a, [](const unit_atom& x, const unit_atom& y) { return x == y; });
+    }
+    consteval void add(const kind_def* k) { add_new(Kinds, k, [](kind_ref x, kind_ref y) { return same(x, y); }); }
+    consteval void add(const origin_def* o)
+    {
+      add_new(Origins, o, [](origin_ref x, origin_ref y) { return same(x, y); });
+    }
+
+  private:
+    template <class T, class Same>
+    static consteval void add_new(std::vector<T>& v, const T& x, Same equal)
+    {
+      for (const T& y : v)
+        if (equal(y, x))
           return;
-      Units.push_back(a);
+      v.push_back(x);
     }
   };
 
@@ -88,23 +101,9 @@ namespace ins::detail
             out.add(u.Atoms[i]);
         }
         else if (of == ^^kind_t)
-        {
-          const kind_def* k{std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0])};
-          bool            known{false};
-          for (const kind_def* v : out.Kinds)
-            known = known || same(v, k);
-          if (!known)
-            out.Kinds.push_back(k);
-        }
+          out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));
         else if (of == ^^origin_t)
-        {
-          const origin_def* o{std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0])};
-          bool              known{false};
-          for (const origin_def* v : out.Origins)
-            known = known || same(v, o);
-          if (!known)
-            out.Origins.push_back(o);
-        }
+          out.add(std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0]));
       }
   }
 

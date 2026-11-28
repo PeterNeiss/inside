@@ -35,7 +35,7 @@ namespace ins
     {
       constexpr std::size_t   KK{std::max(K, exact_limbs<B>)};
       const wide_rational<KK> v{x};
-      const bool              in{!(v < exact_of_grid<KK>(lower_of<B>)) && !(exact_of_grid<KK>(upper_of<B>) < v)};
+      const bool              in{!(v < exact_of<KK>(lower_of<B>)) && !(exact_of<KK>(upper_of<B>) < v)};
       if constexpr (notched<B>)
       {
         const auto j{exact_index<B, rounding_for<B, call_policy<>>>(v)};
@@ -65,7 +65,7 @@ namespace ins
         else
         {
           const wide_rational<KK> r{round_to_bound<B, call_policy<>>(v)};
-          const bool              fits{!(r < exact_of_grid<KK>(lower_of<B>)) && !(exact_of_grid<KK>(upper_of<B>) < r)};
+          const bool              fits{!(r < exact_of<KK>(lower_of<B>)) && !(exact_of<KK>(upper_of<B>) < r)};
           return {!fits, fits};
         }
       }

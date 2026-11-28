@@ -261,13 +261,8 @@ namespace ins::detail
     return g != static_cast<double>(f) && static_cast<double>(static_cast<T>(g)) == g;
   }
 
-  // A finite double as |d| = Mant·2^Exp, Mant of 53 bits ({0, 0} for 0).
-  struct double_parts_t
-  {
-    std::uint64_t Mant;
-    int           Exp;
-  };
-  [[nodiscard]] constexpr double_parts_t double_parts(double d) noexcept
+  // A finite double's fields normalized: |d| = Significand·2^Exp2, Significand of 53 bits ({0, 0} for 0).
+  [[nodiscard]] constexpr float_fields double_parts(double d) noexcept
   {
     const auto [m, exp2] = abs_fields(d);
     if (m == 0)

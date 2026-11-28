@@ -1354,7 +1354,7 @@ namespace ins
     {
       if constexpr (Exact)
       {
-        if (w < exact_of_grid<K>(lower_of<B>) || exact_of_grid<K>(upper_of<B>) < w)
+        if (w < exact_of<K>(lower_of<B>) || exact_of<K>(upper_of<B>) < w)
           return std::unexpected{error::overflow};
         if constexpr (notched<B>)
         {

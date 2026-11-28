@@ -223,7 +223,7 @@ namespace ins::math::detail
   template <class F, class O, class... In>
   consteval bool named_fits()
   {
-    if constexpr (!is_checked(policy_of<O>) || has_any_flag(policy_of<O>, clamp | wrap) || !in_domain<F, In...>())
+    if constexpr (stores_any_value<O> || !in_domain<F, In...>())
       return true;
     else if constexpr (!range_bounded<F, In...>)
       return false;

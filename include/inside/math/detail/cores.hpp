@@ -719,10 +719,7 @@ namespace ins::math::detail::engine
   template <auto Base>
   constexpr wide_rational<base_limbs<Base>> exact_base()
   {
-    if constexpr (std::integral<decltype(Base)>)
-      return exact_of<base_limbs<Base>>(Base);
-    else
-      return exact_of_grid<base_limbs<Base>>(Base);
+    return exact_of<base_limbs<Base>>(Base);
   }
 
   // ConstBase, when nonzero, is the base known at compile time (pow_base): its log is then a constant of each
@@ -831,7 +828,7 @@ namespace ins::math::detail::engine
   template <insidable In>
   constexpr wide_rational<input_limbs<In>> grid_input(const grid_number& r)
   {
-    return exact_of_grid<input_limbs<In>>(r);
+    return exact_of<input_limbs<In>>(r);
   }
 
   // ⌈|r|⌉ as an int (deduction bounds), saturated at int64: a grid reaching 2^63 must fail every range gate,
@@ -846,7 +843,7 @@ namespace ins::math::detail::engine
   }
 
   template <insidable In>
-  inline constexpr std::int64_t max_abs_int = std::max(ceil_abs(lower_of<In>), ceil_abs(upper_of<In>));
+  inline constexpr std::int64_t max_abs_int = ceil_abs(abs_bound<In>);
 
   // Policy of a deduced output: the input's (no cursor), rounding to nearest unless the input names a mode.
   template <insidable In>

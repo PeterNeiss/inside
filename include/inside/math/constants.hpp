@@ -212,7 +212,7 @@ namespace ins::math
 
       // The constant correctly rounded onto Out, at compile time.
       template <class Out, constant_id Id>
-      inline constexpr Out stored = []
+      inline constexpr Out rounded = []
       {
         static_assert(has_flag(policy_of<Out>, ::ins::detail::snap),
                       "ins::math: a constant is irrational - store it into a grid with a rounding mode "
@@ -280,8 +280,7 @@ namespace ins::math
       template <insidable X>
       consteval grid_number magnitude_of()
       {
-        const grid_number m{std::max(abs(lower_of<X>), abs(upper_of<X>))};
-        return m == 0 ? grid_number{1} : m;
+        return abs_bound<X> == 0 ? grid_number{1} : abs_bound<X>;
       }
       // The points for x op c: within 2^-32 of x's resolution, for a product scaled by |x|'s largest value.
       template <constant_id Id, insidable X>
@@ -400,7 +399,7 @@ namespace ins::math
       requires(ins::detail::inside_key<K>)
     [[nodiscard]] constexpr operator id<K>() const
     {
-      return detail::constants::stored<id<K>, Id>;
+      return detail::constants::rounded<id<K>, Id>;
     }
     // The point within Eps of the constant: its simplest such fraction.
     template <auto Eps>

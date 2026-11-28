@@ -112,6 +112,14 @@ namespace ins
 
   namespace detail
   {
+    // B stores any value without a range failure: its policy is unchecked, clamps or wraps.
+    template <insidable B>
+    inline constexpr bool stores_any_value = !is_checked(policy_of<B>) || has_any_flag(policy_of<B>, clamp | wrap);
+
+    // The largest magnitude of B's values: max(|Lower|, |Upper|).
+    template <insidable B>
+    inline constexpr grid_number abs_bound = abs(lower_of<B>) < abs(upper_of<B>) ? abs(upper_of<B>) : abs(lower_of<B>);
+
     // The same as 64-bit rationals, for the paths that work in 64 bits (the integer fast paths, the math engines).
     // A grid number past 64 bits fails the build here, never truncates.
     template <insidable B>

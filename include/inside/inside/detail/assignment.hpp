@@ -172,19 +172,8 @@ namespace ins::detail
             // The slot (n·K − M)/S moves by j·period·K, a whole number of periods, so the fold is the same;
             // a rounding takes n's sign and the parity of the unreduced floor.
             constexpr std::int64_t np{c.S * slot_period<L>};
-            std::int64_t           j{n / np}, nr{n % np};
-            if (nr < 0)
-            {
-              nr += np;
-              --j;
-            }
-            const std::int64_t onum{nr * c.K - c.M};
-            std::int64_t       q{onum / c.S}, r{onum % c.S};
-            if (r < 0)
-            {
-              r += c.S;
-              --q;
-            }
+            const auto [j, nr] = floor_divmod(n, np);
+            auto [q, r]        = floor_divmod(nr * c.K - c.M, c.S);
             if (r == 0)
             {
               lhs = L::from_raw(raw_from_offset<L>(fold_slot<L>(q)), unsafe);
@@ -1370,7 +1359,7 @@ namespace ins::detail
     const big_rational    v{g.big()};
     auto limbs = [](const big_int& x) { return x.Size != 0 ? x.Size : std::size_t{1}; };
     if (limbs(v.Num) < K && limbs(v.Den) < K) [[likely]]
-      return assign_exact<rational>(lhs, exact_of_grid<K>(g), policy, no_action{});
+      return assign_exact<rational>(lhs, exact_of<K>(g), policy, no_action{});
     if (!v.is_integer())
     {
       no_action none;
@@ -1378,8 +1367,8 @@ namespace ins::detail
       return lhs;
     }
     const wide_rational<K> one{wide_sint<K>{1}, wide_sint<K>{1}};
-    const wide_rational<K> past{v.Num.negative() ? exact_of_grid<K>(lower_of<L>) + -one
-                                                 : exact_of_grid<K>(upper_of<L>) + one};
+    const wide_rational<K> past{v.Num.negative() ? exact_of<K>(lower_of<L>) + -one
+                                                 : exact_of<K>(upper_of<L>) + one};
     return assign_exact<rational>(lhs, past, policy, no_action{});
   }
 } // namespace ins::detail

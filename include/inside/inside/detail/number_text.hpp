@@ -328,9 +328,12 @@ namespace ins::detail
       return no;
     return {neg ? -v : v, decimals < 0 ? 0 : decimals, true};
   }
-  constexpr std::int64_t power_of_ten(int n) noexcept
+
+  // 10^n in T (n ≤ 18 for an int64, 19 for a uint64).
+  template <class T = std::int64_t>
+  constexpr T power_of_ten(int n) noexcept
   {
-    std::int64_t p{1};
+    T p{1};
     for (int i = 0; i < n; ++i)
       p *= 10;
     return p;

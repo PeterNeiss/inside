@@ -820,8 +820,7 @@ namespace ins
         using W = detail::wide_sint<K>;
         const detail::wide_rational<K> v{static_cast<W>(total) * static_cast<W>(detail::grid_numerator(U)),
                                          static_cast<W>(detail::grid_denominator(U))};
-        detail::no_action              no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
       else if constexpr (detail::point_storage<B>)
       {
@@ -831,10 +830,9 @@ namespace ins
           ++n;
         constexpr std::size_t K{detail::limbs_for_bits(detail::exact_value_bits<B> + 66)};
         using W = detail::wide_sint<K>;
-        const detail::wide_rational<K> v{detail::exact_of_grid<K>(lower_of<B>)
+        const detail::wide_rational<K> v{detail::exact_of<K>(lower_of<B>)
                                          * detail::wide_rational<K>{W{n}, W{1}}};
-        detail::no_action no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
       else
       {
@@ -863,8 +861,7 @@ namespace ins
           total += static_cast<I>(e.Num) * static_cast<I>(qr.Quotient);
         }
         const detail::wide_rational<K> v{total, static_cast<I>(L)};
-        detail::no_action              no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
     }
   } // namespace detail
@@ -1052,17 +1049,7 @@ namespace ins
 
     // An operand's value as the lift operators combine it: an expected's value, a wrapper's point.
     template <class T>
-    struct operand_of
-    {
-      using type = unwrap_t<T>;
-    };
-    template <constant_number C>
-    struct operand_of<C>
-    {
-      using type = point_of_t<C>;
-    };
-    template <class T>
-    using operand_t = typename operand_of<std::remove_cvref_t<T>>::type;
+    using operand_t = unwrap_t<std::remove_cvref_t<decltype(operand(std::declval<const T&>()))>>;
   } // namespace detail
 
   // A compound assignment takes a std::cw<V> as its point too: x += std::cw<1>.

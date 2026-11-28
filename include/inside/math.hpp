@@ -43,11 +43,6 @@ namespace ins::math
     // The sign of a grid number, for the deduced sign() output.
     constexpr grid_number grid_sign(const grid_number& r) { return grid_number{(r > 0) - (r < 0)}; }
 
-    // max(|Lower|, |Upper|): sizes the abs and copysign outputs.
-    template <insidable In>
-    inline constexpr grid_number abs_result_upper =
-      abs(lower_of<In>) > abs(upper_of<In>) ? abs(lower_of<In>) : abs(upper_of<In>);
-
     // The lattice of ±x: x's notch, refined by 2·Lower when x's lattice does not pass through 0
     // (±(0.25 + k/2) lie on 0.25 + ℤ/2; ±(0.5 + k) on ℤ/2).
     template <insidable In>
@@ -84,7 +79,7 @@ namespace ins::math
     // |x| ranges over [smallest |x|, largest |x|].
     template <insidable In>
     using abs_result_t =
-      id<key{exact_out_grid({abs_result_lower<In>, abs_result_upper<In>}, sym_notch<In>, den_bound(grid_of<In>)),
+      id<key{exact_out_grid({abs_result_lower<In>, abs_bound<In>}, sym_notch<In>, den_bound(grid_of<In>)),
              out_policy<In>}>;
 
     // sign(x) ∈ {sign(Lower) … sign(Upper)}, integer notch.
@@ -92,13 +87,13 @@ namespace ins::math
     using sign_result_t = id<key{grid{grid_sign(lower_of<In>), grid_sign(upper_of<In>)}, out_policy<In>}>;
 
     // copysign(mag, sgn): |mag| with sgn's possible signs.
-    // |mag| ranges over [m_lo, m_hi] (abs_result_lower, abs_result_upper);
+    // |mag| ranges over [m_lo, m_hi] (abs_result_lower, abs_bound);
     // ±|mag| lies on sym_notch's lattice (mag's own when it passes through 0).
 
     template <insidable Mag, insidable Sgn>
     using copysign_result_t =
-      id<key{exact_out_grid({lower_of<Sgn> < 0 ? -abs_result_upper<Mag> : abs_result_lower<Mag>,
-                             upper_of<Sgn> >= 0 ? abs_result_upper<Mag> : -abs_result_lower<Mag>},
+      id<key{exact_out_grid({lower_of<Sgn> < 0 ? -abs_bound<Mag> : abs_result_lower<Mag>,
+                             upper_of<Sgn> >= 0 ? abs_bound<Mag> : -abs_result_lower<Mag>},
                             sym_notch<Mag>,
                             den_bound(grid_of<Mag>)), out_policy<Mag>}>;
 
@@ -275,7 +270,7 @@ namespace ins::math
     // (x − k·y lies on that lattice, so the result is exact).
     template <insidable InX, insidable InY>
     inline constexpr grid_number fmod_bound =
-      abs_result_upper<InX> < abs_result_upper<InY> ? abs_result_upper<InX> : abs_result_upper<InY>;
+      abs_bound<InX> < abs_bound<InY> ? abs_bound<InX> : abs_bound<InY>;
 
     template <insidable InX, insidable InY>
     using fmod_result_t = id<key{exact_out_grid({(lower_of<InX> < 0 ? -fmod_bound<InX, InY> : grid_number{0}),
@@ -367,9 +362,7 @@ namespace ins::math
         {
           // The same lattice through 0: |x| is the value index's magnitude.
           // In uint64: |INT64_MIN| = 2^63 is past int64 (Out then reaches it).
-          const std::int64_t j{value_index<std::int64_t>(x)};
-          return from_value_index<Out>(j < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(j)
-                                             : static_cast<std::uint64_t>(j));
+          return from_value_index<Out>(safe_abs(value_index<std::int64_t>(x)));
         }
         else
           return ins::detail::stored<Out>(ins::detail::abs(rational{x}));
@@ -406,9 +399,7 @@ namespace ins::math
         {
           // The same lattice through 0: ±|value index|, in uint64 (|INT64_MIN| = 2^63 when sgn is never negative);
           // the raw follows modulo 2^64.
-          const std::int64_t  j{value_index<std::int64_t>(mag)};
-          const std::uint64_t a{j < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(j)
-                                      : static_cast<std::uint64_t>(j)};
+          const std::uint64_t a{safe_abs(value_index<std::int64_t>(mag))};
           return from_value_index<Out>(sgn < 0 ? std::uint64_t{0} - a : a);
         }
         else

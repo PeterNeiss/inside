@@ -285,7 +285,7 @@ namespace ins::detail::gaexp
   struct log_facts : domain_facts<Domain>
   {
     using B = domain_facts<Domain>;
-    using B::N, B::sq, B::has_scalar, B::scalar_index, B::yidx;
+    using B::N, B::sq, B::has_scalar, B::scalar_index, B::yidx, B::has_neg, B::has_pos, B::all_neg;
     using typename B::DP;
     template <std::size_t J>
     using ypart = typename B::template ypart<J>;
@@ -323,61 +323,50 @@ namespace ins::detail::gaexp
     static constexpr int Rq = 2 * Rs + Rz;
     static constexpr int G{Mb + Rs + Rz + Rq + 2 * Ms + 24};
 
-    static constexpr bool any_neg = []
-    {
-      for (auto s : sq)
-        if (s < 0)
-          return true;
-      return false;
-    }();
-    static constexpr bool any_pos = []
-    {
-      for (auto s : sq)
-        if (s > 0)
-          return true;
-      return false;
-    }();
     // log(−r) = log r + π i: one blade, squaring to −1.
     static constexpr bool principal = N == 1 && sq[0] < 0;
+    // z = 0 with y ≠ 0 is possible: a null part, or squares of both signs.
+    static constexpr bool zero_square = !has_neg || has_pos || std::ranges::find(sq, 0) != sq.end();
 
-    template <class V>
-    static consteval grid_number max_abs_g()
-    {
-      return -lower_of<V> < upper_of<V> ? upper_of<V> : -lower_of<V>;
-    }
-
-    // The domain from the types: s > 0 and s² above every positive part of y·y (then s² + z > 0 and s > √−z);
-    // or every square −1 and a part of y never 0 (z > 0); or one blade squaring to −1 and either part never 0.
     template <class V>
     static consteval bool never_zero()
     {
       return grid_number{0} < lower_of<V> || upper_of<V> < grid_number{0};
     }
+    static constexpr bool y_never_zero = []<std::size_t... J>(std::index_sequence<J...>)
+    {
+      return (false || ... || never_zero<num_t<ypart<J>>>());
+    }(std::make_index_sequence<N>{});
+    // Σ max|yⱼ|² over the parts that square to +1: −z is at most it.
+    static constexpr grid_number pos_squares = []<std::size_t... J>(std::index_sequence<J...>)
+    {
+      grid_number pos{0};
+      ((sq[J] > 0 ? (pos = pos + abs_bound<num_t<ypart<J>>> * abs_bound<num_t<ypart<J>>>, 0) : 0), ...);
+      return pos;
+    }(std::make_index_sequence<N>{});
+    // s² + Σ yⱼ² is at most max_q.
+    static constexpr double max_q = []<std::size_t... J>(std::index_sequence<J...>)
+    {
+      double q{0};
+      if constexpr (has_scalar)
+      {
+        constexpr double s{max_abs<num_t<std::tuple_element_t<scalar_index, DP>>>};
+        q = s * s;
+      }
+      ((q += max_abs<num_t<ypart<J>>> * max_abs<num_t<ypart<J>>>), ...);
+      return q;
+    }(std::make_index_sequence<N>{});
+
+    // The domain from the types: s > 0 and s² above every positive part of y·y (then s² + z > 0 and s > √−z);
+    // or every square −1 and a part of y never 0 (z > 0); or one blade squaring to −1 and either part never 0.
     static constexpr bool domain_proven = []
     {
-      bool s_pos{false};
       if constexpr (has_scalar)
       {
         using S = num_t<std::tuple_element_t<scalar_index, DP>>;
-        if (grid_number{0} < lower_of<S>)
-        {
-          grid_number pos{0};
-          [&]<std::size_t... J>(std::index_sequence<J...>)
-          {
-            ((sq[J] > 0 ? (pos = pos + max_abs_g<num_t<ypart<J>>>() * max_abs_g<num_t<ypart<J>>>(), 0) : 0), ...);
-          }(std::make_index_sequence<N>{});
-          s_pos = pos < lower_of<S> * lower_of<S>;
-        }
+        if (grid_number{0} < lower_of<S> && pos_squares < lower_of<S> * lower_of<S>)
+          return true;
       }
-      if (s_pos)
-        return true;
-      const bool y_never_zero = []<std::size_t... J>(std::index_sequence<J...>)
-      {
-        return (false || ... || never_zero<num_t<ypart<J>>>());
-      }(std::make_index_sequence<N>{});
-      bool all_neg{true};
-      for (auto s : sq)
-        all_neg = all_neg && s < 0;
       if (all_neg && y_never_zero)
         return true;
       if constexpr (principal && has_scalar)
@@ -388,16 +377,9 @@ namespace ins::detail::gaexp
     // (z > 0: |yⱼ|·θ/√z ≤ θ ≤ π), ½·log((s + λ)²/q) (z < 0), and |yⱼ|/|s| (z = 0).
     static constexpr double scalar_bound = []
     {
-      double q{0};
-      if constexpr (has_scalar)
-        q += max_abs<num_t<std::tuple_element_t<scalar_index, DP>>> * max_abs<num_t<std::tuple_element_t<scalar_index, DP>>>;
-      [&]<std::size_t... J>(std::index_sequence<J...>)
-      {
-        ((q += max_abs<num_t<ypart<J>>> * max_abs<num_t<ypart<J>>>), ...);
-      }(std::make_index_sequence<N>{});
       // q at least 2^-Rq; at least s² where no square is positive (z ≥ 0) and s is never 0.
       double lo{Rq * 0.6931471805599453};
-      if constexpr (has_scalar && !any_pos)
+      if constexpr (has_scalar && !has_pos)
       {
         using Sn = num_t<std::tuple_element_t<scalar_index, DP>>;
         if constexpr (never_zero<Sn>())
@@ -407,17 +389,14 @@ namespace ins::detail::gaexp
           lo = m >= 1 ? 0.0 : -2 * __builtin_log(m) * (1 + 0x1p-30);
         }
       }
-      const double hi{q > 1 ? __builtin_log(q) : 0.0};
+      const double hi{max_q > 1 ? __builtin_log(max_q) : 0.0};
       return 0.5 * (hi > lo ? hi : lo) * (1 + 0x1p-20) + 0x1p-20;
     }();
     static constexpr double part_bound = []
     {
-      double m{principal || any_neg ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
-      if (any_pos)
+      double m{principal || has_neg ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
+      if (has_pos)
         m = std::max(m, 0.5 * (2 * Ms + 2 + Rq) * 0.6931471805599453 * (1 + 0x1p-20) + 0x1p-20);
-      bool zero_square{!any_neg || any_pos}; // z = 0 with y ≠ 0: a null part, or squares of both signs
-      for (auto s : sq)
-        zero_square = zero_square || s == 0;
       if (zero_square)
         m = std::max(m, ::ins::detail::ldexp(1.0, Mb + Rs));
       return m;
@@ -425,54 +404,22 @@ namespace ins::detail::gaexp
 
     // √x: the scalar part w/2 ≤ √max(m, s) ≤ (s² + Σ yⱼ²)^¼; a blade part |yⱼ|/w ≤ √m too (z > 0: yⱼ²/w² ≤ (m − s)/2;
     // z < 0: ≤ √λ ≤ √s), √r for the principal value, and |yⱼ|/(2√s) ≤ 2^Mb·2^(Rs/2) where z = 0 with y ≠ 0.
-    static constexpr double sqrt_scalar_bound = []
-    {
-      double q{0};
-      if constexpr (has_scalar)
-        q += max_abs<num_t<std::tuple_element_t<scalar_index, DP>>> * max_abs<num_t<std::tuple_element_t<scalar_index, DP>>>;
-      [&]<std::size_t... J>(std::index_sequence<J...>)
-      {
-        ((q += max_abs<num_t<ypart<J>>> * max_abs<num_t<ypart<J>>>), ...);
-      }(std::make_index_sequence<N>{});
-      return __builtin_sqrt(__builtin_sqrt(q)) * (1 + 0x1p-20) + 0x1p-20;
-    }();
-    static constexpr double sqrt_part_bound = []
-    {
-      bool zero_square{!any_neg || any_pos};
-      for (auto s : sq)
-        zero_square = zero_square || s == 0;
-      return zero_square ? std::max(sqrt_scalar_bound, ::ins::detail::ldexp(1.0, Mb + Rs / 2 + 1)) : sqrt_scalar_bound;
-    }();
+    static constexpr double sqrt_scalar_bound = __builtin_sqrt(__builtin_sqrt(max_q)) * (1 + 0x1p-20) + 0x1p-20;
+    static constexpr double sqrt_part_bound =
+      zero_square ? std::max(sqrt_scalar_bound, ::ins::detail::ldexp(1.0, Mb + Rs / 2 + 1)) : sqrt_scalar_bound;
     // √x's domain from the types: every square −1, and one blade (the principal value), s ≥ 0, or y never 0;
     // or s > 0 with s² at least every positive part of y·y.
     static constexpr bool sqrt_domain_proven = []
     {
-      bool all_neg{true};
-      for (auto s : sq)
-        all_neg = all_neg && s < 0;
       if constexpr (has_scalar)
       {
         using S = num_t<std::tuple_element_t<scalar_index, DP>>;
         if (all_neg && grid_number{0} <= lower_of<S>)
           return true;
-        if (grid_number{0} < lower_of<S>)
-        {
-          grid_number pos{0};
-          [&]<std::size_t... J>(std::index_sequence<J...>)
-          {
-            ((sq[J] > 0 ? (pos = pos + max_abs_g<num_t<ypart<J>>>() * max_abs_g<num_t<ypart<J>>>(), 0) : 0), ...);
-          }(std::make_index_sequence<N>{});
-          if (pos <= lower_of<S> * lower_of<S>)
-            return true;
-        }
+        if (grid_number{0} < lower_of<S> && pos_squares <= lower_of<S> * lower_of<S>)
+          return true;
       }
-      if (all_neg && principal)
-        return true;
-      const bool y_never_zero = []<std::size_t... J>(std::index_sequence<J...>)
-      {
-        return (false || ... || never_zero<num_t<ypart<J>>>());
-      }(std::make_index_sequence<N>{});
-      return all_neg && y_never_zero;
+      return all_neg && (principal || y_never_zero);
     }();
   };
 
@@ -515,8 +462,7 @@ namespace ins::detail::gaexp
     using F = facts<Domain, CoDomain>;
     using L = log_facts<Domain>;
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    constexpr policy_flag p{policy_of<O>};
-    if constexpr (F::src[Q].Kind == part_source::zero || !is_checked(p) || has_any_flag(p, clamp | wrap))
+    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
     {

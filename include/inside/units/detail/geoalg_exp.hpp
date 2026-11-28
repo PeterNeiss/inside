@@ -70,11 +70,7 @@ namespace ins::detail::gaexp
 
   // |v| ≤ bound for every value of a part's number, as a double.
   template <class N>
-  inline constexpr double max_abs = []
-  {
-    const double lo{static_cast<double>(lower_of<N>)}, hi{static_cast<double>(upper_of<N>)};
-    return std::max(lo < 0 ? -lo : lo, hi < 0 ? -hi : hi);
-  }();
+  inline constexpr double max_abs = static_cast<double>(abs_bound<N>);
 
   // An upper bound of e^x for 0 ≤ x ≤ 709, at compile time: x halved k times to at most ½,
   // e^x there by its Taylor sum (positive terms: within 21U, widened by 2^-40),
@@ -107,21 +103,16 @@ namespace ins::detail::gaexp
     using DP = parts_t<Domain>;
     static constexpr std::size_t ND    = std::tuple_size_v<DP>;
     static constexpr auto        ddims = dims_of<DP>();
-    // The scalar part, the part with no blade, when there is one: its index in DP.
-    static constexpr bool has_scalar = []
+    // The scalar part, the part with no blade, when there is one: its index in DP (ND for none).
+    static constexpr std::size_t scalar_at = []
     {
-      for (std::size_t i = 0; i < ND; ++i)
-        if (!has_blade(ddims[i]))
-          return true;
-      return false;
+      std::size_t i{0};
+      while (i < ND && has_blade(ddims[i]))
+        ++i;
+      return i;
     }();
-    static constexpr std::size_t scalar_index = []
-    {
-      for (std::size_t i = 0; i < ND; ++i)
-        if (!has_blade(ddims[i]))
-          return i;
-      return std::size_t{0};
-    }();
+    static constexpr bool        has_scalar   = scalar_at < ND;
+    static constexpr std::size_t scalar_index = has_scalar ? scalar_at : 0;
     // The parts of y: their indices in DP.
     static constexpr std::size_t N    = ND - (has_scalar ? 1 : 0);
     static constexpr auto        yidx = []
@@ -154,20 +145,9 @@ namespace ins::detail::gaexp
         }
       return true;
     }();
-    static constexpr bool has_neg = [] // a part squaring to -1: z can be > 0 (trig)
-    {
-      for (auto s : sq)
-        if (s < 0)
-          return true;
-      return false;
-    }();
-    static constexpr bool has_pos = [] // a part squaring to +1: z can be < 0 (hyperbolic)
-    {
-      for (auto s : sq)
-        if (s > 0)
-          return true;
-      return false;
-    }();
+    // A part squaring to -1 (z can be > 0: trig), and one squaring to +1 (z can be < 0: hyperbolic).
+    static constexpr bool has_neg = std::ranges::any_of(sq, [](signed char s) { return s < 0; });
+    static constexpr bool has_pos = std::ranges::any_of(sq, [](signed char s) { return s > 0; });
     // λ = √|z| bounds: over the parts squaring to -1 (z > 0), to +1 (z < 0).
     template <int Sign>
     static consteval double lam_bound()
@@ -200,13 +180,7 @@ namespace ins::detail::gaexp
         return exp_upper(0.0);
     }();
     static constexpr double ch      = has_pos ? (exp_upper(lam_pos) + 1) * 0.5 * (1 + 0x1p-50) : 1.0;
-    static constexpr bool   all_neg = []
-    {
-      for (auto s : sq)
-        if (s >= 0)
-          return false;
-      return true;
-    }();
+    static constexpr bool   all_neg = std::ranges::all_of(sq, [](signed char s) { return s < 0; });
     // Every square -1 and e^a ≤ 1: each part of the result is at most 1 exactly (|cos λ| ≤ 1, |sin λ·yⱼ/λ| ≤ 1),
     // where ea and ch above stay a hair over.
     static constexpr bool unit_bound = []
@@ -315,8 +289,7 @@ namespace ins::detail::gaexp
   consteval bool part_fits()
   {
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    constexpr policy_flag p{policy_of<O>};
-    if constexpr (F::src[Q].Kind == part_source::zero || !is_checked(p) || has_any_flag(p, clamp | wrap))
+    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
     {

@@ -61,6 +61,12 @@ namespace ins::detail
 
   // ---- What each unit says, for a quantity (unit R.unit()) or a point (and its origin O) ----
 
+  // The bits of a ratio's larger part (numerator or denominator).
+  consteval int ratio_bits(const grid_number& r)
+  {
+    return std::max(grid_bits(grid_numerator(r)), grid_bits(grid_denominator(r)));
+  }
+
   struct text_atom
   {
     const unit_def*  U{};
@@ -147,10 +153,6 @@ namespace ins::detail
 
     // The width of the exact factor: the powers of the units (each with a prefix up to 10^30), the scale, the
     // target's magnitude and a point's shift.
-    static consteval int ratio_bits(const grid_number& r)
-    {
-      return std::max(grid_bits(grid_numerator(r)), grid_bits(grid_denominator(r)));
-    }
     static consteval int factor_bits()
     {
       int a{0};
@@ -346,16 +348,16 @@ namespace ins::detail
       for (std::size_t k = 0; k < u.Size; ++k)
       {
         const text_term&        t{u.Terms[k]};
-        const wide_rational<KF> a{exact_of_grid<KF>(atoms[t.Atom].Ratio) * power_of_ten(t.Prefix)};
+        const wide_rational<KF> a{exact_of<KF>(atoms[t.Atom].Ratio) * power_of_ten(t.Prefix)};
         for (int n = 0; n < (t.Exp < 0 ? -t.Exp : t.Exp); ++n)
           c.Factor = t.Exp < 0 ? c.Factor / a : c.Factor * a;
       }
-      c.Factor = reduced(c.Factor / exact_of_grid<KF>(target_mag.Ratio));
+      c.Factor = reduced(c.Factor / exact_of<KF>(target_mag.Ratio));
       if constexpr (Point)
       {
         if (single ? !atoms[u.Terms[0].Atom].OriginOk : !implicit_origin_ok)
           return std::unexpected{error::incompatible_unit};
-        c.Shift = exact_of_grid<KF>(single ? atoms[u.Terms[0].Atom].Shift : implicit_shift);
+        c.Shift = exact_of<KF>(single ? atoms[u.Terms[0].Atom].Shift : implicit_shift);
       }
       return c;
     }
@@ -449,12 +451,8 @@ namespace ins::detail
     constexpr grid_number shift{text_target<Q>::point
                                   ? (offset_of(origin_of_unit(U)) - offset_of(text_target<Q>::origin)) / to.Ratio
                                   : grid_number{0}};
-    constexpr std::size_t KF{limbs_for_bits(2 * std::max({grid_bits(grid_numerator(factor)),
-                                                          grid_bits(grid_denominator(factor)),
-                                                          grid_bits(grid_numerator(shift)),
-                                                          grid_bits(grid_denominator(shift))})
-                                            + 8)};
-    return store_quantity_text<Q, F, Exact, KF>(number, exact_of_grid<KF>(factor), exact_of_grid<KF>(shift));
+    constexpr std::size_t KF{limbs_for_bits(2 * std::max(ratio_bits(factor), ratio_bits(shift)) + 8)};
+    return store_quantity_text<Q, F, Exact, KF>(number, exact_of<KF>(factor), exact_of<KF>(shift));
   }
 } // namespace ins::detail
 

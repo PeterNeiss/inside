@@ -89,11 +89,8 @@ namespace ins::math::detail::entry
       using namespace ::ins::detail;
       constexpr round_mode m{rounding_for<Out, call_policy<none>>};
       const auto [q, r] = floor_divmod(num, den);
-      const std::int64_t k{q
-                           + rounds_up(m, negative,
-                                       classify_remainder(m, static_cast<std::uint64_t>(r),
-                                                          static_cast<std::uint64_t>(den)),
-                                       ((q & 1) != 0) != lower_index_odd<Out>)};
+      const std::int64_t k{
+        q + lattice_rounds_up<Out>(m, negative, q, static_cast<std::uint64_t>(r), static_cast<std::uint64_t>(den))};
       if (k < 0 || std::cmp_greater(k, max_index_of<Out>))
         return std::nullopt;
       return k;
@@ -152,7 +149,7 @@ namespace ins::math::detail::entry
         // (it rounds as the value does, and lies on the same side of the range).
         const auto v{exact_of(unwrap(lo))
                      + wide_rational<exact_min_limbs>{wide_sint<exact_min_limbs>{1}, wide_sint<exact_min_limbs>{2}}
-                         * exact_of_grid<exact_min_limbs>(F)};
+                         * exact_of<exact_min_limbs>(F)};
         if constexpr (checked)
           return try_store<Out, policy_of<Out>>(
             [&](Out& out, auto&& policy) { out = engine::store_exact<Out>(v, policy); });
@@ -422,10 +419,6 @@ namespace ins::math::detail::entry
     template <grid_number N, insidable In>
     using cosh = engine::result_grid_t<In, N, cosh_lo<N, In>, cosh_hi<N, In>>;
 
-    // max(|Lower|, |Upper|) (hypot's bound).
-    template <insidable In>
-    inline constexpr grid_number max_abs = std::max(upper_of<In>, -lower_of<In>);
-
     // pow_base: pow_core with the base bound.
     template <auto Base, std::size_t E, int Mag, int KMax>
     struct pow_base_core : engine::pow_core<engine::base_limbs<Base>, E, Mag, KMax>
@@ -460,8 +453,8 @@ namespace ins::math::detail::entry
     consteval grid_number hypot_upper()
     {
       using F = ::ins::detail::wide_rational<hypot_limbs<InX, InY>>;
-      const F a{::ins::detail::exact_of_grid<hypot_limbs<InX, InY>>(max_abs<InX>)};
-      const F b{::ins::detail::exact_of_grid<hypot_limbs<InX, InY>>(max_abs<InY>)};
+      const F a{::ins::detail::exact_of<hypot_limbs<InX, InY>>(::ins::detail::abs_bound<InX>)};
+      const F b{::ins::detail::exact_of<hypot_limbs<InX, InY>>(::ins::detail::abs_bound<InY>)};
       return engine::lattice_bound<N, true>(
         engine::sqrt_core<hypot_limbs<InX, InY>, engine::hypot_bits<InX, InY>>{a * a + b * b});
     }

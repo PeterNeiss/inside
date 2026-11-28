@@ -310,13 +310,13 @@ namespace ins
     consteval reference root_reference(const reference& a, int n, const unit_value& u)
     {
       if (is_generic(a))
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const recipe f{detail::has(a.kind()) ? recipe_of(a.kind_of() ? kind_root(a.kind()) : a.kind()) : a.derived()};
       recipe       r{};
       for (std::int8_t i = 0; i < f.Size; ++i)
       {
         if (f.F[i].Exp % n != 0)
-          return reference{&kind_def::none, false, {}, u};
+          return reference::generic(u);
         recipe_add(r, f.F[i].Kind, f.F[i].Exp / n);
       }
       if (r.Size == 1 && r.F[0].Exp == 1)
@@ -424,25 +424,37 @@ namespace ins
     }
 #endif
 
+    // A π unit's rational factor Ratio = ±n/d as the π cores take it: n and d in one limb when Ratio is a 64-bit
+    // rational, else in as many as they need (ħ = h/2π in J·s), and its sign.
+    template <grid_number Ratio>
+    struct pi_factor
+    {
+      using grid_int = ins::detail::grid_int;
+      static constexpr grid_int    signed_n{ins::detail::grid_numerator(Ratio)};
+      static constexpr bool        negative{signed_n.negative()};
+      static constexpr grid_int    n{negative ? -signed_n : signed_n};
+      static constexpr grid_int    d{ins::detail::grid_denominator(Ratio)};
+      static constexpr std::size_t KF{ins::detail::fits_rational(Ratio)
+                                        ? 1
+                                        : ins::detail::limbs_for_bits(std::max(n.bit_width(), d.bit_width()) + 1)};
+      // A core of this factor on q's number.
+      template <class Core, class QR>
+      static constexpr Core core(const QR& q)
+      {
+        using factor = typename Core::factor;
+        return Core{ins::math::detail::engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(n),
+                    static_cast<factor>(d), negative};
+      }
+    };
+
     // sin or cos of a π-scaled angle: one rounding onto Out.
-    // The factor n/d in one limb when it is a 64-bit rational, else in as many as it needs.
     template <insidable Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig_exact(const QR& q)
     {
-      constexpr ins::reference R{QR::reference};
-      using V = typename QR::rep;
       namespace engine = ins::math::detail::engine;
-      using ins::detail::grid_int;
-      constexpr auto        f {magnitude_of(R.unit()).Ratio};
-      constexpr grid_int    n {ins::detail::grid_numerator(f)};
-      constexpr grid_int    d {ins::detail::grid_denominator(f)};
-      constexpr bool        ng{n.negative()};
-      constexpr std::size_t KF{
-        ins::detail::fits_rational(f) ? 1 : ins::detail::limbs_for_bits(std::max(n.bit_width(), d.bit_width()) + 1)};
-      using core   = engine::pi_trig_core<engine::input_limbs<V>, Cos, KF>;
-      using factor = typename core::factor;
-      return engine::evaluate<Out, engine::start_bits<Out>>(core{
-        engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(ng ? -n : n), static_cast<factor>(d), ng});
+      using P          = pi_factor<magnitude_of(QR::reference.unit()).Ratio>;
+      using core       = engine::pi_trig_core<engine::input_limbs<typename QR::rep>, Cos, P::KF>;
+      return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
     template <insidable Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig(const QR& q)
@@ -561,8 +573,7 @@ namespace ins
                                                                 : -top / grid_number{2}};
       constexpr grid_number hi{P::fn == engine::arc_fn::atan2 || P::fn == engine::arc_fn::acos ? top
                                                                                                 : top / grid_number{2}};
-      constexpr policy_flag p{policy_of<NO>};
-      constexpr bool fits{!is_checked(p) || has_any_flag(p, clamp | wrap) || (lower_of<NO> <= lo && hi <= upper_of<NO>)};
+      constexpr bool fits{stores_any_value<NO> || (lower_of<NO> <= lo && hi <= upper_of<NO>)};
 #ifndef INSIDE_MATH_NO_FP
       // The double tier where C holds every angle and the inputs read as doubles (asin, acos, atan: exactly).
       if constexpr (fits && engine::fp_output<NO>
@@ -654,9 +665,7 @@ namespace ins
       static_assert(ins::detail::fits_rational(f), "units: tan of an angle with a factor of pi - a 64-bit factor");
       using T = pi_tan_facts<f, V>;
       static_assert(!T::pole, "units: tan of an angle whose grid holds a pole (an odd multiple of 90°)");
-      constexpr policy_flag p{policy_of<Out>};
-      constexpr bool fits{!is_checked(p) || has_any_flag(p, clamp | wrap)
-                          || (lower_of<Out> <= -T::bound && T::bound <= upper_of<Out>)};
+      constexpr bool fits{stores_any_value<Out> || (lower_of<Out> <= -T::bound && T::bound <= upper_of<Out>)};
       constexpr grid_int n{ins::detail::grid_numerator(f)}, d{ins::detail::grid_denominator(f)};
       const engine::pi_tan_core<engine::input_limbs<V>, T::kmax> core{
         engine::exact_input(ins::detail::value_of(q)), static_cast<std::uint64_t>(n), static_cast<std::uint64_t>(d),
@@ -671,20 +680,12 @@ namespace ins
     template <magnitude F, insidable Out, quantity_like QR>
     constexpr Out pi_cast_exact(const QR& q)
     {
-      using V = typename QR::rep;
       namespace engine = ins::math::detail::engine;
-      // The factor n/d in one limb when it is a 64-bit rational, else in as many as it needs (ħ = h/2π in J·s).
-      using ins::detail::grid_int;
-      constexpr grid_int    n {ins::detail::grid_numerator(F.Ratio)};
-      constexpr grid_int    d {ins::detail::grid_denominator(F.Ratio)};
-      constexpr bool        ng{n.negative()};
-      constexpr int         NB{n.bit_width()};
-      constexpr std::size_t KF{
-        ins::detail::fits_rational(F.Ratio) ? 1 : ins::detail::limbs_for_bits(std::max(NB, d.bit_width()) + 1)};
-      using core   = engine::pi_scale_core<engine::input_limbs<V>, engine::in_mag<V> + NB + 4, F.Pi, KF>;
-      using factor = typename core::factor;
-      return engine::evaluate<Out, engine::start_bits<Out>>(core{
-        engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(ng ? -n : n), static_cast<factor>(d), ng});
+      using V          = typename QR::rep;
+      using P          = pi_factor<F.Ratio>;
+      using core       = engine::pi_scale_core<engine::input_limbs<V>, engine::in_mag<V> + P::n.bit_width() + 4, F.Pi,
+                                               P::KF>;
+      return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
   } // namespace detail
 

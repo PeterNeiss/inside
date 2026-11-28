@@ -303,12 +303,7 @@ namespace ins::detail
         return no;
       // Mag, a bound on every in-range |value| plus one: ⌈max(|Lower|, |Upper|)⌉ + 1, from the grid numbers
       // (|Lower| may be 2^63, past an int64 ceiling).
-      constexpr grid_int mag_g = []
-      {
-        const grid_number a{abs(lower_of<L>)}, b{abs(upper_of<L>)};
-        const grid_number m{a < b ? b : a};
-        return floor_quotient(m, grid_number{1}) + grid_int{2}; // ≥ the ceiling + 1
-      }();
+      constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}}; // ≥ the ceiling + 1
       if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
         return no;
       const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
@@ -579,6 +574,15 @@ namespace ins::detail
   template <insidable B>
   inline constexpr bool lower_index_odd = (lower_index_wide<B>.template truncate_to<std::uint64_t>() & 1) != 0;
 
+  // Whether the offset index q + r/den (0 ≤ r < den) rounds up onto L's lattice by mode m:
+  // the tie and sign rules in value space (negative: the value's sign), ties to even by the value index's parity.
+  template <insidable L, std::integral Q>
+  [[nodiscard]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q, std::uint64_t r,
+                                                 std::uint64_t den) noexcept
+  {
+    return rounds_up(m, negative, classify_remainder(m, r, den), ((q & 1) != 0) != lower_index_odd<L>);
+  }
+
   // A double onto a lattice whose values times K stay below 2^51 (2^62 for a power-of-two K),
   // with K, S, M the Q-format's K, 1, Lower·K or the lattice codec's:
   // the value index J = round(v·K / S), from v·K = p + e exactly
@@ -613,12 +617,7 @@ namespace ins::detail
       else
         return no;
       // every in-range |v|·K below 2^51
-      constexpr grid_int mag_g = []
-      {
-        const grid_number a{abs(lower_of<L>)}, b{abs(upper_of<L>)};
-        const grid_number mm{a < b ? b : a};
-        return floor_quotient(mm, grid_number{1}) + grid_int{2};
-      }();
+      constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}};
       if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
         return no;
       const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
@@ -666,10 +665,7 @@ namespace ins::detail
       const bool whole{static_cast<double>(pf) == p}; // p an integer
       pf -= whole && e < 0;                           // ⌊v·K⌋
       const bool         frac{!whole || e != 0};      // v·K not an integer
-      const std::int64_t a{pf - c.M};
-      std::int64_t       q{a / c.S}, mm{a % c.S};
-      if (mm < 0)
-        mm += c.S, --q;
+      const auto [q, mm] = floor_divmod(pf - c.M, c.S);
       const bool rest{frac || mm != 0};
       const bool up{M == round_mode::ceil ? rest : M == round_mode::trunc ? rest && v < 0 : false};
       return {q + up, !rest};
@@ -710,10 +706,7 @@ namespace ins::detail
       }
       // The offset (v·K − M)/S: q = ⌊(pf − M)/S⌋, rounded up or not by the remainder r = (pf − M) mod S + t
       // against S/2, in value space (the value's sign, the value index's parity), as round_split.
-      const std::int64_t a{pf - c.M};
-      std::int64_t       q{a / c.S}, mm{a % c.S};
-      if (mm < 0)
-        mm += c.S, --q;
+      const auto [q, mm] = floor_divmod(pf - c.M, c.S);
       const bool      exact{mm == 0 && t == remainder_class::zero};
       remainder_class r;
       if (exact)
@@ -761,7 +754,7 @@ namespace ins::detail
       // q − k = r/d in [0, 1): the remainder of q's numerator, by integers.
       const std::uint64_t d{abs_den(q.Den)}, t{q.Num % d};
       const std::uint64_t r{q.Den < 0 && t != 0 ? d - t : t};
-      return {k, rounds_up(m, negative, classify_remainder(m, r, d), ((k.Num & 1) != 0) != lower_index_odd<L>)};
+      return {k, lattice_rounds_up<L>(m, negative, k.Num, r, d)};
     }
   }
 
@@ -869,7 +862,7 @@ namespace ins::detail
       using W = wide_uint<limbs_for_bits(64 + std::max(cn.bit_width(), cd.bit_width()))>;
       negative = W{q * den + r} * static_cast<W>(cd) < static_cast<W>(cn) * W{den};
     }
-    return q + rounds_up(m, negative, classify_remainder(m, r, den), ((q & 1) != 0) != lower_index_odd<L>);
+    return q + lattice_rounds_up<L>(m, negative, q, r, den);
   }
 
   // Round the non-negative offset quotient q + r/den (q, r from one division of the offset by den ≥ 1, r < den)
@@ -894,7 +887,7 @@ namespace ins::detail
       constexpr std::uint64_t bound{mneg.negative() || far_below ? std::uint64_t{0}
                                                                  : static_cast<std::uint64_t>(mneg)};
       const bool              negative{far_below || q < bound};
-      return q + rounds_up(mode, negative, classify_remainder(mode, r, den), ((q & 1) != 0) != lower_index_odd<L>);
+      return q + lattice_rounds_up<L>(mode, negative, q, r, den);
     }
   }
 
@@ -923,12 +916,7 @@ namespace ins::detail
     requires signed_slots_fit<L>
   [[nodiscard]] constexpr std::int64_t round_signed_slot(std::int64_t num, std::int64_t den) noexcept
   {
-    std::int64_t q{num / den}, r{num % den};
-    if (r < 0)
-    {
-      --q;
-      r += den;
-    }
+    const auto [q, r] = floor_divmod(num, den);
     if (r == 0)
       return q;
     constexpr round_mode   m{rounding_for<L, P>};
@@ -943,8 +931,7 @@ namespace ins::detail
         negative = W{static_cast<std::uint64_t>(r)} * static_cast<W>(fd)
                  < static_cast<W>(fn) * W{static_cast<std::uint64_t>(den)};
       }
-    const auto ur{static_cast<std::uint64_t>(r)}, ud{static_cast<std::uint64_t>(den)};
-    return q + rounds_up(m, negative, classify_remainder(m, ur, ud), ((q & 1) != 0) != lower_index_odd<L>);
+    return q + lattice_rounds_up<L>(m, negative, q, static_cast<std::uint64_t>(r), static_cast<std::uint64_t>(den));
   }
 
   // Defined in assignment.hpp.
