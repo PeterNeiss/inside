@@ -698,8 +698,6 @@ namespace ins::detail
   template <key K>
   inline constexpr reference key_reference = key_quantity<K>.Ref;
   template <key K>
-  inline constexpr unit_value key_unit = key_reference<K>.unit();
-  template <key K>
   inline constexpr origin_ref key_origin = key_quantity<K>.Origin;
 
   // Whether a quantity on R (a point from origin O) is spelled by a key: a text that reads back to R (and O) where

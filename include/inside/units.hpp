@@ -23,7 +23,7 @@
 // it rounds once, through value_cast with a target representation and a rounding flag (units/math.hpp).
 //
 // Also here:
-//   quantity_point, point<U>(v), the origins     ℃ and ℉ points, exact shifts
+//   points: id<"… @origin">, point<U>(v)        ℃ and ℉ points, exact shifts
 //   kind_cast, value_cast                        kinds and representations
 //   unit<>, base_unit<>, kind<>, origin<>,       units, kinds, origins and
 //   base_dimension<>                             dimensions of your own

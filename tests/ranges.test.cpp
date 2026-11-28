@@ -712,16 +712,16 @@ TEST(IndexTest, index_round_trips_past_64_bits) {
     const huge h = *huge::from_step(at_run_time(7)); // (an int index may miss: an expected)
     EXPECT_TRUE(h == 7);
     const huge last = huge::from_step(step_count_of<huge>);
-    EXPECT_TRUE(last == std::cw<g(pow2(100))>);
+    EXPECT_TRUE(last == 0x1p100_q);
     // Index arithmetic at run time, on wide raws.
     const auto gap = last.step() - h.step(); // {−2^100, 2^100}
     EXPECT_EQ(to_string(gap), "1267650600228229401496703205369");
     const huge mid = huge::from_step(div(last.step(), 2_q, round_floor));
-    EXPECT_TRUE(mid == std::cw<g(pow2(99))>);
+    EXPECT_TRUE(mid == 0x1p99_q);
     EXPECT_TRUE(huge::from_step(mid.step()) == mid);
 
     const fine f = 0.5;
-    EXPECT_TRUE(f.step() == std::cw<g(pow2(79))>);
+    EXPECT_TRUE(f.step() == 0x1p79_q);
     EXPECT_TRUE(*fine::from_step(f.step() + 1_q) > f);
 
     const shuge s = -at_run_time(3);
@@ -759,7 +759,7 @@ TEST(IndexTest, from_step_out_of_range) {
     // Past 2^64 points: one past the last index.
     const auto beyond = step_count_of<huge> + test::store<id<"[0..1]">>(at_run_time(1));
     EXPECT_EQ(huge::from_step(beyond).error(), error::overflow);
-    EXPECT_TRUE(huge::from_step(beyond, clamp) == std::cw<g(pow2(100))>);
+    EXPECT_TRUE(huge::from_step(beyond, clamp) == 0x1p100_q);
     EXPECT_TRUE(huge::from_step(beyond, wrap) == 0);
     EXPECT_EQ(huge::from_step(beyond).error(), error::overflow);
 }
@@ -786,7 +786,7 @@ TEST(IndexTest, numerator_and_denominator_are_insides) {
 
     // Past 64 bits: wide raws, exact.
     const fine f = fine::from_raw(fine::raw_type{3}, unsafe);
-    EXPECT_TRUE(f.numerator() == 3 && f.denominator() == std::cw<g(pow2(80))>);
+    EXPECT_TRUE(f.numerator() == 3 && f.denominator() == 0x1p80_q);
     EXPECT_EQ(to_string(f.denominator()), "1208925819614629174706176");
 
     // A point's parts are points.

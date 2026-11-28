@@ -400,8 +400,6 @@ namespace ins
     }
     // A count of units U onto Out (sum's total): Out's value index is count·Cp/Cq, C = U/Notch_Out,
     // while the product fits int64.
-    template <insidable Out>
-    inline constexpr grid_number units_to_out = notch_of<Out>;
     template <insidable Out, grid_number U>
     inline constexpr bool units_onto = []
     {

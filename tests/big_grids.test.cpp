@@ -205,8 +205,8 @@ TEST(BigGridTest, big_and_small_points) {
     EXPECT_TRUE(h == big);
     h = 0;
     error ec{}; // h + 2^99 may pass 2^100: the store reports
-    h.on_error(ec) += std::cw<g(pow2(99))>;
-    h.on_error(ec) += std::cw<g(pow2(99))>;
+    h.on_error(ec) += 0x1p99_q;
+    h.on_error(ec) += 0x1p99_q;
     EXPECT_TRUE(h == big && ec == error{});
     using planck = id<"[0..1] 1e-41">;
     planck p     = tiny;
