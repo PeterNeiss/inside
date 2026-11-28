@@ -6430,9 +6430,6 @@ namespace ins
         return v;
     }
 
-    // The zero test of a rational divisor: rational stores zero as {0, 1}, so Num == 0 catches it.
-    [[nodiscard]] constexpr bool is_canonical_zero(const rational& v) { return v.Num == 0; }
-
     // From the grid, not B::raw_type: the storage traits are read inside B's own definition, where B is incomplete.
     template <insidable B>
     using raw_t = raw_for_t<grid_of<B>>;
@@ -14197,8 +14194,6 @@ namespace ins
     }
     // A count of units U onto Out (sum's total): Out's value index is count·Cp/Cq, C = U/Notch_Out,
     // while the product fits int64.
-    template <insidable Out>
-    inline constexpr grid_number units_to_out = notch_of<Out>;
     template <insidable Out, grid_number U>
     inline constexpr bool units_onto = []
     {
@@ -25347,7 +25342,7 @@ namespace ins::math
 // it rounds once, through value_cast with a target representation and a rounding flag (units/math.hpp).
 //
 // Also here:
-//   quantity_point, point<U>(v), the origins     ℃ and ℉ points, exact shifts
+//   points: id<"… @origin">, point<U>(v)        ℃ and ℉ points, exact shifts
 //   kind_cast, value_cast                        kinds and representations
 //   unit<>, base_unit<>, kind<>, origin<>,       units, kinds, origins and
 //   base_dimension<>                             dimensions of your own
@@ -26777,47 +26772,27 @@ namespace ins
   //   kind named, kind_of true    a unit's kind (si::hertz): any kind of its kind
   //   kind none, derived set      a product of kinds (width * height)
   //   kind none, derived empty    any quantity of the unit's dimension (m/s)
-  // The most common reference, one named unit (with a prefix too) and its own kind (si::metre, si::kilogram), holds
-  // that unit alone, so a quantity's type spells it short: reference{ref_form{unit_atom{(& si::metre_def), 0, 1}},
-  // false}. Any other holds its parts. Each reference has one form, so equal references are one template argument.
-  struct ref_parts
+  // Equal references are equal members (a kind compares by content), so they are one template argument.
+  struct reference
   {
     kind_ref   Kind{&kind_def::none};
     unit_value U{};
     bool       KindOf{false};
     recipe     Derived{}; // (KindOf and Derived last: false and empty drop out of a mangled name)
-  };
 
-  union ref_form
-  {
-    unit_atom Atom; // a named unit and its own kind
-    ref_parts Parts;
-  };
-
-  struct reference
-  {
-    ref_form Form;
-    bool     HasParts{false}; // which member of Form holds the reference
-
-    constexpr reference() : reference{&kind_def::none, false, recipe{}, unit_value{}} {}
+    constexpr reference() = default;
     // (By value: a member copied from a const object through a reference keeps its const in GCC's template
     // argument, which then differs from an equal one.)
     constexpr reference(kind_ref k, bool any_of_kind, recipe derived, unit_value u)
-      : Form{atom_form(k, any_of_kind, derived, u) ? ref_form{.Atom = u.Atoms[0]}
-                                                   : ref_form{.Parts = {k, u, any_of_kind, derived}}},
-        HasParts{!atom_form(k, any_of_kind, derived, u)} {}
+      : Kind{k}, U{u}, KindOf{any_of_kind}, Derived{derived} {}
     // A unit tag as a reference: id<quantity_key<si::metre, …>>.
     template <unit_value V>
     constexpr reference(unit_t<V>) : reference{ins::kind_of(V), detail::has(ins::kind_of(V)), recipe{}, V} {}
 
-    // The parts, whichever form holds them (values: a reference on another unit is with_unit's).
-    [[nodiscard]] constexpr unit_value unit() const { return HasParts ? Form.Parts.U : unit_value{Form.Atom}; }
-    [[nodiscard]] constexpr kind_ref   kind() const { return HasParts ? Form.Parts.Kind : Form.Atom.U->Kind; }
-    [[nodiscard]] constexpr bool       kind_of() const
-    {
-      return HasParts ? Form.Parts.KindOf : detail::has(Form.Atom.U->Kind);
-    }
-    [[nodiscard]] constexpr recipe derived() const { return HasParts ? Form.Parts.Derived : recipe{}; }
+    [[nodiscard]] constexpr unit_value unit() const { return U; }
+    [[nodiscard]] constexpr kind_ref   kind() const { return Kind; }
+    [[nodiscard]] constexpr bool       kind_of() const { return KindOf; }
+    [[nodiscard]] constexpr recipe     derived() const { return Derived; }
     // The same kind facts on another unit.
     [[nodiscard]] constexpr reference with_unit(const unit_value& u) const
     {
@@ -26828,14 +26803,6 @@ namespace ins
     {
       return detail::same(a.kind(), b.kind()) && a.kind_of() == b.kind_of() && a.derived() == b.derived()
           && a.unit() == b.unit();
-    }
-
-  private:
-    // Whether the parts are one named unit (detail::is_single_named) and its own kind.
-    static constexpr bool atom_form(kind_ref k, bool any_of_kind, const recipe& derived, const unit_value& u)
-    {
-      return u.size() == 1 && u.Atoms[0].Exp == 1 && u.Scale.is_one() && derived.Size == 0
-          && any_of_kind == detail::has(u.Atoms[0].U->Kind) && detail::same(k, u.Atoms[0].U->Kind);
     }
   };
 
@@ -27004,16 +26971,6 @@ namespace ins
       if (f.Size == 1 && f.F[0].Exp == 1)
         return reference{f.F[0].Kind, kind_of, {}, u};
       return reference{&kind_def::none, kind_of, f, u};
-    }
-
-    consteval reference kind_pow(const reference& a, int n, const unit_value& u)
-    {
-      if (is_generic(a) || n == 0)
-        return reference{&kind_def::none, false, {}, u};
-      reference r{a.with_unit(u)};
-      for (int i = 1; i < (n < 0 ? -n : n); ++i)
-        r = kind_product(r, a, 1, u);
-      return n < 0 ? kind_product(reference{&kind_def::none, true, {}, u}, r, -1, u) : r;
     }
   } // namespace detail
 
@@ -28097,8 +28054,6 @@ namespace ins::detail
   inline constexpr quantity_read key_quantity = checked_quantity(quantity_of_name<quantity_name_of(key_spec<K>)>);
   template <key K>
   inline constexpr reference key_reference = key_quantity<K>.Ref;
-  template <key K>
-  inline constexpr unit_value key_unit = key_reference<K>.unit();
   template <key K>
   inline constexpr origin_ref key_origin = key_quantity<K>.Origin;
 

@@ -744,8 +744,7 @@ TEST(UnitsApiTest, named_definitions) {
     static_assert(dimension_of((e1 * e1).value) == dim_one);
 }
 
-// A named unit (with a prefix too) and its own kind is held as that unit alone, any other reference as its parts.
-// Each reference has one form, however it is reached, so equal references are one type.
+// A reference is its parts, the same however it is reached, so equal references are one type.
 namespace {
 inline constexpr auto metre_second = unit<"m_s", si::metre * si::second>; // (no separator in a symbol: m·s is two)
 } // namespace
@@ -753,21 +752,15 @@ inline constexpr auto metre_second = unit<"m_s", si::metre * si::second>; // (no
 TEST(UnitsApiTest, a_reference_has_one_form) {
     using num = id<"[0..100]">;
     using m_t = id<"[0..100] [m]">;
-    static_assert(!m_t::reference.HasParts && !id<"[0..100] [kg]">::reference.HasParts);
-    static_assert(!id<"[0..100] [km]">::reference.HasParts);
     static_assert(m_t::reference.kind()->Name == "length" && m_t::reference.kind_of());
     static_assert(m_t::reference.unit() == unit_value{si::metre_def} && m_t::reference.derived().Size == 0);
     // Reached by arithmetic: the same type.
     static_assert(std::is_same_v<decltype(num{} * si::metre), m_t>);
     static_assert(std::is_same_v<decltype(num{} * si::metre * si::second / si::second), m_t>);
     static_assert(m_t::reference == reference{&isq::length_def, true, recipe{}, unit_value{si::metre_def}});
-    // Exactly a kind, a product of units, and a scaled unit: the parts.
-    static_assert(id<"[0..100] [m]{length}">::reference.HasParts);
+    // Exactly a kind is another reference than the unit's own kind.
     static_assert(!std::is_same_v<id<"[0..100] [m]{length}">, m_t>);
-    static_assert(id<"[0..100] [m/s]">::reference.HasParts);
-    static_assert(id<"[0..100] [m^2]">::reference.HasParts);
-    // A named unit without a kind: the unit alone too, and kind() is kind_def::none.
-    static_assert(!id<"[0..100] [m_s]">::reference.HasParts);
+    // A named unit without a kind: kind() is kind_def::none.
     static_assert(id<"[0..100] [m_s]">::reference.kind()->Name.empty());
 }
 

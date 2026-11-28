@@ -1398,47 +1398,27 @@ namespace ins
   //   kind named, kind_of true    a unit's kind (si::hertz): any kind of its kind
   //   kind none, derived set      a product of kinds (width * height)
   //   kind none, derived empty    any quantity of the unit's dimension (m/s)
-  // The most common reference, one named unit (with a prefix too) and its own kind (si::metre, si::kilogram), holds
-  // that unit alone, so a quantity's type spells it short: reference{ref_form{unit_atom{(& si::metre_def), 0, 1}},
-  // false}. Any other holds its parts. Each reference has one form, so equal references are one template argument.
-  struct ref_parts
+  // Equal references are equal members (a kind compares by content), so they are one template argument.
+  struct reference
   {
     kind_ref   Kind{&kind_def::none};
     unit_value U{};
     bool       KindOf{false};
     recipe     Derived{}; // (KindOf and Derived last: false and empty drop out of a mangled name)
-  };
 
-  union ref_form
-  {
-    unit_atom Atom; // a named unit and its own kind
-    ref_parts Parts;
-  };
-
-  struct reference
-  {
-    ref_form Form;
-    bool     HasParts{false}; // which member of Form holds the reference
-
-    constexpr reference() : reference{&kind_def::none, false, recipe{}, unit_value{}} {}
+    constexpr reference() = default;
     // (By value: a member copied from a const object through a reference keeps its const in GCC's template
     // argument, which then differs from an equal one.)
     constexpr reference(kind_ref k, bool any_of_kind, recipe derived, unit_value u)
-      : Form{atom_form(k, any_of_kind, derived, u) ? ref_form{.Atom = u.Atoms[0]}
-                                                   : ref_form{.Parts = {k, u, any_of_kind, derived}}},
-        HasParts{!atom_form(k, any_of_kind, derived, u)} {}
+      : Kind{k}, U{u}, KindOf{any_of_kind}, Derived{derived} {}
     // A unit tag as a reference: id<quantity_key<si::metre, …>>.
     template <unit_value V>
     constexpr reference(unit_t<V>) : reference{ins::kind_of(V), detail::has(ins::kind_of(V)), recipe{}, V} {}
 
-    // The parts, whichever form holds them (values: a reference on another unit is with_unit's).
-    [[nodiscard]] constexpr unit_value unit() const { return HasParts ? Form.Parts.U : unit_value{Form.Atom}; }
-    [[nodiscard]] constexpr kind_ref   kind() const { return HasParts ? Form.Parts.Kind : Form.Atom.U->Kind; }
-    [[nodiscard]] constexpr bool       kind_of() const
-    {
-      return HasParts ? Form.Parts.KindOf : detail::has(Form.Atom.U->Kind);
-    }
-    [[nodiscard]] constexpr recipe derived() const { return HasParts ? Form.Parts.Derived : recipe{}; }
+    [[nodiscard]] constexpr unit_value unit() const { return U; }
+    [[nodiscard]] constexpr kind_ref   kind() const { return Kind; }
+    [[nodiscard]] constexpr bool       kind_of() const { return KindOf; }
+    [[nodiscard]] constexpr recipe     derived() const { return Derived; }
     // The same kind facts on another unit.
     [[nodiscard]] constexpr reference with_unit(const unit_value& u) const
     {
@@ -1449,14 +1429,6 @@ namespace ins
     {
       return detail::same(a.kind(), b.kind()) && a.kind_of() == b.kind_of() && a.derived() == b.derived()
           && a.unit() == b.unit();
-    }
-
-  private:
-    // Whether the parts are one named unit (detail::is_single_named) and its own kind.
-    static constexpr bool atom_form(kind_ref k, bool any_of_kind, const recipe& derived, const unit_value& u)
-    {
-      return u.size() == 1 && u.Atoms[0].Exp == 1 && u.Scale.is_one() && derived.Size == 0
-          && any_of_kind == detail::has(u.Atoms[0].U->Kind) && detail::same(k, u.Atoms[0].U->Kind);
     }
   };
 
@@ -1625,16 +1597,6 @@ namespace ins
       if (f.Size == 1 && f.F[0].Exp == 1)
         return reference{f.F[0].Kind, kind_of, {}, u};
       return reference{&kind_def::none, kind_of, f, u};
-    }
-
-    consteval reference kind_pow(const reference& a, int n, const unit_value& u)
-    {
-      if (is_generic(a) || n == 0)
-        return reference{&kind_def::none, false, {}, u};
-      reference r{a.with_unit(u)};
-      for (int i = 1; i < (n < 0 ? -n : n); ++i)
-        r = kind_product(r, a, 1, u);
-      return n < 0 ? kind_product(reference{&kind_def::none, true, {}, u}, r, -1, u) : r;
     }
   } // namespace detail
 

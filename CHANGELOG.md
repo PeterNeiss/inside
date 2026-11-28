@@ -17,9 +17,7 @@ with a kind that is not the unit's own after it in braces
 
 Shorter type names for insides and quantities: a grid holds its limits as
 members of their own, a zero grid number is all zero bits (so a mangled name
-leaves it out), kind and origin references are plain pointers, and a
-quantity in a named unit and its own kind (m, kg, km, ℃) holds that unit
-alone. A quantity in metres prints in 232 characters instead of 404.
+leaves it out), and kind and origin references are plain pointers.
 
 ### Upgrading from 0.11.0
 
@@ -158,6 +156,10 @@ alone. A quantity in metres prints in 232 characters instead of 404.
 
 ### Fixed
 
+- A point past 64 bits plus an inside on a small grid did not compile in a
+  constant expression (`0x1p99_q + id<"[0..9]">{3}`): the point entered the
+  wrapping work type through a checked cast. It enters as its residue now,
+  as the index part already did; run time was right before.
 - An integer inside times a `std::cw<V>` was a builtin number
   (`id<"[0..9]">{} * std::cw<5>` was an `unsigned long`), and a comparison
   with one compared builtins: both operands converted. They are inside
