@@ -272,36 +272,6 @@ namespace ins::detail
     }
   };
 
-  // The largest denominator a fraction stored onto the Q format L may have for the integer shortcut
-  // (store_checked): (num − Lo·den)·K stays in int64. 0 when no denominator fits.
-  template <insidable L>
-  inline constexpr std::uint64_t q_format_max_den = []
-  {
-    if constexpr (!q_format_fits<L> || !notched<L>)
-      return std::uint64_t{0};
-    else
-    {
-      constexpr std::int64_t  K{notch_int64<L>.Q};
-      constexpr std::uint64_t two_km = []
-      {
-        // 2·K·M with saturation (M bounds |value| and the offset span),
-        // the ceiling in uint64: a bound's magnitude may reach 2^63 (past int64).
-        constexpr std::uint64_t uint64_hi{std::numeric_limits<std::uint64_t>::max()};
-        const rational          a{abs(lower64<L>) > abs(upper64<L>) ? abs(lower64<L>) : abs(upper64<L>)};
-        const std::uint64_t     c{round_magnitude(a, round_mode::ceil).Magnitude};
-        if (c > (uint64_hi - 2) / 2)
-          return uint64_hi;
-        std::uint64_t k{static_cast<std::uint64_t>(K)};
-        std::uint64_t m{c * 2 + 2};
-        if (k > uint64_hi / m)
-          return uint64_hi;
-        std::uint64_t prod{k * m};
-        return prod > uint64_hi / 2 ? uint64_hi : prod * 2;
-      }();
-      return static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) / two_km;
-    }
-  }();
-
   // assign(insidable, floating_point | rational)
   template <insidable L, typename R>
     requires fractional<R>
@@ -580,7 +550,7 @@ namespace ins::detail
 
         // A floating source on another anchored lattice within 2^51 (a decimal or coarse notch):
         // the slot from the exact v·K, one rounding (double_slot).
-        if constexpr (std::floating_point<R> && !wide_float<R> && double_lattice<L>.Ok
+        if constexpr (std::floating_point<R> && !wide_float<R> && double_lattice<L>
                       && !(anchored<L> && double_exact<grid_of<L>> && std::has_single_bit(notch64<L>.Num)))
         {
           const auto s{double_slot<L, rounding_for<L, P>>(static_cast<double>(rhs))};
@@ -612,32 +582,13 @@ namespace ins::detail
           if (!exact) [[unlikely]]
             return store_fine_double(lhs, static_cast<double>(rhs), policy, action);
 
-        // Q-format integer shortcut: with an integer Lower and notch 1/K the offset is (num − Lo·aden)·K / aden,
+        // The integer shortcut of a lattice: with K the common denominator of Notch and Lower,
+        // Notch = S/K and Lower = M/K, the offset is (num·K − M·aden)/(aden·S) (a Q format's S is 1),
         // integer ops instead of two rational ops.
         // round_quotient is invariant under reduction, so the slot is bit-identical to the rational path.
-        // Oversized denominators fall through (the max_den guard keeps every product inside int64).
-        if constexpr (q_format_fits<L> && notched<L>)
-        {
-          constexpr std::int64_t  K      {notch_int64<L>.Q};
-          constexpr std::int64_t  Lo     {lower_int64<L>};
-          constexpr std::uint64_t max_den{q_format_max_den<L>};
-
-          const std::uint64_t aden{abs_den(rv.Den)};
-          if (max_den != 0 && aden <= max_den)
-          {
-            // The offset (num − Lo·aden)·K / aden, unreduced:
-            // round_quotient rounds it as the reduced fraction would, and max_den keeps the product in int64.
-            const std::int64_t  num{signed_numerator(rv)};
-            const std::uint64_t onum{ // ≥ 0: rhs ≥ Lower (in range)
-              static_cast<std::uint64_t>((num - Lo * static_cast<std::int64_t>(aden)) * K)};
-            if (stores_slot(onum, aden))
-              return;
-          }
-        }
-
-        // The same shortcut for every other lattice: with K the common denominator of Notch and Lower,
-        // Notch = sN/K and Lower = m/K, the offset is (num·K − m·aden)/(aden·sN).
-        if constexpr (lattice_codec<L>.Ok)
+        // Oversized denominators fall through (MaxDen keeps every product inside int64).
+        constexpr bool shortcut{lattice_codec<L>.MaxDen != 0};
+        if constexpr (shortcut)
         {
           constexpr auto      c{lattice_codec<L>};
           const std::uint64_t aden{abs_den(rv.Den)};
@@ -656,7 +607,6 @@ namespace ins::detail
 
         // The general slot: out of line and cold behind a shortcut above (it is then rare),
         // inline where it is the store's only path.
-        constexpr bool         shortcut{(q_format_fits<L> && notched<L>) || lattice_codec<L>.Ok};
         const wide_slot_result slot{shortcut ? rational_slot_cold<P>(rv) : rational_slot<P>(rv)};
         if constexpr (!has_round_flag)
           if (!slot.Exact && policy.checks_rounding()) [[unlikely]]

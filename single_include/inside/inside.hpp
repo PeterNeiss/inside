@@ -6669,11 +6669,12 @@ namespace ins::detail
     }
   }();
 
-  // The integer store of a lattice the Q-format shortcut does not cover
-  // (an unanchored one, or a notch that is not 1/K: 60, 5/100):
-  // Notch = S/K and Lower = M/K over their common denominator K.
-  // MaxDen bounds a source denominator so that num·K, M·aden and aden·S stay in int64
-  // (|num| ≤ |value|·aden, and every in-range |value| is at most Mag); Ok when the grid allows any.
+  // Every value of a notched lattice as n/K with n = slot·S + M, integer math only:
+  // Notch = S/K and Lower = M/K over their common denominator K
+  // (a Q format, notch 1/K over an integer Lower, has S = 1 and M = Lower·K; 60 or 5/100 or an unanchored Lower
+  // have others). Ok when every slot·S and every n fit int64.
+  // MaxDen bounds a source denominator for the store's shortcut, so that num·K, M·aden and aden·S stay in int64
+  // (|num| ≤ |value|·aden, and every in-range |value| is at most Mag); 0 when no denominator does.
   struct lattice_codec_t
   {
     std::int64_t  K, S, M;
@@ -6686,12 +6687,10 @@ namespace ins::detail
     constexpr lattice_codec_t no{0, 0, 0, 0, false};
     if constexpr (!values_fit_int64<L> || !notched<L> || point_storage<L>)
       return no;
-    else if constexpr (q_format_fits<L>)
-      return no;
     else
     {
       constexpr std::uint64_t cap{static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())};
-      const rational          n{notch64<L>}, lo{lower64<L>}, hi{upper64<L>};
+      const rational          n{notch64<L>}, lo{lower64<L>};
       const std::uint64_t     dn{abs_den(n.Den)}, dl{abs_den(lo.Den)};
       std::uint64_t           k;
       if (mul_overflow(dn / std::gcd(dn, dl), dl, &k) || k > cap)
@@ -6699,22 +6698,28 @@ namespace ins::detail
       std::uint64_t s, mm;
       if (mul_overflow(n.Num, k / dn, &s) || s > cap || mul_overflow(lo.Num, k / dl, &mm) || mm > cap)
         return no;
+      const std::int64_t m{with_sign(lo.Den < 0, mm)};
+      // The largest slot·S, and Upper·K = M + that one (Lower·K = M fits already).
+      std::int64_t span, top;
+      if (mul_overflow(static_cast<std::int64_t>(max_index_of<L>), static_cast<std::int64_t>(s), &span)
+          || add_overflow(m, span, &top))
+        return no;
       // Mag, a bound on every in-range |value| plus one: ⌈max(|Lower|, |Upper|)⌉ + 1, from the grid numbers
       // (|Lower| may be 2^63, past an int64 ceiling).
+      std::uint64_t      max_den{0};
       constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}}; // ≥ the ceiling + 1
-      if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
-        return no;
-      const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
-      std::uint64_t       km, kms;
-      if (mul_overflow(k, mag, &km) || mul_overflow(km, std::uint64_t{4}, &kms))
-        return no;
-      const std::uint64_t by_num{cap / kms}; // num·K and M·aden each below cap/2
-      const std::uint64_t by_den{cap / s};   // aden·S
-      return lattice_codec_t{static_cast<std::int64_t>(k),
-                             static_cast<std::int64_t>(s),
-                             lo.Den < 0 ? -static_cast<std::int64_t>(mm) : static_cast<std::int64_t>(mm),
-                             by_num < by_den ? by_num : by_den,
-                             true};
+      if constexpr (mag_g < grid_int{std::int64_t{1} << 62})
+      {
+        const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
+        std::uint64_t       km, kms;
+        if (!mul_overflow(k, mag, &km) && !mul_overflow(km, std::uint64_t{4}, &kms))
+        {
+          const std::uint64_t by_num{cap / kms}; // num·K and M·aden each below cap/2
+          const std::uint64_t by_den{cap / s};   // aden·S
+          max_den = by_num < by_den ? by_num : by_den;
+        }
+      }
+      return lattice_codec_t{static_cast<std::int64_t>(k), static_cast<std::int64_t>(s), m, max_den, true};
     }
   }();
 
@@ -6754,27 +6759,6 @@ namespace ins::detail
   {
     constexpr std::int64_t nd{notch_int64<B>.Q};
     return raw_cast<B>((value - lower_int64<B>) * nd);
-  }
-
-  // raw → rational, integer math only.
-  template <insidable B>
-    requires q_format_fits<B>
-  constexpr rational q_format_decode(B b) noexcept
-  {
-    constexpr std::int64_t nd{notch_int64<B>.Q};
-    const std::int64_t     n {raw_int64(b) + lower_int64<B> * nd};
-    if constexpr (notch_int64<B>.QShift >= 0)
-    {
-      // A power-of-two denominator reduces by the common trailing zeros (0 reduces to 0/1).
-      const std::uint64_t m{n < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(n) : static_cast<std::uint64_t>(n)};
-      const int           s{std::countr_zero(m | static_cast<std::uint64_t>(nd))};
-      rational            r;
-      r.Num = m >> s;
-      r.Den = n < 0 ? -(nd >> s) : nd >> s;
-      return r;
-    }
-    else
-      return rational{n, nd};
   }
 
   // The value of an inside on an integer lattice as int64, which the caller proves holds it
@@ -6906,6 +6890,22 @@ namespace ins::detail
     constexpr auto c{lattice_codec<B>};
     return static_cast<std::int64_t>(raw_offset<B>(b.raw())) * c.S + c.M;
   }
+  // …as a reduced rational (operator rational's):
+  // a power-of-two K by the common trailing zeros (0 reduces to 0/1), any other by the gcd.
+  template <insidable B>
+  constexpr rational lattice_value(const B& b) noexcept
+  {
+    constexpr std::int64_t K{lattice_codec<B>.K};
+    const std::int64_t     n{lattice_numerator(b)};
+    if constexpr (std::has_single_bit(static_cast<std::uint64_t>(K)))
+    {
+      const std::uint64_t m{n < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(n) : static_cast<std::uint64_t>(n)};
+      const int           s{std::countr_zero(m | static_cast<std::uint64_t>(K))};
+      return rational_from_parts(m >> s, n < 0 ? -(K >> s) : K >> s);
+    }
+    else
+      return rational{n, K};
+  }
   // …and exact in double: every |n| below 2^53.
   template <insidable B>
   inline constexpr bool lattice_double = []
@@ -6979,49 +6979,26 @@ namespace ins::detail
   }
 
   // A double onto a lattice whose values times K stay below 2^51 (2^62 for a power-of-two K),
-  // with K, S, M the Q-format's K, 1, Lower·K or the lattice codec's:
+  // with the lattice codec's K, S, M:
   // the value index J = round(v·K / S), from v·K = p + e exactly
   // (e by an fma, or Dekker's product where the target has none),
   // so every rounding mode and every tie is decided on the exact value.
-  struct double_lattice_t
-  {
-    std::int64_t K, S, M;
-    bool         Ok;
-  };
   template <insidable L>
-  inline constexpr double_lattice_t double_lattice = []
+  inline constexpr bool double_lattice = []
   {
-    constexpr double_lattice_t no{1, 1, 0, false};
-    if constexpr (!values_fit_int64<L> || !notched<L> || point_storage<L> || !integer_storage<L>)
-      return no;
+    if constexpr (!lattice_codec<L>.Ok || !integer_storage<L>)
+      return false;
     else
     {
-      std::int64_t k, sv, m;
-      if constexpr (q_format_fits<L>)
-      {
-        k  = notch_int64<L>.Q;
-        sv = 1;
-        m  = lower_int64<L> * k;
-      }
-      else if constexpr (lattice_codec<L>.Ok)
-      {
-        k  = lattice_codec<L>.K;
-        sv = lattice_codec<L>.S;
-        m  = lattice_codec<L>.M;
-      }
-      else
-        return no;
       // every in-range |v|·K below 2^51
       constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}};
       if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
-        return no;
+        return false;
       const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
+      const std::uint64_t k{static_cast<std::uint64_t>(lattice_codec<L>.K)};
       std::uint64_t       t;
       // (A power-of-two K multiplies exactly, and a double past 2^52 is an integer: then int64 is the only bound.)
-      const bool pow2{std::has_single_bit(static_cast<std::uint64_t>(k))};
-      if (mul_overflow(mag, static_cast<std::uint64_t>(k), &t) || t >= (std::uint64_t{1} << (pow2 ? 62 : 51)))
-        return no;
-      return double_lattice_t{k, sv, m, true};
+      return !mul_overflow(mag, k, &t) && t < (std::uint64_t{1} << (std::has_single_bit(k) ? 62 : 51));
     }
   }();
 
@@ -7049,7 +7026,7 @@ namespace ins::detail
   template <insidable L, round_mode M>
   [[gnu::always_inline]] constexpr double_slot_t double_slot(double v) noexcept
   {
-    constexpr auto c{double_lattice<L>};
+    constexpr auto c{lattice_codec<L>};
     const double   k{static_cast<double>(c.K)};
     const double   p{v * k};
     const double   e{std::has_single_bit(static_cast<std::uint64_t>(c.K)) ? 0.0 : product_error(v, k, p)};
@@ -9233,36 +9210,6 @@ namespace ins::detail
     }
   };
 
-  // The largest denominator a fraction stored onto the Q format L may have for the integer shortcut
-  // (store_checked): (num − Lo·den)·K stays in int64. 0 when no denominator fits.
-  template <insidable L>
-  inline constexpr std::uint64_t q_format_max_den = []
-  {
-    if constexpr (!q_format_fits<L> || !notched<L>)
-      return std::uint64_t{0};
-    else
-    {
-      constexpr std::int64_t  K{notch_int64<L>.Q};
-      constexpr std::uint64_t two_km = []
-      {
-        // 2·K·M with saturation (M bounds |value| and the offset span),
-        // the ceiling in uint64: a bound's magnitude may reach 2^63 (past int64).
-        constexpr std::uint64_t uint64_hi{std::numeric_limits<std::uint64_t>::max()};
-        const rational          a{abs(lower64<L>) > abs(upper64<L>) ? abs(lower64<L>) : abs(upper64<L>)};
-        const std::uint64_t     c{round_magnitude(a, round_mode::ceil).Magnitude};
-        if (c > (uint64_hi - 2) / 2)
-          return uint64_hi;
-        std::uint64_t k{static_cast<std::uint64_t>(K)};
-        std::uint64_t m{c * 2 + 2};
-        if (k > uint64_hi / m)
-          return uint64_hi;
-        std::uint64_t prod{k * m};
-        return prod > uint64_hi / 2 ? uint64_hi : prod * 2;
-      }();
-      return static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) / two_km;
-    }
-  }();
-
   // assign(insidable, floating_point | rational)
   template <insidable L, typename R>
     requires fractional<R>
@@ -9541,7 +9488,7 @@ namespace ins::detail
 
         // A floating source on another anchored lattice within 2^51 (a decimal or coarse notch):
         // the slot from the exact v·K, one rounding (double_slot).
-        if constexpr (std::floating_point<R> && !wide_float<R> && double_lattice<L>.Ok
+        if constexpr (std::floating_point<R> && !wide_float<R> && double_lattice<L>
                       && !(anchored<L> && double_exact<grid_of<L>> && std::has_single_bit(notch64<L>.Num)))
         {
           const auto s{double_slot<L, rounding_for<L, P>>(static_cast<double>(rhs))};
@@ -9573,32 +9520,13 @@ namespace ins::detail
           if (!exact) [[unlikely]]
             return store_fine_double(lhs, static_cast<double>(rhs), policy, action);
 
-        // Q-format integer shortcut: with an integer Lower and notch 1/K the offset is (num − Lo·aden)·K / aden,
+        // The integer shortcut of a lattice: with K the common denominator of Notch and Lower,
+        // Notch = S/K and Lower = M/K, the offset is (num·K − M·aden)/(aden·S) (a Q format's S is 1),
         // integer ops instead of two rational ops.
         // round_quotient is invariant under reduction, so the slot is bit-identical to the rational path.
-        // Oversized denominators fall through (the max_den guard keeps every product inside int64).
-        if constexpr (q_format_fits<L> && notched<L>)
-        {
-          constexpr std::int64_t  K      {notch_int64<L>.Q};
-          constexpr std::int64_t  Lo     {lower_int64<L>};
-          constexpr std::uint64_t max_den{q_format_max_den<L>};
-
-          const std::uint64_t aden{abs_den(rv.Den)};
-          if (max_den != 0 && aden <= max_den)
-          {
-            // The offset (num − Lo·aden)·K / aden, unreduced:
-            // round_quotient rounds it as the reduced fraction would, and max_den keeps the product in int64.
-            const std::int64_t  num{signed_numerator(rv)};
-            const std::uint64_t onum{ // ≥ 0: rhs ≥ Lower (in range)
-              static_cast<std::uint64_t>((num - Lo * static_cast<std::int64_t>(aden)) * K)};
-            if (stores_slot(onum, aden))
-              return;
-          }
-        }
-
-        // The same shortcut for every other lattice: with K the common denominator of Notch and Lower,
-        // Notch = sN/K and Lower = m/K, the offset is (num·K − m·aden)/(aden·sN).
-        if constexpr (lattice_codec<L>.Ok)
+        // Oversized denominators fall through (MaxDen keeps every product inside int64).
+        constexpr bool shortcut{lattice_codec<L>.MaxDen != 0};
+        if constexpr (shortcut)
         {
           constexpr auto      c{lattice_codec<L>};
           const std::uint64_t aden{abs_den(rv.Den)};
@@ -9617,7 +9545,6 @@ namespace ins::detail
 
         // The general slot: out of line and cold behind a shortcut above (it is then rare),
         // inline where it is the store's only path.
-        constexpr bool         shortcut{(q_format_fits<L> && notched<L>) || lattice_codec<L>.Ok};
         const wide_slot_result slot{shortcut ? rational_slot_cold<P>(rv) : rational_slot<P>(rv)};
         if constexpr (!has_round_flag)
           if (!slot.Exact && policy.checks_rounding()) [[unlikely]]
@@ -11693,19 +11620,13 @@ namespace ins
     if constexpr (std::floating_point<A>)
       if (!detail::is_finite(value))
         return false; // non-finite: overflow, not rounding
-    if constexpr (detail::integer_range_test<B, A> && (detail::q_format_fits<B> || detail::lattice_codec<B>.Ok))
+    if constexpr (detail::integer_range_test<B, A> && detail::lattice_codec<B>.Ok)
     {
-      // An integer in range: on a 1/K notch over an integer Lower it is a grid point;
-      // elsewhere the slot offset (v·K − M)/S must be whole.
+      // An integer in range: the slot offset (v·K − M)/S must be whole (on a Q format, S = 1, it is).
       if (conversion_overflows<B>(value)) [[unlikely]]
         return false;
-      if constexpr (detail::q_format_fits<B>)
-        return false;
-      else
-      {
-        constexpr auto c{detail::lattice_codec<B>};
-        return (static_cast<std::int64_t>(value) * c.K - c.M) % c.S != 0;
-      }
+      constexpr auto c{detail::lattice_codec<B>};
+      return (static_cast<std::int64_t>(value) * c.K - c.M) % c.S != 0;
     }
     // The 64-bit paths below do not compile for a grid (or value) past them.
     else if constexpr (detail::exact_path_only<B, A>)
@@ -11928,6 +11849,11 @@ namespace ins
     using raw_holder = std::conditional_t<key_grid<K>.Lower == key_grid<K>.Upper,
                                           public_raw<raw_for_t<key_grid<K>>>,
                                           private_raw<raw_for_t<key_grid<K>>, id<K>>>;
+
+    // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).
+    // The library's own computed points; code spells a literal 0.25_q, "2/3"_q, and a computed value std::cw<V>.
+    template <auto V>
+    inline constexpr auto point_v = id<key{grid{V}}>::from_raw({}, unsafe);
   } // namespace detail
 
   template <key Key>
@@ -12224,11 +12150,11 @@ namespace ins
         return G.Lower;
       else if constexpr (detail::value_storage<id>)
         return Raw;
-      // The Q-format fast path (an integer Lower) skips the generic path's three rational ops.
-      // It falls through to the rational path when a value times the notch's denominator could pass int64
+      // A lattice the codec covers (a Q format among them) skips the generic path's three rational ops:
+      // n/K reduced. It falls through to the rational path when a value times K could pass int64
       // (e.g. a Q16.16 × Q16.16 result).
-      else if constexpr (detail::q_format_fits<id>)
-        return detail::q_format_decode(*this);
+      else if constexpr (detail::lattice_codec<id>.Ok)
+        return detail::lattice_value(*this);
       else
       {
         // Raw·Notch can pass 64 bits on the way to a value that fits.
@@ -12302,35 +12228,10 @@ namespace ins
             return std::unexpected{error::overflow};
         return static_cast<T>(t);
       }
-      else if constexpr (detail::q_format_fits<id>)
-      {
-        // Notch 1/K over an integer Lower: the value is n/K with n in int64 and K a constant,
-        // so one division by a constant rounds it (no fraction to reduce).
-        constexpr std::int64_t K{detail::notch_int64<id>.Q};
-        const std::int64_t     n{detail::raw_int64(*this) + detail::lower_int64<id> * K};
-        std::int64_t           t{n / K};
-        if (const std::int64_t r{n % K}; r != 0)
-        {
-          if constexpr (!rounds)
-            return std::unexpected{error::rounding_error};
-          const std::uint64_t ar{static_cast<std::uint64_t>(r < 0 ? -r : r)};
-          if (detail::rounds_away(mode,
-                                  r < 0,
-                                  detail::classify_remainder(mode, ar, static_cast<std::uint64_t>(K)),
-                                  (t & 1) != 0))
-            t += r < 0 ? -1 : 1;
-        }
-        if constexpr (check_lo)
-          if (t < static_cast<std::int64_t>(lim::min()))
-            return std::unexpected{error::overflow};
-        if constexpr (check_hi)
-          if (t > static_cast<std::int64_t>(lim::max()))
-            return std::unexpected{error::overflow};
-        return static_cast<T>(t);
-      }
       else if constexpr (detail::lattice_codec<id>.Ok)
       {
-        // Any other lattice: the value is (slot·S + M)/K, one division by the constant K.
+        // A lattice (a Q format among them): the value is (slot·S + M)/K, one division by the constant K
+        // (no fraction to reduce).
         constexpr std::int64_t K{detail::lattice_codec<id>.K};
         const std::int64_t     n{detail::lattice_numerator(*this)};
         std::int64_t           t{n / K};
@@ -12455,9 +12356,7 @@ namespace ins
     static constexpr auto step_value(const I& i)
     {
       constexpr grid_number unit_value{G.Notch != 0 ? G.Notch : grid_number{1}};
-      constexpr auto        lower{id<key{grid{G.Lower}}>::from_raw({}, unsafe)};
-      constexpr auto        step{id<key{grid{unit_value}}>::from_raw({}, unsafe)};
-      return lower + i * step;
+      return detail::point_v<G.Lower> + i * detail::point_v<unit_value>;
     }
     // A builtin index as the inside on its type's range.
     template <std::integral T>
@@ -12535,43 +12434,12 @@ namespace ins
 
   private:
     // The reduced exact value as {numerator, positive denominator}.
-    // Integer grids need no division;
-    // dyadic Q-format grids reduce by shifting out common factors of two instead of a gcd.
+    // Integer grids need no division; the others reduce as operator rational does.
     constexpr std::pair<std::int64_t, std::int64_t> fraction() const
       requires detail::fraction_fits_int64<id>
     {
       if constexpr (detail::integer_storage<id> && detail::integer_lattice<id>)
         return {detail::to_value(*this), 1};
-      else if constexpr (detail::index_storage<id> && detail::q_format_fits<id>
-                         && detail::notch_int64<id>.QShift >= 0)
-      {
-        constexpr std::int64_t nd {detail::notch_int64<id>.Q};
-        const std::int64_t     num{detail::raw_int64(*this) + detail::lower_int64<id> * nd};
-        const int s{std::countr_zero(static_cast<std::uint64_t>(num) | static_cast<std::uint64_t>(nd))}; // 0 → 0/1
-        return {num >> s, nd >> s};
-      }
-      else if constexpr (detail::index_storage<id> && detail::q_format_fits<id>)
-      {
-        constexpr std::int64_t nd {detail::notch_int64<id>.Q};
-        const std::int64_t     num{detail::raw_int64(*this) + detail::lower_int64<id> * nd};
-        const std::int64_t     g  {std::gcd(num, nd)};
-        return {num / g, nd / g};
-      }
-      else if constexpr (detail::lattice_codec<id>.Ok)
-      {
-        constexpr std::int64_t K{detail::lattice_codec<id>.K};
-        const std::int64_t     num{detail::lattice_numerator(*this)};
-        if constexpr (std::has_single_bit(static_cast<std::uint64_t>(K)))
-        {
-          const int s{std::countr_zero(static_cast<std::uint64_t>(num) | static_cast<std::uint64_t>(K))};
-          return {num >> s, K >> s};
-        }
-        else
-        {
-          const std::int64_t g{std::gcd(num, K)};
-          return {num / g, K / g};
-        }
-      }
       else
       {
         auto r{detail::as_rational(*this)};
@@ -12757,20 +12625,9 @@ namespace ins
       // the raw delta is a compile-time constant and the raw encoding cancels every Lower term
       // (raw(v+d) = raw(v) + d/Notch for index and value raws alike), so this compiles to one integer add.
       if constexpr (point_delta_ok<R>)
-      {
-        using W = raw_work_t<point_delta<R>, point_delta<R>>;
-        constexpr W delta{static_cast<W>(point_delta<R>)};
-        return store_raw<W, one_period(point_delta<R>, point_delta<R>)>(static_cast<W>(Raw) + delta);
-      }
+        return add_point<R>();
       else if constexpr (raw_add_ok<R>)
-      {
-        using W = raw_work_t<detail::raw_lo_exact<R> + add_bias<R>, detail::raw_hi_exact<R> + add_bias<R>>;
-        using D = delta_work_t<R>;
-        constexpr D bias{static_cast<D>(add_bias<R>)};
-        return store_raw<W,
-                         one_period(detail::raw_lo_exact<R> + add_bias<R>, detail::raw_hi_exact<R> + add_bias<R>)>(
-          static_cast<W>(Raw) + static_cast<W>(static_cast<D>(rhs.raw()) + bias));
-      }
+        return add_raw<false>(rhs);
       else
         return assign_op_result(*this + rhs);
     }
@@ -12811,6 +12668,29 @@ namespace ins
       return *this;
     }
 
+    // The raw-space fast paths of += and -= (and of a cursor's ++ and --):
+    // a point S adds its constant delta; an equal-notch rhs adds or (Minus) subtracts its raw plus the bias.
+    template <insidable S>
+    constexpr id& add_point()
+    {
+      using W = raw_work_t<point_delta<S>, point_delta<S>>;
+      constexpr W delta{static_cast<W>(point_delta<S>)};
+      return store_raw<W, one_period(point_delta<S>, point_delta<S>)>(static_cast<W>(Raw) + delta);
+    }
+    template <bool Minus, insidable R>
+    constexpr id& add_raw(const R& rhs)
+    {
+      // The delta's range: R's raws plus the bias, negated for Minus.
+      constexpr detail::grid_int plus_lo{detail::raw_lo_exact<R> + add_bias<R>};
+      constexpr detail::grid_int plus_hi{detail::raw_hi_exact<R> + add_bias<R>};
+      constexpr detail::grid_int lo{Minus ? -plus_hi : plus_lo}, hi{Minus ? -plus_lo : plus_hi};
+      using W = raw_work_t<lo, hi>;
+      using D = delta_work_t<R>;
+      constexpr D bias{static_cast<D>(add_bias<R>)};
+      const D     delta{static_cast<D>(rhs.raw()) + bias};
+      return store_raw<W, one_period(lo, hi)>(static_cast<W>(Raw) + static_cast<W>(Minus ? -delta : delta));
+    }
+
     // Compound assignment helpers: each operator body keeps to its own arithmetic shape.
     // An expected result (/ and % by a grid that holds 0) holds a value here:
     // its only error is the zero divisor, which /= and %= report first.
@@ -12842,17 +12722,8 @@ namespace ins
       requires(raw_add_ok<R> || compound_assignable<difference_t<R>>) && compound_proven<difference_t<R>>
     constexpr id& operator-=(const R& rhs)
     {
-      // The raw-space fast path, the subtraction mirror of +='s.
       if constexpr (raw_add_ok<R>)
-      {
-        using W = raw_work_t<-detail::raw_hi_exact<R> - add_bias<R>, -detail::raw_lo_exact<R> - add_bias<R>>;
-        using D = delta_work_t<R>;
-        constexpr D bias{static_cast<D>(add_bias<R>)};
-        return store_raw<W,
-                         one_period(-detail::raw_hi_exact<R> - add_bias<R>,
-                                    -detail::raw_lo_exact<R> - add_bias<R>)>(
-          static_cast<W>(Raw) + static_cast<W>(-static_cast<D>(rhs.raw()) - bias));
-      }
+        return add_raw<true>(rhs);
       else
         return *this += (-rhs);
     }
@@ -12922,7 +12793,6 @@ namespace ins
     // (which has the raw-level integer fast path) instead of the rational round-trip
     // (~30× the instructions on an integer grid).
     // On a notch-1 grid that is ±1; on a cursor, one step.
-    // detail::point_v is declared after the class, so the point inside is spelled directly.
     // ++ and -- store like +=: on a checked grid without clamp or wrap the step may leave the interval,
     // so they are deleted there (step with x.on_error(ec) += 1_q, or iterate with a cursor).
     // A cursor steps one past its last value to its end;
@@ -12934,27 +12804,14 @@ namespace ins
     template <class S>
     static constexpr bool step_proven = is_cursor || compound_proven<sum_t<S>>;
 
-    // The raw-space store of one ±notch step (a cursor's precondition check).
-    template <insidable S>
-    constexpr id& step_by()
-    {
-      using W = raw_work_t<point_delta<S>, point_delta<S>>;
-      constexpr W delta{static_cast<W>(point_delta<S>)};
-      return store_raw<W, one_period(point_delta<S>, point_delta<S>)>(static_cast<W>(Raw) + delta);
-    }
-
   public:
     constexpr id& operator++()
       requires(G.Notch != 0 && step_proven<up_step_t>)
     {
       if constexpr (is_cursor)
-        return step_by<up_step_t>();
+        return add_point<up_step_t>();
       else
-      {
-        // A constexpr local: the point inside is materialized at compile time.
-        constexpr auto notch_step{up_step_t::from_raw({}, unsafe)};
-        return *this += notch_step;
-      }
+        return *this += detail::point_v<G.Notch>;
     }
     constexpr id operator++(int)
       requires(G.Notch != 0 && step_proven<up_step_t>)
@@ -12967,12 +12824,9 @@ namespace ins
       requires(G.Notch != 0 && step_proven<down_step_t>)
     {
       if constexpr (is_cursor)
-        return step_by<down_step_t>();
+        return add_point<down_step_t>();
       else
-      {
-        constexpr auto notch_step{down_step_t::from_raw({}, unsafe)};
-        return *this += notch_step;
-      }
+        return *this += detail::point_v<-G.Notch>;
     }
     constexpr id operator--(int)
       requires(G.Notch != 0 && step_proven<down_step_t>)
@@ -13122,11 +12976,11 @@ namespace ins
       {
         if (d.Decimals == 0)
           return B::template try_make<F>(d.Value);
-        if constexpr (detail::q_format_max_den<B> != 0)
-          if (static_cast<std::uint64_t>(detail::power_of_ten(d.Decimals)) <= detail::q_format_max_den<B>)
+        if constexpr (detail::lattice_codec<B>.MaxDen != 0)
+          if (static_cast<std::uint64_t>(detail::power_of_ten(d.Decimals)) <= detail::lattice_codec<B>.MaxDen)
           {
             // n/10^d unreduced:
-            // a Q format's store rounds it as the reduced fraction would (one division of the offset).
+            // a lattice's store rounds it as the reduced fraction would (one division of the offset).
             const std::uint64_t mag{d.Value < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(d.Value)
                                                 : static_cast<std::uint64_t>(d.Value)};
             const std::int64_t  den{detail::power_of_ten(d.Decimals)};
@@ -13157,14 +13011,6 @@ namespace ins
     // A fraction, or a value past the 64-bit rational: exactly.
     return detail::parse_wide<B, detail::none, true>(first, last);
   }
-
-  // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).
-  // The library's own computed points; code spells a literal 0.25_q, "2/3"_q, and a computed value std::cw<V>.
-  namespace detail
-  {
-    template <auto V>
-    inline constexpr auto point_v = id<key{grid{V}}>::from_raw({}, unsafe);
-  } // namespace detail
 
   // step_t<T>, step_count_of<T>: a grid's counts as insides, for run time
   // (a grid number past 64 bits exists only at compile time).
@@ -13712,11 +13558,11 @@ namespace ins
     template <insidable A, insidable B>
     inline constexpr bool rational_operands = rational_readable<A> && rational_readable<B>;
 
-    // A Q-format store rounds a fraction as its reduced form would (one division of the offset),
+    // A lattice's store rounds a fraction as its reduced form would (one division of the offset),
     // so a quotient for it needs no gcd: x/y as the unreduced (xn·yd)/(xd·yn).
     // Den 0 when y is 0 or a part passes 64 bits; try_div decides then.
     template <insidable Out>
-    inline constexpr bool unreduced_store = q_format_fits<Out> && notched<Out>;
+    inline constexpr bool unreduced_store = lattice_codec<Out>.MaxDen != 0;
     constexpr rational unreduced_quotient(rational x, rational y) noexcept
     {
       std::uint64_t num, den;

@@ -13,7 +13,7 @@ the type of the 64-bit fast paths; grids themselves use `grid_number`
 Contents: [1 grid invariants](#1-grid-invariants) ·
 [2 storage encoding](#2-storage-encoding) ·
 [2a grid numbers, wide raws, exact paths](#2a-grid-numbers-wide-raws-and-the-exact-paths) ·
-[3 the Q-format path](#3-the-q-format-integer-path) ·
+[3 the integer path of a lattice](#3-the-integer-path-of-a-lattice) ·
 [4 the policy cascade](#4-the-policy-cascade) ·
 [5 conversions](#5-conversions) ·
 [6 value extraction](#6-as_rational-raw_int64-and-to_value) ·
@@ -207,37 +207,40 @@ wrapping arithmetic still yields the exact raw (`index_work_t`). Compound
 
 ---
 
-## 3. The Q-format integer path
+## 3. The integer path of a lattice
 
-On a grid with an **integer Lower and a notch 1/nd** (1/256, 1/65536) whose
-values times nd fit int64, the conversion between value and raw is integer
-arithmetic. The gate is `q_format_fits<B>` (`inside/detail/storage.hpp`):
+On a notched grid whose values fit int64, every value is n/K with
+n = slot·S + M: K is the common denominator of the notch and Lower, the notch
+is S/K and Lower is M/K. A **Q format** (an integer Lower and a notch 1/K, such as
+1/256 or 1/65536) has S = 1 and M = Lower·K; a notch of 60 or 5/100, or an
+unanchored Lower, has other S and M. The conversion between value and raw is
+then integer arithmetic. The descriptor is `lattice_codec<B>`
+(`inside/detail/storage.hpp`):
 
 ```cpp
-abs_den(lower64<B>.Den) == 1                 // an integer Lower
-&& notch64<B>.Num == 1                       // notch 1/nd
-&& values_fit_int64<B>
-&& Lower·nd and Upper·nd within int64        // so every value·nd, and raw + Lower·nd
+values_fit_int64<B> && notched<B>            // a 64-bit lattice
+&& K, S, |M| within int64
+&& max_index·S and Upper·K = M + max_index·S within int64   // so every n
 ```
 
 | Helper | Direction | Used by |
 |---|---|---|
-| `q_format_encode<B>(std::int64_t)` | value → raw | `from_value`, `assignment::store` |
-| `q_format_decode<B>(B)` | raw → rational | `inside::operator detail::rational()` |
+| `lattice_numerator(b)` | raw → n | `to<T>()`, `lattice_value`, `as_double` |
+| `lattice_value(b)` | raw → reduced rational | `inside::operator detail::rational()` |
+| `q_format_encode<B>(std::int64_t)` | integer → raw (S = 1) | `from_value`, `assignment::store` |
 
-The value·nd clause matters because the result of a Q-format product can reach
+The n-in-int64 clause matters because the result of a Q-format product can reach
 past it (Q16.16 × Q16.16 has `max_index_of` ≈ 2⁶⁴), where the integer codec
-would wrap. When the gate is false, control falls through to the exact
+would wrap. When the descriptor is not Ok, control falls through to the exact
 rational path.
 
 **A fractional source takes the same shortcut.** `store_checked`
-(`inside/detail/assignment.hpp`) stores a rational or `double` onto a Q-format grid
-without two gcd-reducing operations: with notch 1/K the offset
-((num/aden) − Lo)·K reduces to (num − Lo·aden)·(K/g) / (aden/g),
-g = gcd(aden, K), one `std::gcd` and three multiplies, then `round_quotient` on
-the rest. `round_quotient` does not change under reduction, so the point chosen
-is the rational path's. A compile-time fit check keeps every intermediate
-within int64; larger denominators take the rational path.
+(`inside/detail/assignment.hpp`) stores a rational or `double` onto a lattice
+without two gcd-reducing operations: the offset ((num/aden) − Lower)/Notch is
+(num·K − M·aden)/(aden·S), one division, then `round_quotient` on the rest.
+`round_quotient` does not change under reduction, so the point chosen is the
+rational path's. `MaxDen` bounds the source denominator so that every product
+stays within int64; larger denominators take the rational path.
 
 ---
 
@@ -424,7 +427,7 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `inside/detail/call_policy.hpp` | `call_policy<F, E>`, `make_policy`, `with_flags<O>(pol)` (a flag as a call's policy) |
 | `inside/detail/error.hpp` | `error`, `error_message`, `inside_error` (compile time only), the error handler, `raise`, `constexpr_error` |
 | `inside/detail/introspection.hpp` | `grid_of`, `policy_of`, `interval_of`, `lower_of`, `upper_of`, `notch_of`, the `insidable` concept (and `detail::numeric`), `raw_t`, `as_rational` |
-| `inside/detail/storage.hpp` | the storage concepts, `as_double`, `to_value`/`from_value`, `raw_int64`, the Q-format codec, `max_index_of`, `round_quotient` |
+| `inside/detail/storage.hpp` | the storage concepts, `as_double`, `to_value`/`from_value`, `raw_int64`, the lattice codec (`lattice_codec`, a Q format its S = 1 case), `max_index_of`, `round_quotient` |
 | `inside/detail/policy_ref.hpp` | `policy_ref`, `policy_buffer`: what `b.with<F>()`, `b.on_error(ec)` and `on_*()` return |
 | `inside/detail/lift.hpp` | `lift`, the combinator behind the lift operators; `is_expected_v`, `unwrap_t` |
 | `inside/detail/op_result.hpp` | what the result of `+`, `×` or `÷` needs: `exact_fits`, `exact_path_fits` (an exact wide path where the 64-bit kernels' intermediates could overflow), `point_scale` |

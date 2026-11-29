@@ -226,11 +226,11 @@ namespace ins
     template <insidable A, insidable B>
     inline constexpr bool rational_operands = rational_readable<A> && rational_readable<B>;
 
-    // A Q-format store rounds a fraction as its reduced form would (one division of the offset),
+    // A lattice's store rounds a fraction as its reduced form would (one division of the offset),
     // so a quotient for it needs no gcd: x/y as the unreduced (xn·yd)/(xd·yn).
     // Den 0 when y is 0 or a part passes 64 bits; try_div decides then.
     template <insidable Out>
-    inline constexpr bool unreduced_store = q_format_fits<Out> && notched<Out>;
+    inline constexpr bool unreduced_store = lattice_codec<Out>.MaxDen != 0;
     constexpr rational unreduced_quotient(rational x, rational y) noexcept
     {
       std::uint64_t num, den;

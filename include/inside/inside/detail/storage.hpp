@@ -271,11 +271,12 @@ namespace ins::detail
     }
   }();
 
-  // The integer store of a lattice the Q-format shortcut does not cover
-  // (an unanchored one, or a notch that is not 1/K: 60, 5/100):
-  // Notch = S/K and Lower = M/K over their common denominator K.
-  // MaxDen bounds a source denominator so that num·K, M·aden and aden·S stay in int64
-  // (|num| ≤ |value|·aden, and every in-range |value| is at most Mag); Ok when the grid allows any.
+  // Every value of a notched lattice as n/K with n = slot·S + M, integer math only:
+  // Notch = S/K and Lower = M/K over their common denominator K
+  // (a Q format, notch 1/K over an integer Lower, has S = 1 and M = Lower·K; 60 or 5/100 or an unanchored Lower
+  // have others). Ok when every slot·S and every n fit int64.
+  // MaxDen bounds a source denominator for the store's shortcut, so that num·K, M·aden and aden·S stay in int64
+  // (|num| ≤ |value|·aden, and every in-range |value| is at most Mag); 0 when no denominator does.
   struct lattice_codec_t
   {
     std::int64_t  K, S, M;
@@ -288,12 +289,10 @@ namespace ins::detail
     constexpr lattice_codec_t no{0, 0, 0, 0, false};
     if constexpr (!values_fit_int64<L> || !notched<L> || point_storage<L>)
       return no;
-    else if constexpr (q_format_fits<L>)
-      return no;
     else
     {
       constexpr std::uint64_t cap{static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())};
-      const rational          n{notch64<L>}, lo{lower64<L>}, hi{upper64<L>};
+      const rational          n{notch64<L>}, lo{lower64<L>};
       const std::uint64_t     dn{abs_den(n.Den)}, dl{abs_den(lo.Den)};
       std::uint64_t           k;
       if (mul_overflow(dn / std::gcd(dn, dl), dl, &k) || k > cap)
@@ -301,22 +300,28 @@ namespace ins::detail
       std::uint64_t s, mm;
       if (mul_overflow(n.Num, k / dn, &s) || s > cap || mul_overflow(lo.Num, k / dl, &mm) || mm > cap)
         return no;
+      const std::int64_t m{with_sign(lo.Den < 0, mm)};
+      // The largest slot·S, and Upper·K = M + that one (Lower·K = M fits already).
+      std::int64_t span, top;
+      if (mul_overflow(static_cast<std::int64_t>(max_index_of<L>), static_cast<std::int64_t>(s), &span)
+          || add_overflow(m, span, &top))
+        return no;
       // Mag, a bound on every in-range |value| plus one: ⌈max(|Lower|, |Upper|)⌉ + 1, from the grid numbers
       // (|Lower| may be 2^63, past an int64 ceiling).
+      std::uint64_t      max_den{0};
       constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}}; // ≥ the ceiling + 1
-      if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
-        return no;
-      const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
-      std::uint64_t       km, kms;
-      if (mul_overflow(k, mag, &km) || mul_overflow(km, std::uint64_t{4}, &kms))
-        return no;
-      const std::uint64_t by_num{cap / kms}; // num·K and M·aden each below cap/2
-      const std::uint64_t by_den{cap / s};   // aden·S
-      return lattice_codec_t{static_cast<std::int64_t>(k),
-                             static_cast<std::int64_t>(s),
-                             lo.Den < 0 ? -static_cast<std::int64_t>(mm) : static_cast<std::int64_t>(mm),
-                             by_num < by_den ? by_num : by_den,
-                             true};
+      if constexpr (mag_g < grid_int{std::int64_t{1} << 62})
+      {
+        const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
+        std::uint64_t       km, kms;
+        if (!mul_overflow(k, mag, &km) && !mul_overflow(km, std::uint64_t{4}, &kms))
+        {
+          const std::uint64_t by_num{cap / kms}; // num·K and M·aden each below cap/2
+          const std::uint64_t by_den{cap / s};   // aden·S
+          max_den = by_num < by_den ? by_num : by_den;
+        }
+      }
+      return lattice_codec_t{static_cast<std::int64_t>(k), static_cast<std::int64_t>(s), m, max_den, true};
     }
   }();
 
@@ -356,27 +361,6 @@ namespace ins::detail
   {
     constexpr std::int64_t nd{notch_int64<B>.Q};
     return raw_cast<B>((value - lower_int64<B>) * nd);
-  }
-
-  // raw → rational, integer math only.
-  template <insidable B>
-    requires q_format_fits<B>
-  constexpr rational q_format_decode(B b) noexcept
-  {
-    constexpr std::int64_t nd{notch_int64<B>.Q};
-    const std::int64_t     n {raw_int64(b) + lower_int64<B> * nd};
-    if constexpr (notch_int64<B>.QShift >= 0)
-    {
-      // A power-of-two denominator reduces by the common trailing zeros (0 reduces to 0/1).
-      const std::uint64_t m{n < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(n) : static_cast<std::uint64_t>(n)};
-      const int           s{std::countr_zero(m | static_cast<std::uint64_t>(nd))};
-      rational            r;
-      r.Num = m >> s;
-      r.Den = n < 0 ? -(nd >> s) : nd >> s;
-      return r;
-    }
-    else
-      return rational{n, nd};
   }
 
   // The value of an inside on an integer lattice as int64, which the caller proves holds it
@@ -508,6 +492,22 @@ namespace ins::detail
     constexpr auto c{lattice_codec<B>};
     return static_cast<std::int64_t>(raw_offset<B>(b.raw())) * c.S + c.M;
   }
+  // …as a reduced rational (operator rational's):
+  // a power-of-two K by the common trailing zeros (0 reduces to 0/1), any other by the gcd.
+  template <insidable B>
+  constexpr rational lattice_value(const B& b) noexcept
+  {
+    constexpr std::int64_t K{lattice_codec<B>.K};
+    const std::int64_t     n{lattice_numerator(b)};
+    if constexpr (std::has_single_bit(static_cast<std::uint64_t>(K)))
+    {
+      const std::uint64_t m{n < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(n) : static_cast<std::uint64_t>(n)};
+      const int           s{std::countr_zero(m | static_cast<std::uint64_t>(K))};
+      return rational_from_parts(m >> s, n < 0 ? -(K >> s) : K >> s);
+    }
+    else
+      return rational{n, K};
+  }
   // …and exact in double: every |n| below 2^53.
   template <insidable B>
   inline constexpr bool lattice_double = []
@@ -581,49 +581,26 @@ namespace ins::detail
   }
 
   // A double onto a lattice whose values times K stay below 2^51 (2^62 for a power-of-two K),
-  // with K, S, M the Q-format's K, 1, Lower·K or the lattice codec's:
+  // with the lattice codec's K, S, M:
   // the value index J = round(v·K / S), from v·K = p + e exactly
   // (e by an fma, or Dekker's product where the target has none),
   // so every rounding mode and every tie is decided on the exact value.
-  struct double_lattice_t
-  {
-    std::int64_t K, S, M;
-    bool         Ok;
-  };
   template <insidable L>
-  inline constexpr double_lattice_t double_lattice = []
+  inline constexpr bool double_lattice = []
   {
-    constexpr double_lattice_t no{1, 1, 0, false};
-    if constexpr (!values_fit_int64<L> || !notched<L> || point_storage<L> || !integer_storage<L>)
-      return no;
+    if constexpr (!lattice_codec<L>.Ok || !integer_storage<L>)
+      return false;
     else
     {
-      std::int64_t k, sv, m;
-      if constexpr (q_format_fits<L>)
-      {
-        k  = notch_int64<L>.Q;
-        sv = 1;
-        m  = lower_int64<L> * k;
-      }
-      else if constexpr (lattice_codec<L>.Ok)
-      {
-        k  = lattice_codec<L>.K;
-        sv = lattice_codec<L>.S;
-        m  = lattice_codec<L>.M;
-      }
-      else
-        return no;
       // every in-range |v|·K below 2^51
       constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}};
       if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
-        return no;
+        return false;
       const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
+      const std::uint64_t k{static_cast<std::uint64_t>(lattice_codec<L>.K)};
       std::uint64_t       t;
       // (A power-of-two K multiplies exactly, and a double past 2^52 is an integer: then int64 is the only bound.)
-      const bool pow2{std::has_single_bit(static_cast<std::uint64_t>(k))};
-      if (mul_overflow(mag, static_cast<std::uint64_t>(k), &t) || t >= (std::uint64_t{1} << (pow2 ? 62 : 51)))
-        return no;
-      return double_lattice_t{k, sv, m, true};
+      return !mul_overflow(mag, k, &t) && t < (std::uint64_t{1} << (std::has_single_bit(k) ? 62 : 51));
     }
   }();
 
@@ -651,7 +628,7 @@ namespace ins::detail
   template <insidable L, round_mode M>
   [[gnu::always_inline]] constexpr double_slot_t double_slot(double v) noexcept
   {
-    constexpr auto c{double_lattice<L>};
+    constexpr auto c{lattice_codec<L>};
     const double   k{static_cast<double>(c.K)};
     const double   p{v * k};
     const double   e{std::has_single_bit(static_cast<std::uint64_t>(c.K)) ? 0.0 : product_error(v, k, p)};

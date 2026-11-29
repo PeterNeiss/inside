@@ -153,19 +153,13 @@ namespace ins
     if constexpr (std::floating_point<A>)
       if (!detail::is_finite(value))
         return false; // non-finite: overflow, not rounding
-    if constexpr (detail::integer_range_test<B, A> && (detail::q_format_fits<B> || detail::lattice_codec<B>.Ok))
+    if constexpr (detail::integer_range_test<B, A> && detail::lattice_codec<B>.Ok)
     {
-      // An integer in range: on a 1/K notch over an integer Lower it is a grid point;
-      // elsewhere the slot offset (v·K − M)/S must be whole.
+      // An integer in range: the slot offset (v·K − M)/S must be whole (on a Q format, S = 1, it is).
       if (conversion_overflows<B>(value)) [[unlikely]]
         return false;
-      if constexpr (detail::q_format_fits<B>)
-        return false;
-      else
-      {
-        constexpr auto c{detail::lattice_codec<B>};
-        return (static_cast<std::int64_t>(value) * c.K - c.M) % c.S != 0;
-      }
+      constexpr auto c{detail::lattice_codec<B>};
+      return (static_cast<std::int64_t>(value) * c.K - c.M) % c.S != 0;
     }
     // The 64-bit paths below do not compile for a grid (or value) past them.
     else if constexpr (detail::exact_path_only<B, A>)
