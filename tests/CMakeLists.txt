@@ -57,13 +57,17 @@ add_subdirectory(differential)
 # The property fuzzer and the math accuracy sweep, as tests: a fixed seed
 # and few iterations per PR (a scheduled CI run takes a random seed and
 # more, see fuzz.test.cpp), and every math result within half a notch.
+# The fuzzer runs in an optimized build only: its exact oracles take minutes
+# under a debug build's sanitizers. Every build compiles it.
 add_executable(inside.fuzz fuzz.test.cpp)
 target_link_libraries(
     inside.fuzz
     PRIVATE inside::inside inside.warnings GTest::gtest # (support.hpp's checks)
 )
-add_test(NAME inside.tests.fuzz COMMAND inside.fuzz 1 300)
-set_tests_properties(inside.tests.fuzz PROPERTIES LABELS "fuzz")
+if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
+    add_test(NAME inside.tests.fuzz COMMAND inside.fuzz 1 300)
+    set_tests_properties(inside.tests.fuzz PROPERTIES LABELS "fuzz")
+endif()
 
 add_executable(inside.accuracy accuracy.test.cpp)
 target_link_libraries(

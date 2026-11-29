@@ -951,7 +951,10 @@ void prop_predicates(fuzz_state& s, long iters) {
 template <insidable B>
 void prop_range(fuzz_state& s, long iters) {
     // inside_range walks every notch slot exactly once; a mid-range start rotates
-    // the sequence. Capped so the billion-wide catalogue grids stay fast.
+    // the sequence. The first start walks the whole range; every other one checks
+    // its ends, the wrap past the top (stepping across it) and random positions,
+    // which is where a rotation can go wrong, so a 65536-slot grid costs one walk.
+    // Capped so the billion-wide catalogue grids stay fast.
     if constexpr (!rational_storage<B>) {
         constexpr std::uint64_t N = max_index_of<B> + 1;
         if constexpr (N <= 100000) {
@@ -966,16 +969,32 @@ void prop_range(fuzz_state& s, long iters) {
                     static_cast<rational>(exact{detail::lower64<B>} + exact{k} * exact{detail::notch64<B>});
                 R r{test::store<typename R::value_type>(start)};
                 FUZZ_REQUIRE(s, r.size() == N);
-                std::uint64_t idx = 0;
-                for (auto b : r) {
-                    std::uint64_t slot   = (k + idx) % N;
-                    const exact   expect = exact{detail::lower64<B>} + exact{slot} * exact{detail::notch64<B>};
-                    FUZZ_REQUIRE(s, exact{to_rational(b)} == expect);
-                    // random-access indexing agrees with the sequential walk.
-                    FUZZ_REQUIRE(s, exact{to_rational(r.begin()[static_cast<std::int64_t>(idx)])} == expect);
-                    ++idx;
+                // The value at position idx: slot (k + idx) mod N.
+                const auto expect = [&](std::uint64_t idx) {
+                    return exact{detail::lower64<B>} + exact{(k + idx) % N} * exact{detail::notch64<B>};
+                };
+                // Random access agrees with the walk.
+                const auto at = [&](std::uint64_t idx) {
+                    FUZZ_REQUIRE(s,
+                                 exact{to_rational(r.begin()[static_cast<std::int64_t>(idx)])} == expect(idx));
+                };
+                if (i == 0) {
+                    std::uint64_t idx = 0;
+                    for (auto b : r) {
+                        FUZZ_REQUIRE(s, exact{to_rational(b)} == expect(idx));
+                        at(idx);
+                        ++idx;
+                    }
+                    FUZZ_REQUIRE(s, idx == N);
+                } else {
+                    const std::uint64_t wrap{(N - k) % N}; // the position of slot 0
+                    auto                pos{r.begin() + static_cast<std::int64_t>(wrap >= 2 ? wrap - 2 : 0)};
+                    for (std::uint64_t idx = wrap >= 2 ? wrap - 2 : 0; idx < std::min(wrap + 2, N); ++idx, ++pos)
+                        FUZZ_REQUIRE(s, exact{to_rational(*pos)} == expect(idx));
+                    std::uniform_int_distribution<std::uint64_t> pdist(0, N - 1);
+                    for (const std::uint64_t idx : {std::uint64_t{0}, N - 1, pdist(s.rng), pdist(s.rng), pdist(s.rng)})
+                        at(idx);
                 }
-                FUZZ_REQUIRE(s, idx == N);
                 FUZZ_REQUIRE(s, r.begin() + static_cast<std::int64_t>(N) == r.end());
             }
         }
