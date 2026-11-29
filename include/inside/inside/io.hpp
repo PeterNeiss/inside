@@ -115,11 +115,8 @@ namespace ins
         std::string out;
         for (; n > 0; n -= 19)
         {
-          const int     chunk{n < 19 ? n : 19};
-          std::uint64_t p{1};
-          for (int i = 0; i < chunk; ++i)
-            p *= 10;
-          const auto [q, r] = W::divmod(Rem * W{p}, Den);
+          const int chunk{n < 19 ? n : 19};
+          const auto [q, r] = W::divmod(Rem * W{power_of_ten<std::uint64_t>(chunk)}, Den);
           const std::string part{std::to_string(static_cast<std::uint64_t>(q))};
           out.append(static_cast<std::size_t>(chunk) - part.size(), '0') += part;
           Rem = r;
@@ -175,10 +172,7 @@ namespace ins
       p = std::to_chars(p, p + u64_digits, num / den).ptr;
       if (digits != 0)
       {
-        std::uint64_t pow{1};
-        for (int i = 0; i < digits; ++i)
-          pow *= 10;
-        const std::uint64_t frac{(num % den) * (pow / den)}; // < 10^digits
+        const std::uint64_t frac{(num % den) * (power_of_ten<std::uint64_t>(digits) / den)}; // < 10^digits
         *p++ = '.';
         char        tmp[24];
         char* const end{std::to_chars(tmp, tmp + sizeof tmp, frac).ptr};
@@ -254,9 +248,7 @@ namespace ins
         return std::uint64_t{0};
       else
       {
-        std::uint64_t p{1};
-        for (int i = 0; i < fixed_decimals<B>; ++i)
-          p *= 10;
+        const std::uint64_t p{power_of_ten<std::uint64_t>(fixed_decimals<B>)};
         const std::uint64_t k{abs_den(notch64<B>.Den)};
         return p % k == 0 ? p / k : std::uint64_t{0};
       }
@@ -855,12 +847,11 @@ namespace ins::detail
   };
 
   // The rounding a format spec applies to B:
-  // B's own mode when its policy names one (as storing at that precision would round), else ties to even.
+  // B's own mode when its policy names one (as storing at that precision would round; every mode carries snap),
+  // else ties to even.
   template <insidable B>
   inline constexpr round_mode display_rounding =
-    has_any_flag(policy_of<B>, round_floor | round_ceil | round_half_away | round_half_even | snap)
-    ? rounding_of(policy_of<B>)
-    : round_mode::half_even;
+    has_flag(policy_of<B>, snap) ? rounding_of(policy_of<B>) : round_mode::half_even;
 } // namespace ins::detail
 
 // Empty `{}` prints to_string.

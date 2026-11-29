@@ -61,6 +61,16 @@ namespace ins
           return false;
       return !s.empty();
     }
+    // A kind's or an origin's name, checked: one there, and an identifier_name.
+    template <ins::detail::fixed_string Empty, ins::detail::fixed_string Bad>
+    constexpr std::string_view checked_name(std::string_view name)
+    {
+      if (name.empty())
+        ins::detail::constexpr_error<Empty>();
+      if (!identifier_name(name))
+        ins::detail::constexpr_error<Bad>();
+      return name;
+    }
     // A unit's symbol (and its ASCII one), as a quantity's type spells it: no space, '*', '/', '^', bracket or
     // parenthesis ([km/h]).
     constexpr std::string_view unit_symbol_of(std::string_view s)
@@ -303,34 +313,31 @@ namespace ins
           b.push_back(d.Base[i]);
       return b;
     }
-    constexpr bool has_blade(const dimension& d)
+    // Whether one of d's base dimensions passes the test.
+    template <class Test>
+    constexpr bool any_base(const dimension& d, Test test)
     {
       for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->vector())
+        if (test(*d.Base[i]))
           return true;
       return false;
+    }
+    constexpr bool has_blade(const dimension& d)
+    {
+      return any_base(d, [](const base_dimension_def& b) { return b.vector(); });
     }
     // Whether d has a basis vector or a polynomial variable.
     constexpr bool has_basis(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->basis())
-          return true;
-      return false;
+      return any_base(d, [](const base_dimension_def& b) { return b.basis(); });
     }
     constexpr bool has_inner(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->Rule.Product == basis_product::inner)
-          return true;
-      return false;
+      return any_base(d, [](const base_dimension_def& b) { return b.Rule.Product == basis_product::inner; });
     }
     constexpr bool has_polynomial(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->Rule.Product == basis_product::polynomial)
-          return true;
-      return false;
+      return any_base(d, [](const base_dimension_def& b) { return b.Rule.Product == basis_product::polynomial; });
     }
     // The polynomial variables of d and their exponents, by name: the monomial x² y.
     struct monomial_factor
@@ -369,10 +376,8 @@ namespace ins
     // Whether every basis vector of d is a geometric one.
     constexpr bool geometric_only(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->basis() && d.Base[i]->Rule.Product != basis_product::geometric)
-          return false;
-      return true;
+      return !any_base(d, [](const base_dimension_def& b)
+                       { return b.basis() && b.Rule.Product != basis_product::geometric; });
     }
     // Whether a and b are equal but for their basis vectors and polynomial variables.
     constexpr bool same_outside_blade(const dimension& a, const dimension& b)
@@ -441,6 +446,14 @@ namespace ins
     {
       const blade b = blade_of(d);
       return blade_sign(b, b);
+    }
+    // B·B for an inverse, B⁻¹ = B·B²: a null blade has none.
+    consteval int inverse_square(const blade& b)
+    {
+      const int s{blade_sign(b, b)};
+      if (s == 0)
+        ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no inverse">();
+      return s;
     }
     // The sign of B's reverse, involute and Clifford conjugate, by its grade k:
     // (-1)^(k(k-1)/2), (-1)^k, (-1)^(k(k+1)/2).
@@ -615,12 +628,9 @@ namespace ins
     // (Letters, digits and _: a quantity's type spells it, [m]{height}.)
     static constexpr std::string_view named(std::string_view name)
     {
-      if (name.empty())
-        ins::detail::constexpr_error<"units: a kind needs a name">();
-      if (!detail::identifier_name(name))
-        ins::detail::constexpr_error<"units: a kind's name is letters, digits and _ (a quantity's type spells it, "
-                                     "[m]{height})">();
-      return name;
+      return detail::checked_name<"units: a kind needs a name",
+                                  "units: a kind's name is letters, digits and _ (a quantity's type spells it, "
+                                  "[m]{height})">(name);
     }
   };
 
@@ -803,8 +813,6 @@ namespace ins
     return detail::kind_combine(kind_expr{}, detail::expr_of(a), -1);
   }
 
-  struct unit_def;
-
   // origin_def: where a point's number counts from.
   // An absolute origin (absolute zero) or one at an exact offset from one, in the coherent unit of the dimension
   // (the ice point: absolute zero + 273.15 K).
@@ -836,12 +844,9 @@ namespace ins
     // (Letters, digits and _: a point's type spells it, @ice_point.)
     static constexpr std::string_view named(std::string_view name)
     {
-      if (name.empty())
-        ins::detail::constexpr_error<"units: an origin needs a name">();
-      if (!detail::identifier_name(name))
-        ins::detail::constexpr_error<"units: an origin's name is letters, digits and _ (a point's type spells it, "
-                                     "@ice_point)">();
-      return name;
+      return detail::checked_name<"units: an origin needs a name",
+                                  "units: an origin's name is letters, digits and _ (a point's type spells it, "
+                                  "@ice_point)">(name);
     }
   };
 
@@ -962,6 +967,13 @@ namespace ins
     // Whether T is a quantity (specialized in units/detail/quantity.hpp).
     template <class T>
     inline constexpr bool is_quantity_v = false;
+
+    // A unit's ASCII symbol, checked as unit_symbol_of checks the symbol.
+    constexpr symbol_text checked_ascii(const symbol_text& s)
+    {
+      (void)unit_symbol_of(s.view());
+      return s;
+    }
   } // namespace detail
 
   // unit_def: the definition of a unit with a symbol (m, s, N, Ω, °C), a static object that unit<"sym", …> makes.
@@ -983,11 +995,8 @@ namespace ins
       : unit_def{sym, mag_t<magnitude{}>{}, kind_t<K>{}, o} {}
     template <magnitude M, const kind_def* K>
     constexpr unit_def(std::string_view sym, mag_t<M>, kind_t<K>, unit_options o = {})
-      : Utf8{detail::unit_symbol_of(sym)}, Ascii{o.ascii}, Dim{K->Dim}, Mag{M}, Kind{K}, SpaceBefore{o.space_before},
-        Origin{o.origin}
-    {
-      (void)detail::unit_symbol_of(Ascii.view());
-    }
+      : Utf8{detail::unit_symbol_of(sym)}, Ascii{detail::checked_ascii(o.ascii)}, Dim{K->Dim}, Mag{M}, Kind{K},
+        SpaceBefore{o.space_before}, Origin{o.origin} {}
     // A unit defined by others: unit_def{"N", kg * m / s², isq::force}.
     // Its kind is the given one, else .kind, else its one factor's (min: 60 s).
     template <unit_value U>
@@ -1006,10 +1015,7 @@ namespace ins
     friend struct basis_vector_def;
     // A basis vector's unit, its dimension set by basis_vector.
     constexpr unit_def(std::string_view sym, unit_options o)
-      : Utf8{detail::unit_symbol_of(sym)}, Ascii{o.ascii}, SpaceBefore{o.space_before}
-    {
-      (void)detail::unit_symbol_of(Ascii.view());
-    }
+      : Utf8{detail::unit_symbol_of(sym)}, Ascii{detail::checked_ascii(o.ascii)}, SpaceBefore{o.space_before} {}
   };
 
   // basis_vector_def: the definition of a basis vector (basis_vector<"e₁", geometric<+1>>):
@@ -1154,11 +1160,9 @@ namespace ins
           continue;
         const blade b = blade_of(u.Atoms[i].U->Dim);
         const int   e = u.Atoms[i].Exp;
-        if (e < 0 && blade_sign(b, b) == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
+        const int   f{e < 0 ? inverse_square(b) : 1};
         for (int k = 0; k < (e < 0 ? -e : e); ++k)
-          s *= (e < 0 ? blade_sign(b, b) : 1) * blade_mul(acc, b); // B⁻¹ = B·B²
+          s *= f * blade_mul(acc, b); // B⁻¹ = B·B²
       }
       return s;
     }
@@ -1188,13 +1192,7 @@ namespace ins
       const blade     br = blade_of(db);
       int             s{blade_mul(bl, br)};
       if (sign < 0) // B⁻¹ = B·B²
-      {
-        const int sq{blade_sign(br, br)};
-        if (sq == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
-        s *= sq;
-      }
+        s *= inverse_square(br);
       const magnitude target{sign > 0 ? magnitude_of(a) * magnitude_of(b) : magnitude_of(a) / magnitude_of(b)};
 
       unit_value             r{};
@@ -1235,9 +1233,7 @@ namespace ins
       r.Scale = s == 0 ? magnitude{grid_number{0}} : target * magnitude{grid_number{s}} / magnitude_of(r);
       return r;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     // One named unit (with a prefix too) to the power 1, unscaled: its kind, origin and spacing are the unit's.
     consteval bool is_single_named(const unit_value& u)
     {
@@ -1273,14 +1269,13 @@ namespace ins
   template <unit_value U>
   constexpr unit_def::unit_def(std::string_view sym, unit_t<U>, unit_options o)
     : Utf8{detail::unit_symbol_of(sym)},
-      Ascii{o.ascii},
+      Ascii{detail::checked_ascii(o.ascii)},
       Dim{dimension_of(U)},
       Mag{magnitude_of(U)},
       Kind{detail::has(o.kind) ? o.kind : detail::inherited_kind(U)},
       SpaceBefore{o.space_before},
       Origin{o.origin}
   {
-    (void)detail::unit_symbol_of(Ascii.view());
     if (detail::has(Kind) && !(Kind->Dim == Dim))
       ins::detail::constexpr_error<"units: a unit's kind must have the unit's dimension">();
     if (detail::has(Origin) && !(Origin->Dim == Dim))
@@ -1307,9 +1302,7 @@ namespace ins
       else
         return n;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     template <const auto& N>
       requires std::same_as<std::remove_cvref_t<decltype(N)>, unit_def>
             || std::same_as<std::remove_cvref_t<decltype(N)>, basis_vector_def>
@@ -1386,7 +1379,7 @@ namespace ins
     template <unit_value U>
     consteval auto operator()(unit_t<U>) const
     {
-      static_assert(U.size() == 1 && U.Atoms[0].Exp == 1 && U.Atoms[0].Prefix == 0 && U.Scale.is_one(),
+      static_assert(detail::is_single_named(U) && U.Atoms[0].Prefix == 0,
                     "units: a prefix applies to a named unit without a prefix (kilo(metre), not kilo(m/s))");
       return unit_t<detail::unit_prefixed(U, P)>{};
     }
@@ -1398,65 +1391,40 @@ namespace ins
   //   kind named, kind_of true    a unit's kind (si::hertz): any kind of its kind
   //   kind none, derived set      a product of kinds (width * height)
   //   kind none, derived empty    any quantity of the unit's dimension (m/s)
-  // The most common reference, one named unit (with a prefix too) and its own kind (si::metre, si::kilogram), holds
-  // that unit alone, so a quantity's type spells it short: reference{ref_form{unit_atom{(& si::metre_def), 0, 1}},
-  // false}. Any other holds its parts. Each reference has one form, so equal references are one template argument.
-  struct ref_parts
+  // Equal references are equal members (a kind compares by content), so they are one template argument.
+  struct reference
   {
     kind_ref   Kind{&kind_def::none};
     unit_value U{};
     bool       KindOf{false};
     recipe     Derived{}; // (KindOf and Derived last: false and empty drop out of a mangled name)
-  };
 
-  union ref_form
-  {
-    unit_atom Atom; // a named unit and its own kind
-    ref_parts Parts;
-  };
-
-  struct reference
-  {
-    ref_form Form;
-    bool     HasParts{false}; // which member of Form holds the reference
-
-    constexpr reference() : reference{&kind_def::none, false, recipe{}, unit_value{}} {}
+    constexpr reference() = default;
     // (By value: a member copied from a const object through a reference keeps its const in GCC's template
     // argument, which then differs from an equal one.)
     constexpr reference(kind_ref k, bool any_of_kind, recipe derived, unit_value u)
-      : Form{atom_form(k, any_of_kind, derived, u) ? ref_form{.Atom = u.Atoms[0]}
-                                                   : ref_form{.Parts = {k, u, any_of_kind, derived}}},
-        HasParts{!atom_form(k, any_of_kind, derived, u)} {}
+      : Kind{k}, U{u}, KindOf{any_of_kind}, Derived{derived} {}
     // A unit tag as a reference: id<quantity_key<si::metre, …>>.
     template <unit_value V>
     constexpr reference(unit_t<V>) : reference{ins::kind_of(V), detail::has(ins::kind_of(V)), recipe{}, V} {}
 
-    // The parts, whichever form holds them (values: a reference on another unit is with_unit's).
-    [[nodiscard]] constexpr unit_value unit() const { return HasParts ? Form.Parts.U : unit_value{Form.Atom}; }
-    [[nodiscard]] constexpr kind_ref   kind() const { return HasParts ? Form.Parts.Kind : Form.Atom.U->Kind; }
-    [[nodiscard]] constexpr bool       kind_of() const
-    {
-      return HasParts ? Form.Parts.KindOf : detail::has(Form.Atom.U->Kind);
-    }
-    [[nodiscard]] constexpr recipe derived() const { return HasParts ? Form.Parts.Derived : recipe{}; }
+    [[nodiscard]] constexpr unit_value unit() const { return U; }
+    [[nodiscard]] constexpr kind_ref   kind() const { return Kind; }
+    [[nodiscard]] constexpr bool       kind_of() const { return KindOf; }
+    [[nodiscard]] constexpr recipe     derived() const { return Derived; }
     // The same kind facts on another unit.
     [[nodiscard]] constexpr reference with_unit(const unit_value& u) const
     {
       return reference{kind(), kind_of(), derived(), u};
     }
+    // Any quantity of u's dimension; the empty product of kinds (kind none, KindOf, no recipe: 1 / x starts there).
+    [[nodiscard]] static constexpr reference generic(const unit_value& u) { return {&kind_def::none, false, {}, u}; }
+    [[nodiscard]] static constexpr reference empty_product() { return {&kind_def::none, true, {}, unit_value{}}; }
 
     friend constexpr bool operator==(const reference& a, const reference& b)
     {
       return detail::same(a.kind(), b.kind()) && a.kind_of() == b.kind_of() && a.derived() == b.derived()
           && a.unit() == b.unit();
-    }
-
-  private:
-    // Whether the parts are one named unit (detail::is_single_named) and its own kind.
-    static constexpr bool atom_form(kind_ref k, bool any_of_kind, const recipe& derived, const unit_value& u)
-    {
-      return u.size() == 1 && u.Atoms[0].Exp == 1 && u.Scale.is_one() && derived.Size == 0
-          && any_of_kind == detail::has(u.Atoms[0].U->Kind) && detail::same(k, u.Atoms[0].U->Kind);
     }
   };
 
@@ -1486,6 +1454,8 @@ namespace ins
     inline constexpr bool is_reference_tag_v<unit_t<U>> = true;
     template <reference R>
     inline constexpr bool is_reference_tag_v<reference_t<R>> = true;
+    template <class T>
+    concept reference_tag = is_reference_tag_v<T>;
   } // namespace detail
 
   // The reference of a tag: a unit_t is the unit with its kind.
@@ -1504,7 +1474,7 @@ namespace ins
   template <class U>
   consteval auto kind_t<S>::operator[](U) const
   {
-    static_assert(detail::is_reference_tag_v<U> && requires { U::value.Atoms; }, "units: kind[unit] takes a unit");
+    static_assert(detail::is_unit_tag_v<U>, "units: kind[unit] takes a unit");
     constexpr unit_value u{U::value};
     static_assert(dimension_of(u) == S->Dim, "units: kind[unit] - the unit has another dimension than the kind");
     constexpr kind_ref k{kind_of(u)};
@@ -1596,7 +1566,7 @@ namespace ins
         return {};
       }
       if (kind_converts(a, b) && kind_converts(b, a)) // e.g. two recipes of one kind
-        return {true, reference{&kind_def::none, false, {}, a.unit()}};
+        return {true, reference::generic(a.unit())};
       return {};
     }
 
@@ -1609,7 +1579,7 @@ namespace ins
         return !has(r.kind()) && r.kind_of() && r.derived().Size == 0;
       };
       if ((is_generic(a) && !empty(a)) || (is_generic(b) && !empty(b)))
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const auto factors = [](const reference& r) consteval
       {
         if (!has(r.kind()))
@@ -1620,21 +1590,11 @@ namespace ins
       };
       recipe f{factors(a)};
       if (!recipe_merge(f, factors(b), sign) || f.Size == 0) // too many factors, or a pure ratio
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const bool kind_of{(a.kind_of() || empty(a)) && (b.kind_of() || empty(b))};
       if (f.Size == 1 && f.F[0].Exp == 1)
         return reference{f.F[0].Kind, kind_of, {}, u};
       return reference{&kind_def::none, kind_of, f, u};
-    }
-
-    consteval reference kind_pow(const reference& a, int n, const unit_value& u)
-    {
-      if (is_generic(a) || n == 0)
-        return reference{&kind_def::none, false, {}, u};
-      reference r{a.with_unit(u)};
-      for (int i = 1; i < (n < 0 ? -n : n); ++i)
-        r = kind_product(r, a, 1, u);
-      return n < 0 ? kind_product(reference{&kind_def::none, true, {}, u}, r, -1, u) : r;
     }
   } // namespace detail
 

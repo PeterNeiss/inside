@@ -225,6 +225,12 @@ namespace ins::detail
     r.Den = den;
     return r;
   }
+  // The same parts divided by their gcd.
+  [[nodiscard]] constexpr rational reduced_parts(std::uint64_t num, std::int64_t den) noexcept
+  {
+    cancel_gcd(num, den);
+    return rational_from_parts(num, den);
+  }
 
   // A failed checked op: during constant evaluation a compile error naming the cause, at run time an error value.
   // Loud == false is the quiet form behind try_add and the others:
@@ -385,7 +391,7 @@ namespace ins::detail
     if (value == 0.0)
       return rational_from_parts(0, 1);
     const auto [num, den] = abs_fraction(value, exact);
-    return rational_from_parts(num, value < 0 ? -static_cast<std::int64_t>(den) : static_cast<std::int64_t>(den));
+    return rational_from_parts(num, with_sign(value < 0, den));
   }
 
   constexpr rational::rational(std::floating_point auto value)
@@ -482,23 +488,14 @@ namespace ins::detail
         }
         else
           numerator = a.Num + b.Num;
-
-        rational r;
-        r.Num = numerator;
-        r.Den = a.Den;
-        cancel_gcd(r.Num, r.Den);
-        return ret_t{r};
+        return ret_t{reduced_parts(numerator, a.Den)};
       }
 
       std::uint64_t num{(a.Num > b.Num) ? (a.Num - b.Num) : (b.Num - a.Num)};
       bool          r_neg{a_neg ? (a.Num > b.Num) : (b.Num > a.Num)};
       if (num == 0)
         return ret_t{rational{0}};
-      rational r;
-      r.Num = num;
-      r.Den = with_sign(r_neg, a_ad);
-      cancel_gcd(r.Num, r.Den);
-      return ret_t{r};
+      return ret_t{reduced_parts(num, with_sign(r_neg, a_ad))};
     }
 
     // The common denominator lcm(a_ad, b_ad) = a_ad·(b_ad/g), not a_ad·b_ad:
@@ -530,13 +527,7 @@ namespace ins::detail
           const bool                      a_bigger{A2.Hi != B2.Hi ? A2.Hi > B2.Hi : A2.Lo > B2.Lo};
           const limb::pair<std::uint64_t> big{a_bigger ? A2 : B2}, small{a_bigger ? B2 : A2};
           if (big.Hi - small.Hi - (big.Lo < small.Lo ? 1u : 0u) == 0)
-          {
-            rational r;
-            r.Num = big.Lo - small.Lo;
-            r.Den = with_sign(a_neg ? a_bigger : !a_bigger, denominator);
-            cancel_gcd(r.Num, r.Den);
-            return ret_t{r};
-          }
+            return ret_t{reduced_parts(big.Lo - small.Lo, with_sign(a_neg ? a_bigger : !a_bigger, denominator))};
         }
         return ret_t{fail<"rational +: cross-multiplication overflow", Loud>(error::overflow)};
       }
@@ -563,8 +554,7 @@ namespace ins::detail
 
       // num and den are both > 0 here, so the constructor's domain and zero checks are dead: assemble and reduce.
       reduce_sum(numerator, denominator, g);
-      return ret_t{rational_from_parts(
-        numerator, a_neg ? -static_cast<std::int64_t>(denominator) : static_cast<std::int64_t>(denominator))};
+      return ret_t{rational_from_parts(numerator, with_sign(a_neg, denominator))};
     }
 
     // numerator == 0 (exact cancellation) cannot happen here:
@@ -572,8 +562,7 @@ namespace ins::detail
     std::uint64_t numerator{(A > B) ? (A - B) : (B - A)};
     const bool    r_neg{a_neg ? (A > B) : (B > A)};
     reduce_sum(numerator, denominator, g);
-    return ret_t{rational_from_parts(
-      numerator, r_neg ? -static_cast<std::int64_t>(denominator) : static_cast<std::int64_t>(denominator))};
+    return ret_t{rational_from_parts(numerator, with_sign(r_neg, denominator))};
   }
 
   template <bool Checked, bool Loud = true>
@@ -600,7 +589,7 @@ namespace ins::detail
       else
         numerator = a.Num * b.Num;
 
-      return ret_t{rational_from_parts(numerator, r_neg ? std::int64_t{-1} : std::int64_t{1})};
+      return ret_t{rational_from_parts(numerator, with_sign(r_neg, 1))};
     }
 
     cancel_gcd(a.Num, b_ad);
@@ -655,7 +644,7 @@ namespace ins::detail
           || mul_overflow(abs_den(a.Den) / g2, b.Num / g1, &den) || !std::in_range<std::int64_t>(den))
         return ret_t{fail<"rational /: numerator or denominator overflow", Loud>(error::overflow)};
       const bool neg{(a.Den < 0) != (b.Den < 0)};
-      return ret_t{rational_from_parts(num, neg ? -static_cast<std::int64_t>(den) : static_cast<std::int64_t>(den))};
+      return ret_t{rational_from_parts(num, with_sign(neg, den))};
     }
     else
       return rational_mul<false>(a, rational_inv(b));
@@ -872,6 +861,6 @@ namespace ins::detail
 } // namespace ins::detail
 
 // (detail::rational is the library's own: the raw of a bounded continuous inside and the fast path of exact
-// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, 0.1_q, a / b).)
+// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, "1/3"_q, a / b).)
 
 #endif // INSIDE_INSIDE_DETAIL_RATIONAL_HPP

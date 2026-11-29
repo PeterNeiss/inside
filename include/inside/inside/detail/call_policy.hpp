@@ -79,22 +79,13 @@ namespace ins
         {
           if consteval
           {
-#if INSIDE_HAS_EXCEPTIONS
-            raise(code, store_failure_message(code));
-#else
-            store_constexpr_error(code);
-#endif
+            store_failure(code);
           }
           raise(code);
         }
       }
     };
 
-    call_policy(error&) -> call_policy<none, error_ref>;
-  } // namespace detail
-
-  namespace detail
-  {
     // Whether T is a call_policy: the free functions use it so P never binds an action tag.
     template <typename T>
     inline constexpr bool is_policy_v = false;
@@ -105,18 +96,20 @@ namespace ins
     template <typename T>
     concept policy_like = is_policy_v<std::remove_cvref_t<T>>;
 
+    // A call's one-shot policy: a flag (clamp, round_ceil) or a call_policy (make_policy<F>(ec)).
+    template <typename T>
+    concept one_shot_policy = flag_like<T> || policy_like<T>;
+
     // policy_of<call_policy<F, E>> is F,
     // so the value+policy constructor and policy_ref's conversion fold the call's flags into their
     // inside_assignable check: a one-shot clamp or rounding relaxes the constraint it enables.
     template <policy_flag F, typename E>
     inline constexpr policy_flag policy_of_impl<call_policy<F, E>> = F;
 
-    // Whether a policy carries an ins::error&:
+    // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)):
     // the free functions then report a failure into it as well as returning the std::unexpected.
-    template <typename T>
-    inline constexpr bool uses_error_ref = false;
-    template <policy_flag F>
-    inline constexpr bool uses_error_ref<call_policy<F, error_ref>> = true;
+    template <typename Pol>
+    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
   } // namespace detail
 
   template <policy_flag F = detail::none>
@@ -134,23 +127,20 @@ namespace ins
   namespace detail
   {
     // The zero-divisor result of division and modulo: the error, also set in an error& policy.
-    template <insidable Result, typename P>
+    template <typename Result, typename P>
     constexpr std::expected<Result, error> report_or_unexpected(P&& policy, error code)
     {
-      if constexpr (uses_error_ref<std::remove_cvref_t<P>>)
+      if constexpr (reports_into_errc<P>)
         policy.report(code);
       return std::unexpected{code};
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // A call's one-shot policy (a named flag, or a call_policy from make_policy) as a call_policy with the flags O,
     // keeping its error& if it has one.
     template <policy_flag O, class Pol>
     constexpr auto with_flags(Pol&& pol)
     {
-      if constexpr (uses_error_ref<std::remove_cvref_t<Pol>>)
+      if constexpr (reports_into_errc<Pol>)
         return call_policy<O, error_ref>{pol.Code};
       else
         return call_policy<O, empty_ref>{};

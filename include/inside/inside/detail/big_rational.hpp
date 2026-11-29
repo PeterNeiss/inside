@@ -294,21 +294,9 @@ namespace ins::detail
       requires raw_integer<T>
     [[nodiscard]] constexpr bool fits() const
     {
-      constexpr bool is_signed = []
-      {
-        if constexpr (std::integral<T>)
-          return std::is_signed_v<T>;
-        else
-          return T::is_signed;
-      }();
-      constexpr int digits = []
-      {
-        if constexpr (std::integral<T>)
-          return std::numeric_limits<T>::digits;
-        else
-          return T::bits - (T::is_signed ? 1 : 0);
-      }();
-      const int bw{bit_width()};
+      constexpr bool is_signed{std::numeric_limits<T>::is_signed};
+      constexpr int  digits{std::numeric_limits<T>::digits};
+      const int      bw{bit_width()};
       if (!Negative)
         return bw <= digits;
       const bool power_of_two{
@@ -503,9 +491,14 @@ namespace ins
 } // namespace ins
 namespace ins::detail
 {
-
   template <class T>
   concept big_operand = std::integral<T> || std::same_as<T, rational>;
+
+  // A class other than the exact numbers that converts to the 64-bit rational (an inside: -1.2_q):
+  // a grid number or a big_rational takes that one conversion, so it can be a grid limit or notch.
+  template <class T>
+  concept rational_convertible = std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>
+                              && !std::same_as<T, big_rational> && std::convertible_to<const T&, rational>;
 
   struct big_rational
   {
@@ -517,11 +510,7 @@ namespace ins::detail
     constexpr big_rational(T v) noexcept(std::numeric_limits<T>::digits <= 64) : Num{v} {}
     constexpr big_rational(big_int n, big_int d = big_int{1}) : Num{n}, Den{d} { normalize(); }
     constexpr big_rational(const rational& r) : Num{big_int::of_limb(r.Num, r.Den < 0)}, Den{abs_den(r.Den)} {}
-    // Anything else that converts to rational (an inside: -1.2_q) takes that one conversion,
-    // so it can be a grid limit or notch.
-    template <class T>
-      requires(std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>
-               && std::convertible_to<const T&, rational>)
+    template <rational_convertible T>
     constexpr big_rational(const T& v) : big_rational(rational(v)) {}
     constexpr big_rational(std::floating_point auto d) // the exact binary value
     {
@@ -657,46 +646,22 @@ namespace ins::detail
     {
       return a <=> big_rational{b};
     }
-    template <big_operand T>
-    friend consteval big_rational operator+(const big_rational& a, const T& b)
-    {
-      return a + big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator+(const T& a, const big_rational& b)
-    {
-      return big_rational{a} + b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator-(const big_rational& a, const T& b)
-    {
-      return a - big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator-(const T& a, const big_rational& b)
-    {
-      return big_rational{a} - b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator*(const big_rational& a, const T& b)
-    {
-      return a * big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator*(const T& a, const big_rational& b)
-    {
-      return big_rational{a} * b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator/(const big_rational& a, const T& b)
-    {
-      return a / big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator/(const T& a, const big_rational& b)
-    {
-      return big_rational{a} / b;
-    }
+    // a op b with an integer or a 64-bit rational on either side, as Self (grid_rational.hpp undefines it).
+#define INSIDE_MIXED_ARITH(Self, op)                           \
+  template <::ins::detail::big_operand T>                      \
+  friend consteval Self operator op(const Self& a, const T& b) \
+  {                                                            \
+    return a op Self{b};                                       \
+  }                                                            \
+  template <::ins::detail::big_operand T>                      \
+  friend consteval Self operator op(const T& a, const Self& b) \
+  {                                                            \
+    return Self{a} op b;                                       \
+  }
+    INSIDE_MIXED_ARITH(big_rational, +)
+    INSIDE_MIXED_ARITH(big_rational, -)
+    INSIDE_MIXED_ARITH(big_rational, *)
+    INSIDE_MIXED_ARITH(big_rational, /)
 
     // The nearest double, by way of the top 64 bits of each part.
     constexpr explicit operator double() const

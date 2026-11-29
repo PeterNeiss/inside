@@ -39,21 +39,17 @@ namespace ins::detail
 
     [[nodiscard]] constexpr unit_atom operator[](std::size_t i) const { return unit_atom{Units[i], Prefixes[i], 1}; }
   };
-  struct kind_set
+  template <class Def>
+  struct def_set
   {
-    const kind_def* const* Data{};
-    std::size_t            Size{0};
-  };
-  struct origin_set
-  {
-    const origin_def* const* Data{};
-    std::size_t              Size{0};
+    const Def* const* Data{};
+    std::size_t       Size{0};
   };
   struct catalog_sets
   {
-    atom_set   Units;
-    kind_set   Kinds;
-    origin_set Origins;
+    atom_set            Units;
+    def_set<kind_def>   Kinds;
+    def_set<origin_def> Origins;
   };
   consteval catalog_sets intern_tags(const tag_vectors& v)
   {
@@ -166,31 +162,29 @@ namespace ins::detail
       return Others;
     }
 
-    // Whether w is the symbol of the prefixed unit a (unit_grammar.hpp: names_unit).
-    static consteval bool symbol_is(const unit_atom& a, std::string_view w) { return names_unit(a.U, a.Prefix, w); }
-    // The one unit of units[0, n) a symbol names (several units equal by content are one).
-    template <class Units>
-    static consteval bool match_in(const Units& units, std::size_t n, std::string_view w, unit_atom& a,
-                                   bool& ambiguous)
+    // The one item of items[0, n) that matches, into found; ambiguous when several do.
+    template <class Items, class T, class Match>
+    static consteval bool unique_match(const Items& items, std::size_t n, T& found, bool& ambiguous, Match match)
     {
       std::size_t hits{0};
       for (std::size_t i = 0; i < n; ++i)
-        if (const unit_atom u{units[i]}; symbol_is(u, w))
+        if (match(items[i]))
         {
           if (hits++ > 0)
             ambiguous = true;
-          a = u;
+          found = items[i];
         }
       return hits == 1;
     }
-    // The catalog's units first (every table, so that a symbol names one unit wherever it is first read), then the
-    // program's own.
+    // The unit a symbol names (unit_grammar.hpp: names_unit): the catalog's first (every table, so that a symbol
+    // names one unit wherever it is first read), then the program's own.
     consteval bool match_symbol(std::string_view w, unit_atom& a, bool& ambiguous)
     {
+      const auto names = [&](const unit_atom& u) { return names_unit(u.U, u.Prefix, w); };
       for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (match_in(Catalog.Sets[t].Units, Catalog.Sets[t].Units.Size, w, a, ambiguous))
+        if (unique_match(Catalog.Sets[t].Units, Catalog.Sets[t].Units.Size, a, ambiguous, names))
           return true;
-      return !ambiguous && match_in(others().Units, others().Units.size(), w, a, ambiguous);
+      return !ambiguous && unique_match(others().Units, others().Units.size(), a, ambiguous, names);
     }
 
     // factors ['/' (symbol | '(' factors ')')], or 1/…
@@ -307,27 +301,15 @@ namespace ins::detail
       return read_plain(t, u);
     }
 
-    // The one kind of kinds[0, n) a name names.
-    static consteval bool match_kind_in(const kind_def* const* kinds, std::size_t n, std::string_view w,
-                                        const kind_def*& found, bool& ambiguous)
-    {
-      std::size_t hits{0};
-      for (std::size_t i = 0; i < n; ++i)
-        if (kinds[i]->Name == w)
-        {
-          if (hits++ > 0)
-            ambiguous = true;
-          found = kinds[i];
-        }
-      return hits == 1;
-    }
+    // The kind a name names, the catalog's first.
     consteval bool match_kind(std::string_view w, const kind_def*& k)
     {
-      bool ambiguous{false};
+      bool       ambiguous{false};
+      const auto named = [&](const kind_def* d) { return d->Name == w; };
       for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (match_kind_in(Catalog.Sets[t].Kinds.Data, Catalog.Sets[t].Kinds.Size, w, k, ambiguous))
+        if (unique_match(Catalog.Sets[t].Kinds.Data, Catalog.Sets[t].Kinds.Size, k, ambiguous, named))
           return true;
-      if (!ambiguous && match_kind_in(others().Kinds.data(), others().Kinds.size(), w, k, ambiguous))
+      if (!ambiguous && unique_match(others().Kinds, others().Kinds.size(), k, ambiguous, named))
         return true;
       return fail(ambiguous ? "a name one visible kind has (several have this one)" : "a kind visible here");
     }
@@ -396,23 +378,12 @@ namespace ins::detail
         o = &origin_def::none;
         return true;
       }
-      const auto match_in = [&](const origin_def* const* origins, std::size_t n, bool& ambiguous)
-      {
-        std::size_t hits{0};
-        for (std::size_t i = 0; i < n; ++i)
-          if (origins[i]->Name == t)
-          {
-            if (hits++ > 0)
-              ambiguous = true;
-            o = origins[i];
-          }
-        return hits == 1;
-      };
-      bool ambiguous{false};
-      for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (match_in(Catalog.Sets[t].Origins.Data, Catalog.Sets[t].Origins.Size, ambiguous))
+      bool       ambiguous{false};
+      const auto named = [&](const origin_def* d) { return d->Name == t; };
+      for (std::size_t c = 0; c < Catalog.Size && !ambiguous; ++c)
+        if (unique_match(Catalog.Sets[c].Origins.Data, Catalog.Sets[c].Origins.Size, o, ambiguous, named))
           return true;
-      if (!ambiguous && match_in(others().Origins.data(), others().Origins.size(), ambiguous))
+      if (!ambiguous && unique_match(others().Origins, others().Origins.size(), o, ambiguous, named))
         return true;
       return fail(ambiguous ? "a name one visible origin has (several have this one)"
                             : "an origin visible here (its name, or 0)");
@@ -420,6 +391,17 @@ namespace ins::detail
   };
 
   // ---- Writing ----
+
+  // A symbol's exponent: ^e, ^-e, nothing for 1.
+  consteval void put_exponent(text_out& t, int e)
+  {
+    if (e == 1)
+      return;
+    t.put('^');
+    if (e < 0)
+      t.put('-');
+    t.put(static_cast<std::uint64_t>(e < 0 ? -e : e));
+  }
 
   // A unit's canonical text: its symbols (the ASCII one where it has one, with an ASCII prefix: us, not µs) in the
   // unit's order, those with a positive exponent first, then '/' and the others; a unit with a basis vector all in
@@ -459,14 +441,7 @@ namespace ins::detail
         (void)prefix(a.Prefix, p);
         t.put(p);
         t.put(a.U->ascii());
-        const int e{sign == 0 ? a.Exp : a.Exp * sign};
-        if (e != 1)
-        {
-          t.put('^');
-          if (e < 0)
-            t.put('-');
-          t.put(static_cast<std::uint64_t>(e < 0 ? -e : e));
-        }
+        put_exponent(t, sign == 0 ? a.Exp : a.Exp * sign);
       }
     };
     const bool scaled{!u.Scale.is_one()};
@@ -478,13 +453,7 @@ namespace ins::detail
       if (u.Scale.Pi != 0)
       {
         t.put(u.Scale.Ratio == grid_number{1} ? "pi" : "*pi");
-        if (u.Scale.Pi != 1)
-        {
-          t.put('^');
-          if (u.Scale.Pi < 0)
-            t.put('-');
-          t.put(static_cast<std::uint64_t>(u.Scale.Pi < 0 ? -u.Scale.Pi : u.Scale.Pi));
-        }
+        put_exponent(t, u.Scale.Pi);
       }
       if (n > 0)
         t.put('*');
@@ -548,14 +517,7 @@ namespace ins::detail
           t.put(sign < 0 && pos > 0 ? '/' : '*');
         first = false;
         t.put(k.Kind->Name);
-        const int e{pos > 0 ? k.Exp * sign : k.Exp};
-        if (e != 1)
-        {
-          t.put('^');
-          if (e < 0)
-            t.put('-');
-          t.put(static_cast<std::uint64_t>(e < 0 ? -e : e));
-        }
+        put_exponent(t, pos > 0 ? k.Exp * sign : k.Exp);
       }
     return true;
   }
@@ -697,8 +659,6 @@ namespace ins::detail
   inline constexpr quantity_read key_quantity = checked_quantity(quantity_of_name<quantity_name_of(key_spec<K>)>);
   template <key K>
   inline constexpr reference key_reference = key_quantity<K>.Ref;
-  template <key K>
-  inline constexpr unit_value key_unit = key_reference<K>.unit();
   template <key K>
   inline constexpr origin_ref key_origin = key_quantity<K>.Origin;
 

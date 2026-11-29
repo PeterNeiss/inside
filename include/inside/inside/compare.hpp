@@ -88,10 +88,7 @@ namespace ins
       else
         return cmp(as_rational(lhs), as_rational(rhs));
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Two insides, or an inside and a std::cw<V>, its point (inside/detail/constant.hpp): x <= std::cw<upper_of<T>>.
     template <class L, class R>
     concept compared_insides =
@@ -141,8 +138,9 @@ namespace ins
     // inside ⋈ integer or rational.
     // Integer storage compares as integers when the scalar's type fits int64;
     // a wide inside or an integer past 64 bits (__int128) compares exactly; everything else goes through rational.
-    template <insidable B, class A, class Cmp>
-      requires(std::integral<A> || std::same_as<A, rational>)
+    template <class A>
+    concept exact_scalar = std::integral<A> || std::same_as<A, rational>;
+    template <insidable B, exact_scalar A, class Cmp>
     constexpr auto compare_scalar(const B& lhs, A rhs, Cmp cmp)
     {
       constexpr bool int64_scalar{std::signed_integral<A>
@@ -167,15 +165,13 @@ namespace ins
     }
   } // namespace detail
 
-  template <insidable B, class A>
-    requires(std::integral<A> || std::same_as<A, detail::rational>)
+  template <insidable B, detail::exact_scalar A>
   [[nodiscard]] constexpr auto operator<=>(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::three_way);
   }
 
-  template <insidable B, class A>
-    requires(std::integral<A> || std::same_as<A, detail::rational>)
+  template <insidable B, detail::exact_scalar A>
   [[nodiscard]] constexpr bool operator==(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::equal_to);
@@ -183,10 +179,10 @@ namespace ins
 
   // No comparison with a floating-point value:
   // 0.1 is not 1/10 in binary, so an inside holding 1/10 would compare unequal to 0.1.
-  // Compare with a rational (0.1_r), a point (0.1_q) or an inside. (So with std::cw<0.1>.)
-#define INSIDE_WHY_float_compare                                                                        \
-  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_r, " \
-  "0.1_q or an inside"
+  // Compare with a point (0.1_q) or an inside. (So with std::cw<0.1>.)
+#define INSIDE_WHY_float_compare                                                                           \
+  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_q or an " \
+  "inside"
   namespace detail
   {
     template <class A>

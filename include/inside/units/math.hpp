@@ -162,7 +162,8 @@ namespace ins::math::detail::engine
       {
         constexpr int v[5][2] = {{-1, 1}, {-1, 2}, {0, 1}, {1, 2}, {1, 1}};
         // asin: -½, -⅙, 0, ⅙, ½ half turns; acos: 1, ⅔, ½, ⅓, 0.
-        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}}, {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
+        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}},
+                                    {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
         for (int k = 0; k < 5; ++k)
           if (is(X, v[k][0], v[k][1]))
             return std::pair{h[Fn == arc_fn::acos][k][0], h[Fn == arc_fn::acos][k][1]};
@@ -209,7 +210,8 @@ namespace ins::math::detail::engine
       const J    y{(J{a.Value} * J{D} << T) / (J{N} * static_cast<J>(pi_q<T>))}; // at a's scale
       using I = fixed_t<W + 2 * Amp + 40>;
       const double e{static_cast<double>(a.Error) * ::ins::detail::ldexp(1.0, Amp) + 3};
-      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale, e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
+      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale,
+                                 e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
     }
   };
 
@@ -271,16 +273,7 @@ namespace ins::math::detail::engine
       const double unit_value{::ins::detail::ldexp(1.0, S)};
       const I      t  {div_q(nu.Value, de.Value, S)};
       const double at {(an + en) / (ad - ed)};
-      double       err{((en + at * ed) / (ad - ed) * unit_value + 2) * (1 + 0x1p-40) + 1};
-      int          sh{0};
-      while (!(err < 0x1p62))
-      {
-        err *= 0.5;
-        ++sh;
-      }
-      if (sh == 0)
-        return approx<K>{t, S, static_cast<std::uint64_t>(err)};
-      return approx<K>{round_shift(t, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+      return approx_within(t, S, ((en + at * ed) / (ad - ed) * unit_value + 2) * (1 + 0x1p-40) + 1);
     }
   };
 } // namespace ins::math::detail::engine
@@ -308,13 +301,13 @@ namespace ins
     consteval reference root_reference(const reference& a, int n, const unit_value& u)
     {
       if (is_generic(a))
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const recipe f{detail::has(a.kind()) ? recipe_of(a.kind_of() ? kind_root(a.kind()) : a.kind()) : a.derived()};
       recipe       r{};
       for (std::int8_t i = 0; i < f.Size; ++i)
       {
         if (f.F[i].Exp % n != 0)
-          return reference{&kind_def::none, false, {}, u};
+          return reference::generic(u);
         recipe_add(r, f.F[i].Kind, f.F[i].Exp / n);
       }
       if (r.Size == 1 && r.F[0].Exp == 1)
@@ -401,7 +394,7 @@ namespace ins
       namespace fpk    = ins::math::detail::fp;
       using S = pi_scaled<magnitude_of(R.unit()).Ratio, V>;
       using K = fpk::trig_k<engine::fp_target<Out, engine::fp_sin>>;
-      constexpr double   c2{3.141592653589793238462643383279502884 / (2.0 * static_cast<double>(S::b))};
+      constexpr double   c2{fpk::pi_double / (2.0 * static_cast<double>(S::b))};
       const std::int64_t two{2 * S::units(x) * S::a};
       std::int64_t       k{two / S::b}, rem{two - k * S::b};
       if (2 * rem > S::b)
@@ -422,25 +415,37 @@ namespace ins
     }
 #endif
 
+    // A π unit's rational factor Ratio = ±n/d as the π cores take it: n and d in one limb when Ratio is a 64-bit
+    // rational, else in as many as they need (ħ = h/2π in J·s), and its sign.
+    template <grid_number Ratio>
+    struct pi_factor
+    {
+      using grid_int = ins::detail::grid_int;
+      static constexpr grid_int    signed_n{ins::detail::grid_numerator(Ratio)};
+      static constexpr bool        negative{signed_n.negative()};
+      static constexpr grid_int    n{negative ? -signed_n : signed_n};
+      static constexpr grid_int    d{ins::detail::grid_denominator(Ratio)};
+      static constexpr std::size_t KF{ins::detail::fits_rational(Ratio)
+                                        ? 1
+                                        : ins::detail::limbs_for_bits(std::max(n.bit_width(), d.bit_width()) + 1)};
+      // A core of this factor on q's number.
+      template <class Core, class QR>
+      static constexpr Core core(const QR& q)
+      {
+        using factor = typename Core::factor;
+        return Core{ins::math::detail::engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(n),
+                    static_cast<factor>(d), negative};
+      }
+    };
+
     // sin or cos of a π-scaled angle: one rounding onto Out.
-    // The factor n/d in one limb when it is a 64-bit rational, else in as many as it needs.
     template <insidable Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig_exact(const QR& q)
     {
-      constexpr ins::reference R{QR::reference};
-      using V = typename QR::rep;
       namespace engine = ins::math::detail::engine;
-      using ins::detail::grid_int;
-      constexpr auto        f {magnitude_of(R.unit()).Ratio};
-      constexpr grid_int    n {ins::detail::grid_numerator(f)};
-      constexpr grid_int    d {ins::detail::grid_denominator(f)};
-      constexpr bool        ng{n.negative()};
-      constexpr std::size_t KF{
-        ins::detail::fits_rational(f) ? 1 : ins::detail::limbs_for_bits(std::max(n.bit_width(), d.bit_width()) + 1)};
-      using core   = engine::pi_trig_core<engine::input_limbs<V>, Cos, KF>;
-      using factor = typename core::factor;
-      return engine::evaluate<Out, engine::start_bits<Out>>(core{
-        engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(ng ? -n : n), static_cast<factor>(d), ng});
+      using P          = pi_factor<magnitude_of(QR::reference.unit()).Ratio>;
+      using core       = engine::pi_trig_core<engine::input_limbs<typename QR::rep>, Cos, P::KF>;
+      return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
     template <insidable Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig(const QR& q)
@@ -559,8 +564,7 @@ namespace ins
                                                                 : -top / grid_number{2}};
       constexpr grid_number hi{P::fn == engine::arc_fn::atan2 || P::fn == engine::arc_fn::acos ? top
                                                                                                 : top / grid_number{2}};
-      constexpr policy_flag p{policy_of<NO>};
-      constexpr bool fits{!is_checked(p) || has_any_flag(p, clamp | wrap) || (lower_of<NO> <= lo && hi <= upper_of<NO>)};
+      constexpr bool fits{stores_any_value<NO> || (lower_of<NO> <= lo && hi <= upper_of<NO>)};
 #ifndef INSIDE_MATH_NO_FP
       // The double tier where C holds every angle and the inputs read as doubles (asin, acos, atan: exactly).
       if constexpr (fits && engine::fp_output<NO>
@@ -568,8 +572,8 @@ namespace ins
                                                        : (engine::fp_exact_input<In> && ...)))
         if !consteval
         {
-          constexpr double c{static_cast<double>(P::d)
-                             / (static_cast<double>(P::n) * 3.141592653589793238462643383279502884)};
+          namespace fpk = ins::math::detail::fp;
+          constexpr double c{static_cast<double>(P::d) / (static_cast<double>(P::n) * fpk::pi_double)};
           NO               out;
           if (!engine::integer_only() && pi_arc_double<P::fn>(c, out, x...)) [[likely]]
             return quantity_access::make<C>(out);
@@ -603,7 +607,8 @@ namespace ins
       static consteval scan_result scan()
       {
         const grid_number lo{lower_of<V>}, hi{upper_of<V>}, n{notch_of<V>}, half{grid_number{1} / grid_number{2}};
-        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}}, m1{floor_of(hi * Ratio - half) + grid_number{1}};
+        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}};
+        const grid_number m1{floor_of(hi * Ratio - half) + grid_number{1}};
         if (grid_number{1000000} < m1 - m0)
           ins::detail::constexpr_error<"units: tan of an angle with a factor of pi - the grid spans too many turns">();
         grid_number best{-1};
@@ -630,10 +635,12 @@ namespace ins
       }
       static constexpr scan_result s{scan()};
       static constexpr bool        pole{s.Pole};
-      static constexpr grid_number bound{pole ? grid_number{0} : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
+      static constexpr grid_number bound{pole ? grid_number{0}
+                                              : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
       static constexpr int         kmax{
         pole ? 0
-             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width() + 2};
+             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width()
+                 + 2};
     };
 
     // tan of an angle with a factor of π (°, a turn), rounded once onto Out: Out where its range holds every value tan
@@ -649,9 +656,7 @@ namespace ins
       static_assert(ins::detail::fits_rational(f), "units: tan of an angle with a factor of pi - a 64-bit factor");
       using T = pi_tan_facts<f, V>;
       static_assert(!T::pole, "units: tan of an angle whose grid holds a pole (an odd multiple of 90°)");
-      constexpr policy_flag p{policy_of<Out>};
-      constexpr bool fits{!is_checked(p) || has_any_flag(p, clamp | wrap)
-                          || (lower_of<Out> <= -T::bound && T::bound <= upper_of<Out>)};
+      constexpr bool fits{stores_any_value<Out> || (lower_of<Out> <= -T::bound && T::bound <= upper_of<Out>)};
       constexpr grid_int n{ins::detail::grid_numerator(f)}, d{ins::detail::grid_denominator(f)};
       const engine::pi_tan_core<engine::input_limbs<V>, T::kmax> core{
         engine::exact_input(ins::detail::value_of(q)), static_cast<std::uint64_t>(n), static_cast<std::uint64_t>(d),
@@ -661,28 +666,17 @@ namespace ins
       else
         return engine::evaluate_checked<Out, engine::start_bits<Out>>(core);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // x·(n/d)·π^±1 rounded once onto Out, exactly (the engine).
     template <magnitude F, insidable Out, quantity_like QR>
     constexpr Out pi_cast_exact(const QR& q)
     {
-      using V = typename QR::rep;
       namespace engine = ins::math::detail::engine;
-      // The factor n/d in one limb when it is a 64-bit rational, else in as many as it needs (ħ = h/2π in J·s).
-      using ins::detail::grid_int;
-      constexpr grid_int    n {ins::detail::grid_numerator(F.Ratio)};
-      constexpr grid_int    d {ins::detail::grid_denominator(F.Ratio)};
-      constexpr bool        ng{n.negative()};
-      constexpr int         NB{n.bit_width()};
-      constexpr std::size_t KF{
-        ins::detail::fits_rational(F.Ratio) ? 1 : ins::detail::limbs_for_bits(std::max(NB, d.bit_width()) + 1)};
-      using core   = engine::pi_scale_core<engine::input_limbs<V>, engine::in_mag<V> + NB + 4, F.Pi, KF>;
-      using factor = typename core::factor;
-      return engine::evaluate<Out, engine::start_bits<Out>>(core{
-        engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(ng ? -n : n), static_cast<factor>(d), ng});
+      using V          = typename QR::rep;
+      using P          = pi_factor<F.Ratio>;
+      using core       = engine::pi_scale_core<engine::input_limbs<V>, engine::in_mag<V> + P::n.bit_width() + 4, F.Pi,
+                                               P::KF>;
+      return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
   } // namespace detail
 
@@ -710,7 +704,7 @@ namespace ins
     if constexpr (S::ints && engine::fp_output<Out>)
       if !consteval
       {
-        constexpr double pi{3.141592653589793238462643383279502884};
+        constexpr double pi{ins::math::detail::fp::pi_double};
         constexpr double c {f.Pi == 1 ? pi / static_cast<double>(S::b) : 1.0 / (pi * static_cast<double>(S::b))};
         const double     y {static_cast<double>(S::units(ins::detail::value_of(q)) * S::a) * c};
         Out              out;
@@ -759,56 +753,39 @@ namespace ins
     };
     template <class F>
     inline constexpr math_rule rule_of = math_rule::none;
-    template <>
-    inline constexpr math_rule rule_of<m::abs_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::floor_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::ceil_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::round_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::trunc_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::sqrt_fn> = math_rule::root2;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::cbrt_fn> = math_rule::root3;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::sin_fn> = math_rule::trig;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::cos_fn> = math_rule::trig;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::tan_fn> = math_rule::tan;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::asin_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::acos_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::atan_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::atan2_fn> = math_rule::arc2;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::hypot_fn> = math_rule::common;
-    template <>
-    inline constexpr math_rule rule_of<m::gcd_fn> = math_rule::common;
-    template <>
-    inline constexpr math_rule rule_of<m::lcm_fn> = math_rule::common;
-#define INSIDE_UNITS_NUMBER_RULE(fn) \
-  template <>                        \
-  inline constexpr math_rule rule_of<m::entry::fn##_fn> = math_rule::number;
-    INSIDE_UNITS_NUMBER_RULE(exp)
-    INSIDE_UNITS_NUMBER_RULE(exp2)
-    INSIDE_UNITS_NUMBER_RULE(log)
-    INSIDE_UNITS_NUMBER_RULE(log2)
-    INSIDE_UNITS_NUMBER_RULE(log10)
-    INSIDE_UNITS_NUMBER_RULE(sinh)
-    INSIDE_UNITS_NUMBER_RULE(cosh)
-    INSIDE_UNITS_NUMBER_RULE(tanh)
-    INSIDE_UNITS_NUMBER_RULE(asinh)
-    INSIDE_UNITS_NUMBER_RULE(acosh)
-    INSIDE_UNITS_NUMBER_RULE(atanh)
-    INSIDE_UNITS_NUMBER_RULE(pow)
-#undef INSIDE_UNITS_NUMBER_RULE
+#define INSIDE_UNITS_RULE(F, rule)                         \
+  template <>                                              \
+  inline constexpr math_rule rule_of<F> = math_rule::rule;
+    INSIDE_UNITS_RULE(m::abs_fn, same)
+    INSIDE_UNITS_RULE(m::floor_fn, same)
+    INSIDE_UNITS_RULE(m::ceil_fn, same)
+    INSIDE_UNITS_RULE(m::round_fn, same)
+    INSIDE_UNITS_RULE(m::trunc_fn, same)
+    INSIDE_UNITS_RULE(m::entry::sqrt_fn, root2)
+    INSIDE_UNITS_RULE(m::entry::cbrt_fn, root3)
+    INSIDE_UNITS_RULE(m::entry::sin_fn, trig)
+    INSIDE_UNITS_RULE(m::entry::cos_fn, trig)
+    INSIDE_UNITS_RULE(m::entry::tan_fn, tan)
+    INSIDE_UNITS_RULE(m::entry::asin_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::acos_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::atan_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::atan2_fn, arc2)
+    INSIDE_UNITS_RULE(m::entry::hypot_fn, common)
+    INSIDE_UNITS_RULE(m::gcd_fn, common)
+    INSIDE_UNITS_RULE(m::lcm_fn, common)
+    INSIDE_UNITS_RULE(m::entry::exp_fn, number)
+    INSIDE_UNITS_RULE(m::entry::exp2_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log2_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log10_fn, number)
+    INSIDE_UNITS_RULE(m::entry::sinh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::cosh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::tanh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::asinh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::acosh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::atanh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::pow_fn, number)
+#undef INSIDE_UNITS_RULE
     template <auto B>
     inline constexpr math_rule rule_of<m::entry::pow_base_fn<B>> = math_rule::number;
 
@@ -1033,7 +1010,7 @@ namespace ins::math::detail
         constexpr ins::reference R{Args...[0]::reference};
         if constexpr (ins::detail::radians_v<R>)
           return named(ins::detail::value_of(x...[0]));
-        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected where NO can miss
+        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected if NO misses
           return ins::detail::pi_tan<NO>(x...[0]);
         else // (a degree input: the pi-scaled engine, into NO as named)
           return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
@@ -1061,22 +1038,16 @@ namespace ins::math::detail
 namespace ins::math
 {
   // atan2, hypot, gcd and lcm of two quantities that do not add (another dimension or kind, no common unit).
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void atan2(const QA&, const QB&) = delete (
-    "units: atan2 takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void hypot(const QA&, const QB&) = delete (
-    "units: hypot takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void gcd(const QA&, const QB&) = delete (
-    "units: gcd takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void lcm(const QA&, const QB&) = delete (
-    "units: lcm takes two quantities that add - one dimension and kind, a common unit");
+#define INSIDE_UNITS_COMMON_DELETED(fn)                                                                       \
+  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>                                       \
+    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())                                      \
+  void fn(const QA&, const QB&) = delete ("units: " #fn " takes two quantities that add - one dimension and " \
+                                          "kind, a common unit");
+  INSIDE_UNITS_COMMON_DELETED(atan2)
+  INSIDE_UNITS_COMMON_DELETED(hypot)
+  INSIDE_UNITS_COMMON_DELETED(gcd)
+  INSIDE_UNITS_COMMON_DELETED(lcm)
+#undef INSIDE_UNITS_COMMON_DELETED
 } // namespace ins::math
 
 // exp of multivectors (units/detail/geoalg_exp.hpp).

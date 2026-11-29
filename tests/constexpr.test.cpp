@@ -22,6 +22,8 @@
 #include <limits>
 #include <type_traits>
 
+#include "rational_literal.hpp"
+
 using namespace ins;
 using namespace ins::detail;
 
@@ -449,14 +451,14 @@ TEST(ConstexprTest, constexpr_implied_flags) {
     static_assert(implied_flags<error_tag> == checked);
 }
 
-// constexpr: is_policy_v / uses_error_ref
-TEST(ConstexprTest, constexpr_ispolicy_useserrorref) {
+// constexpr: is_policy_v / reports_into_errc
+TEST(ConstexprTest, constexpr_ispolicy_reportsintoerrc) {
     static_assert(is_policy_v<call_policy<checked>>);
     static_assert(is_policy_v<call_policy<checked, error_ref>>);
     static_assert(!(is_policy_v<int>));
 
-    static_assert(!(uses_error_ref<call_policy<checked>>));
-    static_assert(uses_error_ref<call_policy<checked, error_ref>>);
+    static_assert(!(reports_into_errc<call_policy<checked>>));
+    static_assert(reports_into_errc<call_policy<checked, error_ref>>);
 }
 
 //---------------------------------------------------------------------------

@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <concepts> // std::convertible_to (grid corner ctors)
 #include <expected> // std::expected, std::unexpected
+#include <limits>
+#include <numeric> // std::gcd
 
 namespace ins
 {
@@ -50,6 +52,25 @@ namespace ins
     // The grid is then unbounded, and no inside has it (grid::validate): the operation that forms it is deleted.
     // Fixed, so that every translation unit forms the same types.
     inline constexpr int max_fraction_bits = 1024;
+
+    // gcd(1, lo, hi), the notch grid{lo, hi} derives: 1 / the lcm of the limits' denominators.
+    // In 64 bits while they fit, else as grid numbers.
+    constexpr grid_number derived_notch(const grid_number& lo, const grid_number& hi)
+    {
+      if (lo.fits_rational() && hi.fits_rational())
+      {
+        const auto den = [](const grid_number& x) { return x.Den == 0 ? std::uint64_t{1} : abs_den(x.Den); };
+        const std::uint64_t a{den(lo)}, b{den(hi)}, q{a / std::gcd(a, b)};
+        if (b <= std::uint64_t{std::numeric_limits<std::int64_t>::max()} / q)
+        {
+          grid_number n;
+          n.Num = 1;
+          n.Den = static_cast<std::int64_t>(q * b);
+          return n;
+        }
+      }
+      return gcd(gcd(grid_number{1}, lo), hi);
+    }
   } // namespace detail
 
   // A continuous grid whose values have denominators of at most Value: id<"[0..1] <1000>">.
@@ -149,7 +170,7 @@ namespace ins
     {
       check_short_binary(lower);
       check_short_binary(upper);
-      return gcd(gcd(grid_number{1}, to_number(lower)), to_number(upper));
+      return detail::derived_notch(to_number(lower), to_number(upper));
     }
 
     // A floating-point limit is taken as its exact binary value, so 0.1 would derive a 2^-55 notch.
@@ -160,7 +181,7 @@ namespace ins
     {
       if constexpr (std::floating_point<T>)
         if (std::is_constant_evaluated() && detail::grid_int{1024} < detail::grid_denominator(grid_number{v}))
-          detail::constexpr_error<"float limit: use _r literal (0.1_r) or give a notch {{lo, hi}, per<D>}; "
+          detail::constexpr_error<"float limit: write it as 0.1_q or give a notch {{lo, hi}, per<D>}; "
                                   "grid{lo, hi} derives a notch from a floating-point limit only down to "
                                   "1/1024 (0.1 is not 1/10 in binary)">();
     }

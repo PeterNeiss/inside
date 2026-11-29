@@ -148,7 +148,7 @@ namespace ins::detail
   constexpr auto infinite_clamp_overshoot(bool negative)
   {
     using T = clamp_overshoot_t<L, R>;
-    return exact_value_result<T>(exact_of_grid<exact_limbs<T>>(negative ? lower_of<T> : upper_of<T>));
+    return exact_value_result<T>(exact_of<exact_limbs<T>>(negative ? lower_of<T> : upper_of<T>));
   }
 
   // The on_wrap carry is an inside whose grid holds every carry the source kind can produce,
@@ -293,12 +293,12 @@ namespace ins::detail
       // A continuous grid past 64 bits: the value itself, reduced, when it lies within the limits.
       // (The raw is sized from the limits and the bound, so an in-range value on the bound always fits.)
       constexpr std::size_t   KK{std::max(K, exact_limbs<L>)};
-      const wide_rational<KK> lo{exact_of_grid<KK>(lower_of<L>)}, hi{exact_of_grid<KK>(upper_of<L>)};
+      const wide_rational<KK> lo{exact_of<KK>(lower_of<L>)}, hi{exact_of<KK>(upper_of<L>)};
       auto store = [&](const wide_rational<KK>& x)
       {
         // A denominator past the bound is off the grid:
         // rounded onto it under a rounding policy, else rounding_error.
-        constexpr wide_rational<KK> bound{exact_of_grid<KK>(grid_of<L>.MaxDenominator)};
+        constexpr wide_rational<KK> bound{exact_of<KK>(grid_of<L>.MaxDenominator)};
         if (bound.Num < reduced(x).Den) [[unlikely]]
         {
           if constexpr (uses_flag<L, P, snap>)
@@ -359,7 +359,7 @@ namespace ins::detail
         }
         if (!r)
         {
-          const wide_rational<KK> lo{exact_of_grid<KK>(lower_of<L>)}, hi{exact_of_grid<KK>(upper_of<L>)};
+          const wide_rational<KK> lo{exact_of<KK>(lower_of<L>)}, hi{exact_of<KK>(upper_of<L>)};
           const bool              low{x < lo};
           if (!low && !(hi < x))
           {
@@ -401,7 +401,7 @@ namespace ins::detail
           // (the step count is 0).
           constexpr std::size_t KP{std::max(K, exact_limbs<L>)};
           using W = wide_sint<KP>;
-          const auto c{wide_rational<KP>{v} <=> exact_of_grid<KP>(lower_of<L>)};
+          const auto c{wide_rational<KP>{v} <=> exact_of<KP>(lower_of<L>)};
           return exact_index_result<KP>{c < 0 ? W{-1} : W{c > 0 ? 1 : 0}, true};
         }
         else
@@ -419,8 +419,8 @@ namespace ins::detail
         if (!slot.Exact)
         {
           const wide_rational<KK> x{v};
-          low = x < exact_of_grid<KK>(lower_of<L>);
-          out = low || exact_of_grid<KK>(upper_of<L>) < x;
+          low = x < exact_of<KK>(lower_of<L>);
+          out = low || exact_of<KK>(upper_of<L>) < x;
         }
       if (out) [[unlikely]]
       {
@@ -433,7 +433,7 @@ namespace ins::detail
                 {
                   // The overshoot rhs − bound, shaped like the builtin paths'.
                   const auto over{v + wide_rational<KK>{I{-1}, I{1}}
-                                        * exact_of_grid<KK>(low ? lower_of<L> : upper_of<L>)};
+                                        * exact_of<KK>(low ? lower_of<L> : upper_of<L>)};
                   action.Fn(lhs, make_clamp_overshoot<L, R>(over));
                 }
               },

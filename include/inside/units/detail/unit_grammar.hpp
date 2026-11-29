@@ -51,6 +51,8 @@ namespace ins::detail
     std::vector<const kind_def*>   Kinds;
     std::vector<const origin_def*> Origins;
 
+    // Each tag once: an atom, kind or origin equal by content to one there is skipped.
+    // (Loops written out: a comparison through a function object costs the catalog's walk a call each.)
     consteval void add(unit_atom a)
     {
       a.Exp = 1;
@@ -58,6 +60,20 @@ namespace ins::detail
         if (v.Prefix == a.Prefix && same(v.U, a.U))
           return;
       Units.push_back(a);
+    }
+    consteval void add(const kind_def* k)
+    {
+      for (const kind_def* v : Kinds)
+        if (same(v, k))
+          return;
+      Kinds.push_back(k);
+    }
+    consteval void add(const origin_def* o)
+    {
+      for (const origin_def* v : Origins)
+        if (same(v, o))
+          return;
+      Origins.push_back(o);
     }
   };
 
@@ -88,23 +104,9 @@ namespace ins::detail
             out.add(u.Atoms[i]);
         }
         else if (of == ^^kind_t)
-        {
-          const kind_def* k{std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0])};
-          bool            known{false};
-          for (const kind_def* v : out.Kinds)
-            known = known || same(v, k);
-          if (!known)
-            out.Kinds.push_back(k);
-        }
+          out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));
         else if (of == ^^origin_t)
-        {
-          const origin_def* o{std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0])};
-          bool              known{false};
-          for (const origin_def* v : out.Origins)
-            known = known || same(v, o);
-          if (!known)
-            out.Origins.push_back(o);
-        }
+          out.add(std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0]));
       }
   }
 

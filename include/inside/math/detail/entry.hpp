@@ -89,11 +89,8 @@ namespace ins::math::detail::entry
       using namespace ::ins::detail;
       constexpr round_mode m{rounding_for<Out, call_policy<none>>};
       const auto [q, r] = floor_divmod(num, den);
-      const std::int64_t k{q
-                           + rounds_up(m, negative,
-                                       classify_remainder(m, static_cast<std::uint64_t>(r),
-                                                          static_cast<std::uint64_t>(den)),
-                                       ((q & 1) != 0) != lower_index_odd<Out>)};
+      const std::int64_t k{
+        q + lattice_rounds_up<Out>(m, negative, q, static_cast<std::uint64_t>(r), static_cast<std::uint64_t>(den))};
       if (k < 0 || std::cmp_greater(k, max_index_of<Out>))
         return std::nullopt;
       return k;
@@ -152,7 +149,7 @@ namespace ins::math::detail::entry
         // (it rounds as the value does, and lies on the same side of the range).
         const auto v{exact_of(unwrap(lo))
                      + wide_rational<exact_min_limbs>{wide_sint<exact_min_limbs>{1}, wide_sint<exact_min_limbs>{2}}
-                         * exact_of_grid<exact_min_limbs>(F)};
+                         * exact_of<exact_min_limbs>(F)};
         if constexpr (checked)
           return try_store<Out, policy_of<Out>>(
             [&](Out& out, auto&& policy) { out = engine::store_exact<Out>(v, policy); });
@@ -278,6 +275,9 @@ namespace ins::math::detail::entry
                   "(declare it with round_half_away, round_floor, ...)");
   }
 
+  // π as atan2(0, −1), for the bounds below.
+  inline constexpr engine::atan2_core<1> pi_core{engine::exact_of<1>(0), engine::exact_of<1>(-1)};
+
   // tan's domain: an input interval strictly inside one branch (kπ − π/2, kπ + π/2),
   // decided at compile time with π bounded to 2^-200.
   // A lattice value is rational and a pole is not, but tan near a pole passes any bound,
@@ -287,10 +287,8 @@ namespace ins::math::detail::entry
   {
     using ::ins::detail::grid_int;
     inline constexpr grid_number notch = grid_number{1} / grid_number{grid_int{1} << 200};
-    inline constexpr grid_number pi_lo =
-      engine::lattice_bound<notch, false>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
-    inline constexpr grid_number pi_hi =
-      engine::lattice_bound<notch, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_lo = engine::lattice_bound<notch, false>(pi_core);
+    inline constexpr grid_number pi_hi = engine::lattice_bound<notch, true>(pi_core);
 
     // A bound on m·π: below (up false) or above.
     consteval grid_number pi_times(const grid_number& m, bool up) { return (m < 0) != up ? m * pi_hi : m * pi_lo; }
@@ -421,10 +419,6 @@ namespace ins::math::detail::entry
     template <grid_number N, insidable In>
     using cosh = engine::result_grid_t<In, N, cosh_lo<N, In>, cosh_hi<N, In>>;
 
-    // max(|Lower|, |Upper|) (hypot's bound).
-    template <insidable In>
-    inline constexpr grid_number max_abs = std::max(upper_of<In>, -lower_of<In>);
-
     // pow_base: pow_core with the base bound.
     template <auto Base, std::size_t E, int Mag, int KMax>
     struct pow_base_core : engine::pow_core<engine::base_limbs<Base>, E, Mag, KMax>
@@ -435,7 +429,7 @@ namespace ins::math::detail::entry
     template <auto Base, insidable In>
     inline constexpr int pow_base_kmax = []
     {
-      static_assert(engine::max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / engine::base_bits<Base>,
+      static_assert(engine::pow_base_bounded<Base, In>,
                     "ins::math::pow_base: the deduced output needs |x|·bit_width(Base) below 2^31 - name "
                     "the output: pow_base<B, C>(x)");
       return static_cast<int>(engine::max_abs_int<In>) * engine::base_bits<Base> + 2;
@@ -446,8 +440,7 @@ namespace ins::math::detail::entry
 
     // atan2: [−π, π] rounded outward on N (π = atan2(0, −1)).
     template <grid_number N>
-    inline constexpr grid_number pi_up =
-      engine::lattice_bound<N, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_up = engine::lattice_bound<N, true>(pi_core);
     template <grid_number N, insidable InY, insidable InX>
     using atan2 = id<key{grid{{-pi_up<N>, pi_up<N>}, N}, engine::result_policy<InY>}>;
 
@@ -460,8 +453,8 @@ namespace ins::math::detail::entry
     consteval grid_number hypot_upper()
     {
       using F = ::ins::detail::wide_rational<hypot_limbs<InX, InY>>;
-      const F a{::ins::detail::exact_of_grid<hypot_limbs<InX, InY>>(max_abs<InX>)};
-      const F b{::ins::detail::exact_of_grid<hypot_limbs<InX, InY>>(max_abs<InY>)};
+      const F a{::ins::detail::exact_of<hypot_limbs<InX, InY>>(::ins::detail::abs_bound<InX>)};
+      const F b{::ins::detail::exact_of<hypot_limbs<InX, InY>>(::ins::detail::abs_bound<InY>)};
       return engine::lattice_bound<N, true>(
         engine::sqrt_core<hypot_limbs<InX, InY>, engine::hypot_bits<InX, InY>>{a * a + b * b});
     }
@@ -826,26 +819,17 @@ namespace ins::math::detail
 {
   // The grids over which a deduced output (and so a checked named one) exists.
   template <class In>
-  inline constexpr bool range_bounded<entry::exp_fn, In> = engine::max_abs_int<In> <= 4096;
+  inline constexpr bool range_bounded<entry::exp_fn, In> = engine::exp_bounded<In>;
   template <class In>
-  inline constexpr bool range_bounded<entry::exp2_fn, In> = engine::max_abs_int<In> <= 4096;
+  inline constexpr bool range_bounded<entry::exp2_fn, In> = engine::exp_bounded<In>;
   template <class In>
-  inline constexpr bool range_bounded<entry::sinh_fn, In> = engine::max_abs_int<In> <= 4096;
+  inline constexpr bool range_bounded<entry::sinh_fn, In> = engine::exp_bounded<In>;
   template <class In>
-  inline constexpr bool range_bounded<entry::cosh_fn, In> = engine::max_abs_int<In> <= 4096;
-  template <insidable InB, insidable InE>
-  consteval bool pow_bounded()
-  {
-    if constexpr (!(lower_of<InB> > 0))
-      return false;
-    else
-      return engine::max_abs_int<InE> * engine::log2_span<InB> <= (1 << 16);
-  }
+  inline constexpr bool range_bounded<entry::cosh_fn, In> = engine::exp_bounded<In>;
   template <class InB, class InE>
-  inline constexpr bool range_bounded<entry::pow_fn, InB, InE> = pow_bounded<InB, InE>();
+  inline constexpr bool range_bounded<entry::pow_fn, InB, InE> = engine::pow_bounded<InB, InE>;
   template <auto Base, class In>
-  inline constexpr bool range_bounded<entry::pow_base_fn<Base>, In> =
-    engine::max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / engine::base_bits<Base>;
+  inline constexpr bool range_bounded<entry::pow_base_fn<Base>, In> = engine::pow_base_bounded<Base, In>;
 } // namespace ins::math::detail
 
 #undef INSIDE_ENGINE_TIERS

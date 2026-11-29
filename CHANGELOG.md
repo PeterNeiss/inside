@@ -17,9 +17,7 @@ with a kind that is not the unit's own after it in braces
 
 Shorter type names for insides and quantities: a grid holds its limits as
 members of their own, a zero grid number is all zero bits (so a mangled name
-leaves it out), kind and origin references are plain pointers, and a
-quantity in a named unit and its own kind (m, kg, km, ℃) holds that unit
-alone. A quantity in metres prints in 232 characters instead of 404.
+leaves it out), and kind and origin references are plain pointers.
 
 ### Upgrading from 0.11.0
 
@@ -155,9 +153,30 @@ alone. A quantity in metres prints in 232 characters instead of 404.
   200 quantity expressions +0.8 %, `units.test.cpp` +0.8 %,
   `arithmetic.test.cpp` +2.8 %. The 12 injected errors of `examples/` print
   0.3 % more. Run time: unchanged.
+- A reference holds its parts in one plain form; the union that held a named
+  unit as its atom only shortened unit tags and internal symbols once types
+  were spelled as text. Compile time: 200 quantity expressions +0.5 %
+  (longer internal symbols, +0.6 % at -O0), `units.test.cpp` −1.0 %, the rest
+  within ±0.3 %; diagnostics and run time unchanged.
+- A clean-code pass over every header: one name for each repeated condition
+  (a call's one-shot policy, a store proven under it, a hook that needs the
+  value, the bound of a grid's magnitudes, a store that takes any value), one
+  helper for each repeated computation, macro families for the overload sets
+  that differed only in their operator, and a proxy (`with<F>()`, `on_*()`)
+  that holds one action instead of a tuple. The library is about 870 lines
+  shorter. The `_r` literal, which no library code used, is the tests' own now
+  (`tests/rational_literal.hpp`). Compile time: `inside.hpp` −0.7 %,
+  `units.hpp` −0.5 %, 200 plain expressions −1.6 %, 200 quantity expressions
+  −0.9 %, the test files −0.1 to −0.4 %; run time unchanged (instruction counts
+  identical on all 13 gate benchmarks); diagnostics of 12 injected errors
+  −10 %.
 
 ### Fixed
 
+- A point past 64 bits plus an inside on a small grid did not compile in a
+  constant expression (`0x1p99_q + id<"[0..9]">{3}`): the point entered the
+  wrapping work type through a checked cast. It enters as its residue now,
+  as the index part already did; run time was right before.
 - An integer inside times a `std::cw<V>` was a builtin number
   (`id<"[0..9]">{} * std::cw<5>` was an `unsigned long`), and a comparison
   with one compared builtins: both operands converted. They are inside

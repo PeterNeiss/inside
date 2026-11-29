@@ -203,10 +203,7 @@ namespace ins
       return diag_text{} << "inside: id<\"" << text << "\">: expected " << s.Expected << " at "
                          << grid_number{s.Stop} << " (\"" << text.substr(0, s.Stop) << "\" read)";
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // The text of a value literal, "42 [1..100)"_q (inside/detail/core.hpp): a number, as id's text reads one,
     // then the text of its type, or nothing for the point. A plain class, so the literal deduces nothing.
     // A number that does not read keeps the whole text in Key, with the mark, and NumberOk false.

@@ -2,12 +2,12 @@
 // Opt-in: physical units and quantity kinds on inside, the main features of mp-units
 // with an inside as the only representation.
 //
-//   id<"[0..10] [m]"> d{7, si::metre};   // 7 m: a number and its unit
-//   auto k = 5_q * si::kilo(si::metre);                 // 5 km, a point grid
-//   auto s = k + d;                                         // 5007 m, exact
-//   auto v = d.in(si::milli(si::metre));                    // 7000 mm, the same raw
-//   d.numerical_value_in(si::metre);                        // 7: read in a named unit
-//   id<quantity_key<isq::height[si::metre], H>> h{…};               // a quantity kind
+//   id<"[0..10] [m]"> d{7, si::metre};           // 7 m: a number and its unit
+//   auto k = 5_q * si::kilo(si::metre);          // 5 km, a point grid
+//   auto s = k + d;                              // 5007 m, exact
+//   auto v = d.in(si::milli(si::metre));         // 7000 mm, the same raw
+//   d.numerical_value_in(si::metre);             // 7: read in a named unit
+//   id<"[0..100] [m]{height}"> h{20, si::metre}; // a quantity kind: isq::height
 //
 // A unit conversion is a grid rescale: km → m multiplies the interval and notch by 1000 and keeps the raw,
 // so it is exact, total and free.
@@ -23,7 +23,7 @@
 // it rounds once, through value_cast with a target representation and a rounding flag (units/math.hpp).
 //
 // Also here:
-//   quantity_point, point<U>(v), the origins     ℃ and ℉ points, exact shifts
+//   points: id<"… @origin">, point<U>(v)        ℃ and ℉ points, exact shifts
 //   kind_cast, value_cast                        kinds and representations
 //   unit<>, base_unit<>, kind<>, origin<>,       units, kinds, origins and
 //   base_dimension<>                             dimensions of your own

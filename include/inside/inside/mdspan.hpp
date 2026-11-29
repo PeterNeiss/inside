@@ -197,23 +197,12 @@ namespace ins
     // How the storage is read and written: as plain values, or as raws.
     enum class storage_kind : unsigned char { value, raw };
 
-    // The range of a raw type: a builtin's limits, or a wide_int's bits.
+    // The range of a raw type, a builtin or a wide_int (std::numeric_limits has both).
     template <class R>
-    inline constexpr grid_int raw_type_min = []
-    {
-      if constexpr (std::integral<R>)
-        return grid_int{std::numeric_limits<R>::min()};
-      else
-        return R::is_signed ? -(grid_int{1} << (R::bits - 1)) : grid_int{0};
-    }();
+    inline constexpr grid_int raw_type_max = (grid_int{1} << std::numeric_limits<R>::digits) - grid_int{1};
     template <class R>
-    inline constexpr grid_int raw_type_max = []
-    {
-      if constexpr (std::integral<R>)
-        return grid_int{std::numeric_limits<R>::max()};
-      else
-        return (grid_int{1} << (R::is_signed ? R::bits - 1 : R::bits)) - grid_int{1};
-    }();
+    inline constexpr grid_int raw_type_min =
+      std::numeric_limits<R>::is_signed ? -(grid_int{1} << std::numeric_limits<R>::digits) : grid_int{0};
 
     template <class E, class T, storage_kind K>
     constexpr E read_stored(const T& t)

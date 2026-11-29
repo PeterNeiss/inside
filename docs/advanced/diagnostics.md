@@ -59,37 +59,31 @@ ins::id<ins::key{"[-40..125] [deg_C] @ice_point"}>
 
 Where a reference itself is a template argument (a quantity whose unit has no
 text, which does not compile, or a trait's parts), it prints as the structure
-behind it. A unit and its own kind holds that unit alone, here km:
+behind it: its kind, its unit, whether the kind is the unit's own, and the
+kinds a product is made of. km, a unit and its own kind:
 
 ```text
-reference{ref_form{unit_atom{(& si::metre_def), 3, 1}}, false}
+reference{(& isq::length_def), unit_value{unit_atom [6]{unit_atom{(& si::metre_def), 3, 1}},
+                                          magnitude{grid_number{1, 1, 0}, 0}},
+          true, recipe{kind_factor [6](), 0}}
 ```
 
 | Part | Means |
 |---|---|
-| `unit_atom{(& si::metre_def), 3, 1}` | a named unit (`si::metre`, by its definition object), its decimal prefix as a power of 10 (3: kilo), and its exponent (1). Its kind is the unit's own (any length) |
-| `false` | the reference holds the unit alone |
-
-Any other reference holds its parts: a kind, a unit of several factors or a
-scale, or a product of kinds. A velocity in m/s:
-
-```text
-reference{ref_form{ref_parts{(& isq::velocity_def),
-                             unit_value{unit_atom [6]{unit_atom{(& si::metre_def), 0, 1},
-                                                      unit_atom{(& si::second_def), 0, -1}},
-                                        magnitude{grid_number{1, 1, 0}, 0}},
-                             false, recipe{kind_factor [6](), 0}}},
-          true}
-```
-
-| Part | Means |
-|---|---|
-| `(& isq::velocity_def)` | the quantity kind, `isq::velocity`, by its definition object; `(& kind_def::none)` for none (any quantity of the dimension, as `si::metre / si::second` gives) |
-| `unit_value{unit_atom [6]{…}, …}` | the unit's factors, each a named unit with its prefix and exponent |
+| `(& isq::length_def)` | the quantity kind, `isq::length`, by its definition object; `(& kind_def::none)` for none (any quantity of the dimension, as `si::metre / si::second` gives) |
+| `unit_value{unit_atom [6]{…}, …}` | the unit's factors, each a named unit (`si::metre`, by its definition object), its decimal prefix as a power of 10 (3: kilo) and its exponent (1) |
 | `magnitude{grid_number{1, 1, 0}, 0}` | the unit's extra factor as a grid number and a power of π: here 1·π⁰ |
-| `false` | whether the kind is a unit's own (any kind of it) rather than exactly that kind |
+| `true` | whether the kind is a unit's own (any kind of it) rather than exactly that kind |
 | `recipe{…}` | the kinds a product is made of (`isq::width * isq::height`), empty otherwise |
-| `true` | the reference holds its parts |
+
+A velocity in m/s, exactly the kind `isq::velocity`:
+
+```text
+reference{(& isq::velocity_def),
+          unit_value{unit_atom [6]{unit_atom{(& si::metre_def), 0, 1}, unit_atom{(& si::second_def), 0, -1}},
+                     magnitude{grid_number{1, 1, 0}, 0}},
+          false, recipe{kind_factor [6](), 0}}
+```
 
 A unit or kind of your own declared in one line is spelled by its content
 instead: `(& definition<unit_def, symbol_text{"ftm", 3}, …>::value)`, with

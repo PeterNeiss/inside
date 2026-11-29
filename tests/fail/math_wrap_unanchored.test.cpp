@@ -8,7 +8,6 @@
 
 int main() {
     using namespace ins;
-    using ins::detail::operator""_r; // the library's own literal
     using out_t = id<"[0.5..10.5] 1 round_half_away|wrap">;
     auto e      = math::exp<out_t>(id<"[0..3]">{1});
     (void)e;

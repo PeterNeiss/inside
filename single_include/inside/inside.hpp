@@ -28,7 +28,6 @@
 #include <optional>
 #include <ranges>
 #include <string_view>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -227,8 +226,10 @@ namespace ins
     {
       error Code;
       constexpr explicit inside_error(error c) : std::runtime_error(error_message(c)), Code(c) {}
+      // The text from an iterator pair: std::string's const char* constructors null-test the pointer,
+      // which GCC 16 under ASan cannot do on a template argument's address (fail_hard's Msg).
       constexpr inside_error(error c, const char* what)
-        : std::runtime_error(what ? what : error_message(c)), Code(c) {}
+        : std::runtime_error(std::string(what, what + std::char_traits<char>::length(what))), Code(c) {}
     };
   } // namespace detail
 #endif
@@ -286,6 +287,8 @@ namespace ins
       if consteval
       {
 #if INSIDE_HAS_EXCEPTIONS
+        if (what == nullptr)
+          throw inside_error(code);
         throw inside_error(code, what);
 #else
         (void)what;
@@ -294,22 +297,6 @@ namespace ins
       }
       g_error_handler.load(std::memory_order_acquire)(code, what ? what : error_message(code));
       __builtin_trap(); // the handler must not return; trap if it did
-    }
-
-    // The compile-time text of a failed checked store: what happened, and the fix.
-    constexpr const char* store_failure_message(error e) noexcept
-    {
-      switch (e)
-      {
-        case error::overflow:
-          return "inside: a checked store in a constant expression is outside the grid's interval - widen the "
-                 "interval, or store with clamp or wrap";
-        case error::rounding_error:
-          return "inside: a checked store in a constant expression is not on the grid's notch - write the value "
-                 "exactly (3.49_q, \"1/3\"_q), or store with a rounding policy";
-        default:
-          return error_message(e);
-      }
     }
 
     // A compile-time-only diagnostic:
@@ -328,19 +315,6 @@ namespace ins
     [[noreturn]] [[gnu::cold]] [[gnu::noinline]] inline void constexpr_error()
     {
       raise(error::overflow, Msg.Data);
-    }
-
-    // A checked store that fails in a constant expression:
-    // what happened, and the fix (store_failure_message's text, without exceptions).
-    constexpr void store_constexpr_error(error code)
-    {
-      if (code == error::overflow)
-        constexpr_error<"inside: a checked store in a constant expression is outside the grid's interval - widen "
-                        "the interval, or store with clamp or wrap">();
-      if (code == error::rounding_error)
-        constexpr_error<"inside: a checked store in a constant expression is not on the grid's notch - write the "
-                        "value exactly (3.49_q, \"1/3\"_q), or store with a rounding policy">();
-      constexpr_error_of(code);
     }
 
     constexpr void constexpr_error_of(error code)
@@ -371,16 +345,35 @@ namespace ins
 
     // A checked path's hard failure:
     // Msg as the compile-time diagnostic during constant evaluation, else raised with the code.
+    // It throws without raise's null test: GCC 16 under ASan cannot compare a template argument's address.
     template <fixed_string Msg>
     [[noreturn]] constexpr void fail_hard(error code)
     {
-#if !INSIDE_HAS_EXCEPTIONS
       if consteval
       {
+#if INSIDE_HAS_EXCEPTIONS
+        throw inside_error(code, Msg.Data);
+#else
         constexpr_error<Msg>();
-      }
 #endif
+      }
       raise(code, Msg.Data);
+    }
+
+    // A checked store that fails in a constant expression: what happened, and the fix.
+    inline constexpr fixed_string store_outside_text{
+      "inside: a checked store in a constant expression is outside the grid's interval - widen the interval, or "
+      "store with clamp or wrap"};
+    inline constexpr fixed_string store_off_notch_text{
+      "inside: a checked store in a constant expression is not on the grid's notch - write the value exactly "
+      "(3.49_q, \"1/3\"_q), or store with a rounding policy"};
+    [[noreturn]] constexpr void store_failure(error code)
+    {
+      if (code == error::overflow)
+        fail_hard<store_outside_text>(code);
+      if (code == error::rounding_error)
+        fail_hard<store_off_notch_text>(code);
+      raise(code);
     }
   } // namespace detail
 } // namespace ins
@@ -737,13 +730,8 @@ namespace ins::detail
     return g != static_cast<double>(f) && static_cast<double>(static_cast<T>(g)) == g;
   }
 
-  // A finite double as |d| = Mant·2^Exp, Mant of 53 bits ({0, 0} for 0).
-  struct double_parts_t
-  {
-    std::uint64_t Mant;
-    int           Exp;
-  };
-  [[nodiscard]] constexpr double_parts_t double_parts(double d) noexcept
+  // A finite double's fields normalized: |d| = Significand·2^Exp2, Significand of 53 bits ({0, 0} for 0).
+  [[nodiscard]] constexpr float_fields double_parts(double d) noexcept
   {
     const auto [m, exp2] = abs_fields(d);
     if (m == 0)
@@ -1963,6 +1951,12 @@ namespace ins::detail
     r.Den = den;
     return r;
   }
+  // The same parts divided by their gcd.
+  [[nodiscard]] constexpr rational reduced_parts(std::uint64_t num, std::int64_t den) noexcept
+  {
+    cancel_gcd(num, den);
+    return rational_from_parts(num, den);
+  }
 
   // A failed checked op: during constant evaluation a compile error naming the cause, at run time an error value.
   // Loud == false is the quiet form behind try_add and the others:
@@ -2123,7 +2117,7 @@ namespace ins::detail
     if (value == 0.0)
       return rational_from_parts(0, 1);
     const auto [num, den] = abs_fraction(value, exact);
-    return rational_from_parts(num, value < 0 ? -static_cast<std::int64_t>(den) : static_cast<std::int64_t>(den));
+    return rational_from_parts(num, with_sign(value < 0, den));
   }
 
   constexpr rational::rational(std::floating_point auto value)
@@ -2220,23 +2214,14 @@ namespace ins::detail
         }
         else
           numerator = a.Num + b.Num;
-
-        rational r;
-        r.Num = numerator;
-        r.Den = a.Den;
-        cancel_gcd(r.Num, r.Den);
-        return ret_t{r};
+        return ret_t{reduced_parts(numerator, a.Den)};
       }
 
       std::uint64_t num{(a.Num > b.Num) ? (a.Num - b.Num) : (b.Num - a.Num)};
       bool          r_neg{a_neg ? (a.Num > b.Num) : (b.Num > a.Num)};
       if (num == 0)
         return ret_t{rational{0}};
-      rational r;
-      r.Num = num;
-      r.Den = with_sign(r_neg, a_ad);
-      cancel_gcd(r.Num, r.Den);
-      return ret_t{r};
+      return ret_t{reduced_parts(num, with_sign(r_neg, a_ad))};
     }
 
     // The common denominator lcm(a_ad, b_ad) = a_ad·(b_ad/g), not a_ad·b_ad:
@@ -2268,13 +2253,7 @@ namespace ins::detail
           const bool                      a_bigger{A2.Hi != B2.Hi ? A2.Hi > B2.Hi : A2.Lo > B2.Lo};
           const limb::pair<std::uint64_t> big{a_bigger ? A2 : B2}, small{a_bigger ? B2 : A2};
           if (big.Hi - small.Hi - (big.Lo < small.Lo ? 1u : 0u) == 0)
-          {
-            rational r;
-            r.Num = big.Lo - small.Lo;
-            r.Den = with_sign(a_neg ? a_bigger : !a_bigger, denominator);
-            cancel_gcd(r.Num, r.Den);
-            return ret_t{r};
-          }
+            return ret_t{reduced_parts(big.Lo - small.Lo, with_sign(a_neg ? a_bigger : !a_bigger, denominator))};
         }
         return ret_t{fail<"rational +: cross-multiplication overflow", Loud>(error::overflow)};
       }
@@ -2301,8 +2280,7 @@ namespace ins::detail
 
       // num and den are both > 0 here, so the constructor's domain and zero checks are dead: assemble and reduce.
       reduce_sum(numerator, denominator, g);
-      return ret_t{rational_from_parts(
-        numerator, a_neg ? -static_cast<std::int64_t>(denominator) : static_cast<std::int64_t>(denominator))};
+      return ret_t{rational_from_parts(numerator, with_sign(a_neg, denominator))};
     }
 
     // numerator == 0 (exact cancellation) cannot happen here:
@@ -2310,8 +2288,7 @@ namespace ins::detail
     std::uint64_t numerator{(A > B) ? (A - B) : (B - A)};
     const bool    r_neg{a_neg ? (A > B) : (B > A)};
     reduce_sum(numerator, denominator, g);
-    return ret_t{rational_from_parts(
-      numerator, r_neg ? -static_cast<std::int64_t>(denominator) : static_cast<std::int64_t>(denominator))};
+    return ret_t{rational_from_parts(numerator, with_sign(r_neg, denominator))};
   }
 
   template <bool Checked, bool Loud = true>
@@ -2338,7 +2315,7 @@ namespace ins::detail
       else
         numerator = a.Num * b.Num;
 
-      return ret_t{rational_from_parts(numerator, r_neg ? std::int64_t{-1} : std::int64_t{1})};
+      return ret_t{rational_from_parts(numerator, with_sign(r_neg, 1))};
     }
 
     cancel_gcd(a.Num, b_ad);
@@ -2393,7 +2370,7 @@ namespace ins::detail
           || mul_overflow(abs_den(a.Den) / g2, b.Num / g1, &den) || !std::in_range<std::int64_t>(den))
         return ret_t{fail<"rational /: numerator or denominator overflow", Loud>(error::overflow)};
       const bool neg{(a.Den < 0) != (b.Den < 0)};
-      return ret_t{rational_from_parts(num, neg ? -static_cast<std::int64_t>(den) : static_cast<std::int64_t>(den))};
+      return ret_t{rational_from_parts(num, with_sign(neg, den))};
     }
     else
       return rational_mul<false>(a, rational_inv(b));
@@ -2610,7 +2587,7 @@ namespace ins::detail
 } // namespace ins::detail
 
 // (detail::rational is the library's own: the raw of a bounded continuous inside and the fast path of exact
-// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, 0.1_q, a / b).)
+// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, "1/3"_q, a / b).)
 
 
 // ======================================================================
@@ -2634,7 +2611,7 @@ namespace ins::detail
 
 namespace ins::detail
 {
-  // The number parser of the _q and _r literals (inside/detail/core.hpp's _q, _r below). It accepts:
+  // The number parser of the literals (inside/detail/core.hpp's _q). It accepts:
   //   integer             5, 1'000
   //   decimal             1.25, .5
   //   decimal scientific  1.5e2, 2.5e-1
@@ -2686,7 +2663,7 @@ namespace ins::detail
     parse_fail Fail;
   };
 
-  // An unsigned number in the grammar of the _q, _r and _g literals, scanned in one pass:
+  // An unsigned number in the grammar of the _q and _g literals, scanned in one pass:
   // the radix and the exponent come back,
   // and each mantissa digit goes to on_digit(d, in_frac, base) (false stops the scan: the builder's overflow).
   // parse_number (64-bit), parse_exact (wide, wide_value.hpp), parse_grid_literal (the _g literal) and stand_in
@@ -2776,7 +2753,7 @@ namespace ins::detail
     return r;
   }
 
-  // An unsigned number in [first, last), in the grammar of the _q and _r literals.
+  // An unsigned number in [first, last), in the literal grammar, as a 64-bit rational (parse_text's).
   constexpr parsed_number parse_number(const char* first, const char* last)
   {
     auto fail = [](parse_fail f) { return parsed_number{rational{}, f}; };
@@ -2870,31 +2847,6 @@ namespace ins::detail
     return sizeof...(Chars) >= 2 && Chars...[0] == '0' && ((Chars == '\'' || (Chars >= '0' && Chars <= '9')) && ...);
   }
 
-  template <char... Chars>
-  consteval rational parse_rational_literal()
-  {
-    constexpr char          src[] = {Chars..., '\0'};
-    constexpr parsed_number r{parse_number(src, src + sizeof...(Chars))};
-    if constexpr (octal_literal<Chars...>())
-      constexpr_error<"_r literal: a leading 0 makes an octal literal; write the number without it">();
-    // (A malformed number is no literal token: only a value can fail.)
-    else if constexpr (r.Fail == parse_fail::numerator_overflow)
-      constexpr_error<"_r literal: numerator overflow">();
-    else if constexpr (r.Fail == parse_fail::denominator_overflow)
-      constexpr_error<"_r literal: denominator overflow">();
-    else if constexpr (r.Fail == parse_fail::hex_fraction_too_long)
-      constexpr_error<"_r literal: hex fraction too long">();
-    else if constexpr (r.Fail == parse_fail::p_exponent_too_large)
-      constexpr_error<"_r literal: p exponent too large">();
-    else if constexpr (r.Fail == parse_fail::p_exponent_denominator_overflow)
-      constexpr_error<"_r literal: p exponent denominator overflow">();
-    else if constexpr (r.Fail == parse_fail::e_exponent_numerator_overflow)
-      constexpr_error<"_r literal: e exponent numerator overflow">();
-    else if constexpr (r.Fail == parse_fail::e_exponent_denominator_overflow)
-      constexpr_error<"_r literal: e exponent denominator overflow">();
-    return r.Value;
-  }
-
   // Text as an optional sign and the number's [First, Slash), with the denominator after Slash when Slash != last.
   struct signed_fraction_text
   {
@@ -2973,9 +2925,12 @@ namespace ins::detail
       return no;
     return {neg ? -v : v, decimals < 0 ? 0 : decimals, true};
   }
-  constexpr std::int64_t power_of_ten(int n) noexcept
+
+  // 10^n in T (n ≤ 18 for an int64, 19 for a uint64).
+  template <class T = std::int64_t>
+  constexpr T power_of_ten(int n) noexcept
   {
-    std::int64_t p{1};
+    T p{1};
     for (int i = 0; i < n; ++i)
       p *= 10;
     return p;
@@ -3013,19 +2968,7 @@ namespace ins::detail
       return std::unexpected{r.Fail >= parse_fail::numerator_overflow ? error::overflow : error::invalid_format};
     return neg ? -r.Value : r.Value;
   }
-
-  template <char... Chars>
-  constexpr rational operator""_r()
-  {
-    return parse_rational_literal<Chars...>();
-  }
 } // namespace ins::detail
-
-namespace ins
-{
-  // The literals (_q, _g) live in the inline namespace literals: using namespace ins::literals brings only them.
-  // (detail::operator""_r, an exact decimal as a detail::rational, is the library's own.)
-} // namespace ins
 
 
 // ======================================================================
@@ -3315,21 +3258,9 @@ namespace ins::detail
       requires raw_integer<T>
     [[nodiscard]] constexpr bool fits() const
     {
-      constexpr bool is_signed = []
-      {
-        if constexpr (std::integral<T>)
-          return std::is_signed_v<T>;
-        else
-          return T::is_signed;
-      }();
-      constexpr int digits = []
-      {
-        if constexpr (std::integral<T>)
-          return std::numeric_limits<T>::digits;
-        else
-          return T::bits - (T::is_signed ? 1 : 0);
-      }();
-      const int bw{bit_width()};
+      constexpr bool is_signed{std::numeric_limits<T>::is_signed};
+      constexpr int  digits{std::numeric_limits<T>::digits};
+      const int      bw{bit_width()};
       if (!Negative)
         return bw <= digits;
       const bool power_of_two{
@@ -3524,9 +3455,14 @@ namespace ins
 } // namespace ins
 namespace ins::detail
 {
-
   template <class T>
   concept big_operand = std::integral<T> || std::same_as<T, rational>;
+
+  // A class other than the exact numbers that converts to the 64-bit rational (an inside: -1.2_q):
+  // a grid number or a big_rational takes that one conversion, so it can be a grid limit or notch.
+  template <class T>
+  concept rational_convertible = std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>
+                              && !std::same_as<T, big_rational> && std::convertible_to<const T&, rational>;
 
   struct big_rational
   {
@@ -3538,11 +3474,7 @@ namespace ins::detail
     constexpr big_rational(T v) noexcept(std::numeric_limits<T>::digits <= 64) : Num{v} {}
     constexpr big_rational(big_int n, big_int d = big_int{1}) : Num{n}, Den{d} { normalize(); }
     constexpr big_rational(const rational& r) : Num{big_int::of_limb(r.Num, r.Den < 0)}, Den{abs_den(r.Den)} {}
-    // Anything else that converts to rational (an inside: -1.2_q) takes that one conversion,
-    // so it can be a grid limit or notch.
-    template <class T>
-      requires(std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>
-               && std::convertible_to<const T&, rational>)
+    template <rational_convertible T>
     constexpr big_rational(const T& v) : big_rational(rational(v)) {}
     constexpr big_rational(std::floating_point auto d) // the exact binary value
     {
@@ -3678,46 +3610,22 @@ namespace ins::detail
     {
       return a <=> big_rational{b};
     }
-    template <big_operand T>
-    friend consteval big_rational operator+(const big_rational& a, const T& b)
-    {
-      return a + big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator+(const T& a, const big_rational& b)
-    {
-      return big_rational{a} + b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator-(const big_rational& a, const T& b)
-    {
-      return a - big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator-(const T& a, const big_rational& b)
-    {
-      return big_rational{a} - b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator*(const big_rational& a, const T& b)
-    {
-      return a * big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator*(const T& a, const big_rational& b)
-    {
-      return big_rational{a} * b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator/(const big_rational& a, const T& b)
-    {
-      return a / big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator/(const T& a, const big_rational& b)
-    {
-      return big_rational{a} / b;
-    }
+    // a op b with an integer or a 64-bit rational on either side, as Self (grid_rational.hpp undefines it).
+#define INSIDE_MIXED_ARITH(Self, op)                           \
+  template <::ins::detail::big_operand T>                      \
+  friend consteval Self operator op(const Self& a, const T& b) \
+  {                                                            \
+    return a op Self{b};                                       \
+  }                                                            \
+  template <::ins::detail::big_operand T>                      \
+  friend consteval Self operator op(const T& a, const Self& b) \
+  {                                                            \
+    return Self{a} op b;                                       \
+  }
+    INSIDE_MIXED_ARITH(big_rational, +)
+    INSIDE_MIXED_ARITH(big_rational, -)
+    INSIDE_MIXED_ARITH(big_rational, *)
+    INSIDE_MIXED_ARITH(big_rational, /)
 
     // The nearest double, by way of the top 64 bits of each part.
     constexpr explicit operator double() const
@@ -3844,11 +3752,7 @@ namespace ins
     constexpr grid_number(const detail::rational& r)
       : grid_number(detail::big_rational{detail::big_int::of_limb(r.Num, r.Den < 0),
                                          detail::big_int{detail::abs_den(r.Den)}}) {}
-    // Anything else that converts to the 64-bit rational (an inside: -1.2_q) takes that one conversion,
-    // so it can be a grid limit.
-    template <class T>
-      requires(std::is_class_v<T> && !std::same_as<T, detail::rational> && !std::same_as<T, grid_number>
-               && !std::same_as<T, detail::big_rational> && std::convertible_to<const T&, detail::rational>)
+    template <detail::rational_convertible T>
     constexpr grid_number(const T& v) : grid_number(detail::rational(v)) {}
     constexpr grid_number(std::floating_point auto d) : grid_number(detail::big_rational{d}) {} // exact
     constexpr grid_number(const detail::big_rational& b)
@@ -4005,46 +3909,11 @@ namespace ins
     {
       return (a <=> b) == 0;
     }
-    template <detail::big_operand T>
-    friend consteval grid_number operator+(const grid_number& a, const T& b)
-    {
-      return a + grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator+(const T& a, const grid_number& b)
-    {
-      return grid_number{a} + b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator-(const grid_number& a, const T& b)
-    {
-      return a - grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator-(const T& a, const grid_number& b)
-    {
-      return grid_number{a} - b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator*(const grid_number& a, const T& b)
-    {
-      return a * grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator*(const T& a, const grid_number& b)
-    {
-      return grid_number{a} * b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator/(const grid_number& a, const T& b)
-    {
-      return a / grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator/(const T& a, const grid_number& b)
-    {
-      return grid_number{a} / b;
-    }
+    INSIDE_MIXED_ARITH(grid_number, +)
+    INSIDE_MIXED_ARITH(grid_number, -)
+    INSIDE_MIXED_ARITH(grid_number, *)
+    INSIDE_MIXED_ARITH(grid_number, /)
+#undef INSIDE_MIXED_ARITH
   };
 } // namespace ins
 
@@ -4158,7 +4027,7 @@ namespace ins::detail
   }
 
   // parse_grid_literal: the exact literal (scan_exact), of any size.
-  // The _g literal, and _q (its point); _r parses the same grammar into the 64-bit rational.
+  // The _g literal, and _q (its point); parse_number reads the same grammar into the 64-bit rational.
   template <char... Chars>
   consteval grid_number parse_grid_literal()
   {
@@ -4175,10 +4044,7 @@ namespace ins::detail
       constexpr_error<"_g/_q literal: digits, a point and an exponent only">();
     return out;
   }
-} // namespace ins::detail
 
-namespace ins::detail
-{
   // The checked builder of per<D> below, so a static_assert here fires at the user's spelling.
   // D is an integer of at least 1, a builtin or a grid number of any size:
   // 1/D as the 64-bit rational where it fits one, else a grid number.
@@ -4213,7 +4079,6 @@ namespace ins
   // 64 bits).
   // Any other exact ratio is the point "N/D"_q (inside/detail/core.hpp):
   // a limit like -1.2_q for -1.2, or another step like ("360/4096"_q).
-  // (The _r literal, an exact decimal or hex value, 0.1_r exactly 1/10, is in inside/detail/number_text.hpp.)
   // Integer steps are plain integers ({{0, 100}, 5}); grid::validate rejects a negative notch however it is spelled.
   template <auto D>
   inline constexpr auto per = detail::make_per<D>();
@@ -4265,14 +4130,6 @@ namespace ins
     [[nodiscard]] constexpr bool divides_evenly(const grid_number& notch) const
     {
       return detail::grid_same_lattice(Upper, Lower, notch);
-    }
-
-    // The span in units of `notch` (the step count of a grid).
-    [[nodiscard]] consteval std::expected<grid_number, error> operator/(const grid_number& notch) const
-    {
-      if (notch == 0)
-        return std::unexpected{error::division_by_zero};
-      return (Upper - Lower) / notch;
     }
   };
 
@@ -4607,10 +4464,7 @@ namespace ins
     {
       return has_any_flag(set, clamp | wrap) || is_checked(set);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // The rounding mode a flag set selects, the ONE precedence every rounding path uses
     // (integer and rational storage, division, math stores).
     // An explicit directional or half-even mode beats round_half_away;
@@ -4630,10 +4484,7 @@ namespace ins
         return round_mode::nearest;
       return round_mode::trunc;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // no_action: zero-overhead default, a store without a hook.
     struct no_action {};
 
@@ -4694,6 +4545,9 @@ namespace ins
     concept wrap_action = is_wrap_action<std::remove_cvref_t<T>>::value;
     template <typename T>
     concept error_action = is_error_action<std::remove_cvref_t<T>>::value;
+    // No clamp or wrap hook (no action, or on_error's): a store takes the endpoint or folds without calling one.
+    template <typename T>
+    concept no_range_hook = !clamp_action<T> && !wrap_action<T>;
 
     // implied_flags<A>: the single source of truth for "this action requires these policy bits".
     // Used by inside::on_*.
@@ -4705,38 +4559,6 @@ namespace ins
     inline constexpr policy_flag implied_flags<on_wrap_t<F>> = wrap;
     template <typename F>
     inline constexpr policy_flag implied_flags<on_error_t<F>> = checked;
-
-    // Pack helpers: let policy_ref and assignment accept Actions... packs.
-    // The `is_*_action` traits are passed as template-template parameters.
-
-    // True if any element of the pack matches the trait.
-    template <template <typename> class Trait, typename... As>
-    inline constexpr bool has_action = (Trait<std::remove_cvref_t<As>>::value || ... || false);
-
-    // pick_action<Trait>(actions...) returns a reference to the first pack element matching the trait;
-    // the callers ask only when has_action says one does.
-    // Conflict diagnostics elsewhere ensure at most one match.
-    template <template <typename> class Trait, typename... As>
-    constexpr auto& pick_action(As&... as)
-    {
-      constexpr std::size_t i = [] // the first match
-      {
-        std::size_t k{0};
-        (void)((Trait<std::remove_cvref_t<As>>::value || (++k, false)) || ...);
-        return k;
-      }();
-      static_assert(i < sizeof...(As));
-      return as...[i];
-    }
-
-    // Same, but operating on a tuple.
-    template <template <typename> class Trait, typename Tuple>
-    constexpr auto& pick_action_in(Tuple& t)
-    {
-      auto& [... as] = t;
-      return pick_action<Trait>(as...);
-    }
-
   } // namespace detail
 } // namespace ins
 
@@ -4777,6 +4599,25 @@ namespace ins
     // The grid is then unbounded, and no inside has it (grid::validate): the operation that forms it is deleted.
     // Fixed, so that every translation unit forms the same types.
     inline constexpr int max_fraction_bits = 1024;
+
+    // gcd(1, lo, hi), the notch grid{lo, hi} derives: 1 / the lcm of the limits' denominators.
+    // In 64 bits while they fit, else as grid numbers.
+    constexpr grid_number derived_notch(const grid_number& lo, const grid_number& hi)
+    {
+      if (lo.fits_rational() && hi.fits_rational())
+      {
+        const auto den = [](const grid_number& x) { return x.Den == 0 ? std::uint64_t{1} : abs_den(x.Den); };
+        const std::uint64_t a{den(lo)}, b{den(hi)}, q{a / std::gcd(a, b)};
+        if (b <= std::uint64_t{std::numeric_limits<std::int64_t>::max()} / q)
+        {
+          grid_number n;
+          n.Num = 1;
+          n.Den = static_cast<std::int64_t>(q * b);
+          return n;
+        }
+      }
+      return gcd(gcd(grid_number{1}, lo), hi);
+    }
   } // namespace detail
 
   // A continuous grid whose values have denominators of at most Value: id<"[0..1] <1000>">.
@@ -4876,7 +4717,7 @@ namespace ins
     {
       check_short_binary(lower);
       check_short_binary(upper);
-      return gcd(gcd(grid_number{1}, to_number(lower)), to_number(upper));
+      return detail::derived_notch(to_number(lower), to_number(upper));
     }
 
     // A floating-point limit is taken as its exact binary value, so 0.1 would derive a 2^-55 notch.
@@ -4887,7 +4728,7 @@ namespace ins
     {
       if constexpr (std::floating_point<T>)
         if (std::is_constant_evaluated() && detail::grid_int{1024} < detail::grid_denominator(grid_number{v}))
-          detail::constexpr_error<"float limit: use _r literal (0.1_r) or give a notch {{lo, hi}, per<D>}; "
+          detail::constexpr_error<"float limit: write it as 0.1_q or give a notch {{lo, hi}, per<D>}; "
                                   "grid{lo, hi} derives a notch from a floating-point limit only down to "
                                   "1/1024 (0.1 is not 1/10 in binary)">();
     }
@@ -5520,25 +5361,6 @@ namespace ins::detail
     }
   };
 
-  // gcd(1, lo, hi), the notch grid{lo, hi} derives: 1 / the lcm of the limits' denominators.
-  // In 64 bits while they fit, else as grid numbers.
-  constexpr grid_number derived_notch(const grid_number& lo, const grid_number& hi)
-  {
-    if (lo.fits_rational() && hi.fits_rational())
-    {
-      const auto den = [](const grid_number& x) { return x.Den == 0 ? std::uint64_t{1} : abs_den(x.Den); };
-      const std::uint64_t a{den(lo)}, b{den(hi)}, q{a / std::gcd(a, b)};
-      if (b <= std::uint64_t{std::numeric_limits<std::int64_t>::max()} / q)
-      {
-        grid_number n;
-        n.Num = 1;
-        n.Den = static_cast<std::int64_t>(q * b);
-        return n;
-      }
-    }
-    return gcd(gcd(grid_number{1}, lo), hi);
-  }
-
   // The words of the flags, in the order the canonical text writes them, and their bits.
   struct id_flag
   {
@@ -5885,11 +5707,16 @@ namespace ins::detail
           break;
       if (end == text.size())
         return stop(r.At, "']' to close the unit");
-      std::size_t ub{first}, ue{end}; // (by index: a sanitized build rejects pointer arithmetic across views)
-      while (ub < ue && text[ub] == ' ')
-        ++ub;
-      while (ue > ub && text[ue - 1] == ' ')
-        --ue;
+      // [b, e) without the spaces around it (by index: a sanitized build rejects pointer arithmetic across views).
+      const auto trim = [&](std::size_t& b, std::size_t& e)
+      {
+        while (b < e && text[b] == ' ')
+          ++b;
+        while (e > b && text[e - 1] == ' ')
+          --e;
+      };
+      std::size_t ub{first}, ue{end};
+      trim(ub, ue);
       if (ub == ue)
         return stop(first, "a unit");
       s.Unit   = text.substr(ub, ue - ub);
@@ -5906,10 +5733,7 @@ namespace ins::detail
         if (ke == text.size())
           return stop(r.At, "'}' to close the kind");
         std::size_t b{kb}, e{ke};
-        while (b < e && text[b] == ' ')
-          ++b;
-        while (e > b && text[e - 1] == ' ')
-          --e;
+        trim(b, e);
         if (b == e)
           return stop(kb, "a kind (none, any, or kinds: height, length*duration)");
         s.Kind   = text.substr(b, e - b);
@@ -6199,10 +6023,7 @@ namespace ins
       return diag_text{} << "inside: id<\"" << text << "\">: expected " << s.Expected << " at "
                          << grid_number{s.Stop} << " (\"" << text.substr(0, s.Stop) << "\" read)";
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // The text of a value literal, "42 [1..100)"_q (inside/detail/core.hpp): a number, as id's text reads one,
     // then the text of its type, or nothing for the point. A plain class, so the literal deduces nothing.
     // A number that does not read keeps the whole text in Key, with the mark, and NumberOk false.
@@ -6331,10 +6152,7 @@ namespace ins
     // B's policy without a cursor's mark: the policy its values and its results carry.
     template <class B>
     inline constexpr policy_flag value_policy = policy_of<B> & ~cursor_marker;
-  } // namespace detail
 
-  namespace detail
-  {
     // The policy of an arithmetic result (and of the common type): the one both operands share,
     // where a default-policy point (0_q, std::cw<0>) is neutral, so (a + 0_q) / 2_q rounds as a / 2_q does.
     // Different policies give the default. A cursor's marker never carries over.
@@ -6371,6 +6189,14 @@ namespace ins
 
   namespace detail
   {
+    // B stores any value without a range failure: its policy is unchecked, clamps or wraps.
+    template <insidable B>
+    inline constexpr bool stores_any_value = !is_checked(policy_of<B>) || has_any_flag(policy_of<B>, clamp | wrap);
+
+    // The largest magnitude of B's values: max(|Lower|, |Upper|).
+    template <insidable B>
+    inline constexpr grid_number abs_bound = abs(lower_of<B>) < abs(upper_of<B>) ? abs(upper_of<B>) : abs(lower_of<B>);
+
     // The same as 64-bit rationals, for the paths that work in 64 bits (the integer fast paths, the math engines).
     // A grid number past 64 bits fails the build here, never truncates.
     template <insidable B>
@@ -6429,9 +6255,6 @@ namespace ins
       else
         return v;
     }
-
-    // The zero test of a rational divisor: rational stores zero as {0, 1}, so Num == 0 catches it.
-    [[nodiscard]] constexpr bool is_canonical_zero(const rational& v) { return v.Num == 0; }
 
     // From the grid, not B::raw_type: the storage traits are read inside B's own definition, where B is incomplete.
     template <insidable B>
@@ -6509,22 +6332,13 @@ namespace ins
         {
           if consteval
           {
-#if INSIDE_HAS_EXCEPTIONS
-            raise(code, store_failure_message(code));
-#else
-            store_constexpr_error(code);
-#endif
+            store_failure(code);
           }
           raise(code);
         }
       }
     };
 
-    call_policy(error&) -> call_policy<none, error_ref>;
-  } // namespace detail
-
-  namespace detail
-  {
     // Whether T is a call_policy: the free functions use it so P never binds an action tag.
     template <typename T>
     inline constexpr bool is_policy_v = false;
@@ -6535,18 +6349,20 @@ namespace ins
     template <typename T>
     concept policy_like = is_policy_v<std::remove_cvref_t<T>>;
 
+    // A call's one-shot policy: a flag (clamp, round_ceil) or a call_policy (make_policy<F>(ec)).
+    template <typename T>
+    concept one_shot_policy = flag_like<T> || policy_like<T>;
+
     // policy_of<call_policy<F, E>> is F,
     // so the value+policy constructor and policy_ref's conversion fold the call's flags into their
     // inside_assignable check: a one-shot clamp or rounding relaxes the constraint it enables.
     template <policy_flag F, typename E>
     inline constexpr policy_flag policy_of_impl<call_policy<F, E>> = F;
 
-    // Whether a policy carries an ins::error&:
+    // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)):
     // the free functions then report a failure into it as well as returning the std::unexpected.
-    template <typename T>
-    inline constexpr bool uses_error_ref = false;
-    template <policy_flag F>
-    inline constexpr bool uses_error_ref<call_policy<F, error_ref>> = true;
+    template <typename Pol>
+    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
   } // namespace detail
 
   template <policy_flag F = detail::none>
@@ -6564,23 +6380,20 @@ namespace ins
   namespace detail
   {
     // The zero-divisor result of division and modulo: the error, also set in an error& policy.
-    template <insidable Result, typename P>
+    template <typename Result, typename P>
     constexpr std::expected<Result, error> report_or_unexpected(P&& policy, error code)
     {
-      if constexpr (uses_error_ref<std::remove_cvref_t<P>>)
+      if constexpr (reports_into_errc<P>)
         policy.report(code);
       return std::unexpected{code};
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // A call's one-shot policy (a named flag, or a call_policy from make_policy) as a call_policy with the flags O,
     // keeping its error& if it has one.
     template <policy_flag O, class Pol>
     constexpr auto with_flags(Pol&& pol)
     {
-      if constexpr (uses_error_ref<std::remove_cvref_t<Pol>>)
+      if constexpr (reports_into_errc<Pol>)
         return call_policy<O, error_ref>{pol.Code};
       else
         return call_policy<O, empty_ref>{};
@@ -6802,17 +6615,16 @@ namespace ins::detail
   inline constexpr bool integer_notch =
     grid_denominator(G.Notch) == grid_int{1} && G.Notch != 0 && grid_denominator(G.Lower) == grid_int{1};
 
+  // Every value an integer: an integer lattice or an integer point (see integer_limits below).
+  template <grid G>
+  inline constexpr bool integer_grid =
+    integer_notch<G> || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1});
+  template <insidable B>
+  inline constexpr bool integer_lattice = integer_grid<grid_of<B>>;
+
   // An index grid: every value an integer from 0 up, within int64.
   template <grid G>
-  inline constexpr bool index_shaped =
-    (integer_notch<G>
-     || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1}))
-    && !(G.Lower < 0) && fits_int64(G.interval());
-
-  // Every value an integer: an integer lattice or an integer point (see integer_limits below).
-  template <insidable B>
-  inline constexpr bool integer_lattice =
-    integer_notch<grid_of<B>> || (lower_of<B> == upper_of<B> && grid_denominator(lower_of<B>) == grid_int{1});
+  inline constexpr bool index_shaped = integer_grid<G> && !(G.Lower < 0) && fits_int64(G.interval());
 
   // Only the type conversion, no change of value representation.
   template <insidable B>
@@ -6889,12 +6701,7 @@ namespace ins::detail
         return no;
       // Mag, a bound on every in-range |value| plus one: ⌈max(|Lower|, |Upper|)⌉ + 1, from the grid numbers
       // (|Lower| may be 2^63, past an int64 ceiling).
-      constexpr grid_int mag_g = []
-      {
-        const grid_number a{abs(lower_of<L>)}, b{abs(upper_of<L>)};
-        const grid_number m{a < b ? b : a};
-        return floor_quotient(m, grid_number{1}) + grid_int{2}; // ≥ the ceiling + 1
-      }();
+      constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}}; // ≥ the ceiling + 1
       if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
         return no;
       const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
@@ -7150,13 +6957,10 @@ namespace ins::detail
   template <insidable B, typename P, policy_flag F>
   inline constexpr bool uses_flag = has_flag(policy_of<B>, F) || plain_t<P>::test(F);
 
-  // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P.
+  // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P
+  // (each mode carries snap, so a mode is never split across the two).
   template <insidable L, typename P>
-  inline constexpr round_mode rounding_for = uses_flag<L, P, round_floor>     ? round_mode::floor
-                                           : uses_flag<L, P, round_ceil>      ? round_mode::ceil
-                                           : uses_flag<L, P, round_half_even> ? round_mode::half_even
-                                           : uses_flag<L, P, round_half_away> ? round_mode::nearest
-                                           : round_mode::trunc;
+  inline constexpr round_mode rounding_for = rounding_of(policy_of<L> | plain_t<P>::Flags);
 
   // The lattice index of Lower, ⌊Lower/Notch⌋, slot_base on an anchored grid.
   // Its parity plus an offset's says which lattice points are even.
@@ -7164,6 +6968,15 @@ namespace ins::detail
   inline constexpr grid_int lower_index_wide = notched<B> ? floor_quotient(lower_of<B>, notch_of<B>) : grid_int{0};
   template <insidable B>
   inline constexpr bool lower_index_odd = (lower_index_wide<B>.template truncate_to<std::uint64_t>() & 1) != 0;
+
+  // Whether the offset index q + r/den (0 ≤ r < den) rounds up onto L's lattice by mode m:
+  // the tie and sign rules in value space (negative: the value's sign), ties to even by the value index's parity.
+  template <insidable L, std::integral Q>
+  [[nodiscard]] [[gnu::always_inline]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q,
+                                                                        std::uint64_t r, std::uint64_t den) noexcept
+  {
+    return rounds_up(m, negative, classify_remainder(m, r, den), ((q & 1) != 0) != lower_index_odd<L>);
+  }
 
   // A double onto a lattice whose values times K stay below 2^51 (2^62 for a power-of-two K),
   // with K, S, M the Q-format's K, 1, Lower·K or the lattice codec's:
@@ -7199,12 +7012,7 @@ namespace ins::detail
       else
         return no;
       // every in-range |v|·K below 2^51
-      constexpr grid_int mag_g = []
-      {
-        const grid_number a{abs(lower_of<L>)}, b{abs(upper_of<L>)};
-        const grid_number mm{a < b ? b : a};
-        return floor_quotient(mm, grid_number{1}) + grid_int{2};
-      }();
+      constexpr grid_int mag_g{floor_quotient(abs_bound<L>, grid_number{1}) + grid_int{2}};
       if constexpr (!(mag_g < grid_int{std::int64_t{1} << 62}))
         return no;
       const std::uint64_t mag{static_cast<std::uint64_t>(mag_g)};
@@ -7252,10 +7060,7 @@ namespace ins::detail
       const bool whole{static_cast<double>(pf) == p}; // p an integer
       pf -= whole && e < 0;                           // ⌊v·K⌋
       const bool         frac{!whole || e != 0};      // v·K not an integer
-      const std::int64_t a{pf - c.M};
-      std::int64_t       q{a / c.S}, mm{a % c.S};
-      if (mm < 0)
-        mm += c.S, --q;
+      const auto [q, mm] = floor_divmod(pf - c.M, c.S);
       const bool rest{frac || mm != 0};
       const bool up{M == round_mode::ceil ? rest : M == round_mode::trunc ? rest && v < 0 : false};
       return {q + up, !rest};
@@ -7296,10 +7101,7 @@ namespace ins::detail
       }
       // The offset (v·K − M)/S: q = ⌊(pf − M)/S⌋, rounded up or not by the remainder r = (pf − M) mod S + t
       // against S/2, in value space (the value's sign, the value index's parity), as round_split.
-      const std::int64_t a{pf - c.M};
-      std::int64_t       q{a / c.S}, mm{a % c.S};
-      if (mm < 0)
-        mm += c.S, --q;
+      const auto [q, mm] = floor_divmod(pf - c.M, c.S);
       const bool      exact{mm == 0 && t == remainder_class::zero};
       remainder_class r;
       if (exact)
@@ -7347,7 +7149,7 @@ namespace ins::detail
       // q − k = r/d in [0, 1): the remainder of q's numerator, by integers.
       const std::uint64_t d{abs_den(q.Den)}, t{q.Num % d};
       const std::uint64_t r{q.Den < 0 && t != 0 ? d - t : t};
-      return {k, rounds_up(m, negative, classify_remainder(m, r, d), ((k.Num & 1) != 0) != lower_index_odd<L>)};
+      return {k, lattice_rounds_up<L>(m, negative, k.Num, r, d)};
     }
   }
 
@@ -7455,7 +7257,7 @@ namespace ins::detail
       using W = wide_uint<limbs_for_bits(64 + std::max(cn.bit_width(), cd.bit_width()))>;
       negative = W{q * den + r} * static_cast<W>(cd) < static_cast<W>(cn) * W{den};
     }
-    return q + rounds_up(m, negative, classify_remainder(m, r, den), ((q & 1) != 0) != lower_index_odd<L>);
+    return q + lattice_rounds_up<L>(m, negative, q, r, den);
   }
 
   // Round the non-negative offset quotient q + r/den (q, r from one division of the offset by den ≥ 1, r < den)
@@ -7480,7 +7282,7 @@ namespace ins::detail
       constexpr std::uint64_t bound{mneg.negative() || far_below ? std::uint64_t{0}
                                                                  : static_cast<std::uint64_t>(mneg)};
       const bool              negative{far_below || q < bound};
-      return q + rounds_up(mode, negative, classify_remainder(mode, r, den), ((q & 1) != 0) != lower_index_odd<L>);
+      return q + lattice_rounds_up<L>(mode, negative, q, r, den);
     }
   }
 
@@ -7509,12 +7311,7 @@ namespace ins::detail
     requires signed_slots_fit<L>
   [[nodiscard]] constexpr std::int64_t round_signed_slot(std::int64_t num, std::int64_t den) noexcept
   {
-    std::int64_t q{num / den}, r{num % den};
-    if (r < 0)
-    {
-      --q;
-      r += den;
-    }
+    const auto [q, r] = floor_divmod(num, den);
     if (r == 0)
       return q;
     constexpr round_mode   m{rounding_for<L, P>};
@@ -7529,8 +7326,7 @@ namespace ins::detail
         negative = W{static_cast<std::uint64_t>(r)} * static_cast<W>(fd)
                  < static_cast<W>(fn) * W{static_cast<std::uint64_t>(den)};
       }
-    const auto ur{static_cast<std::uint64_t>(r)}, ud{static_cast<std::uint64_t>(den)};
-    return q + rounds_up(m, negative, classify_remainder(m, ur, ud), ((q & 1) != 0) != lower_index_odd<L>);
+    return q + lattice_rounds_up<L>(m, negative, q, static_cast<std::uint64_t>(r), static_cast<std::uint64_t>(den));
   }
 
   // Defined in assignment.hpp.
@@ -7652,9 +7448,14 @@ namespace ins
       || (values_in_range<L, R, policy_of<L> | P>()
           && (has_flag(policy_of<L> | P, snap) || values_on_lattice<L, R>()));
 
-    // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)).
-    template <typename Pol>
-    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
+    // A store under a call's one-shot policy Pol runs on L's twin under Pol's flags over L's (override_flags):
+    // the same grid, so the raw carries over. It is proven there by the grids, or Pol reports into an error&.
+    template <typename L, typename Pol>
+    inline constexpr policy_flag flags_with = override_flags(policy_of<L>, policy_of<Pol>);
+    template <typename L, typename Pol>
+    using twin_with = with_flags_t<L, flags_with<L, Pol>>;
+    template <typename L, typename R, typename Pol>
+    concept store_proven_with = store_proven<twin_with<L, Pol>, R, flags_with<L, Pol>> || reports_into_errc<Pol>;
 
     // R's notch for a diagnostic (0 for a non-inside, which never fails there).
     template <typename R>
@@ -7675,6 +7476,13 @@ namespace ins
   template <typename L, typename R, policy_flag P = checked>
   concept inside_assignable =
     detail::numeric<R> && detail::assign_intervals_ok<L, R, P> && detail::assign_notch_ok<L, R, P>;
+
+  namespace detail
+  {
+    // R assigns to L under a call's one-shot policy Pol (store_proven_with's twin).
+    template <typename L, typename R, typename Pol>
+    concept assignable_with = inside_assignable<twin_with<L, Pol>, R, flags_with<L, Pol>>;
+  } // namespace detail
 
   // Diagnostic helper: instantiating `inside_assignable_why<L,R,P>` fires a named static_assert per failed clause,
   // with the two grids' intervals and notches.
@@ -7778,8 +7586,10 @@ namespace ins::detail
     return {-a.Num, a.Den};
   }
 
-  template <std::size_t K = exact_min_limbs>
-  constexpr wide_rational<K> exact_of(rational r) noexcept
+  // A rational, or a grid number (a limit or a notch, of any size), as an exact value.
+  template <std::size_t K = exact_min_limbs, class R>
+    requires std::same_as<R, rational> || std::same_as<R, grid_number>
+  constexpr wide_rational<K> exact_of(const R& r) noexcept
   {
     return {static_cast<wide_sint<K>>(grid_numerator(r)), static_cast<wide_sint<K>>(grid_denominator(r))};
   }
@@ -7788,13 +7598,6 @@ namespace ins::detail
   constexpr wide_rational<K> exact_of(T v) noexcept
   {
     return {wide_sint<K>{v}, wide_sint<K>{1}};
-  }
-
-  // A grid number (a limit or a notch, of any size) as an exact value.
-  template <std::size_t K>
-  constexpr wide_rational<K> exact_of_grid(const grid_number& r) noexcept
-  {
-    return {static_cast<wide_sint<K>>(grid_numerator(r)), static_cast<wide_sint<K>>(grid_denominator(r))};
   }
 
   // a / b for grid numbers, known at compile time to be an integer.
@@ -7862,7 +7665,7 @@ namespace ins::detail
     constexpr std::size_t K{exact_limbs<B>};
     using I = wide_sint<K>;
     if constexpr (point_storage<B>)
-      return exact_of_grid<K>(lower_of<B>);
+      return exact_of<K>(lower_of<B>);
     else if constexpr (rational_storage<B>)
       return exact_of<K>(b.raw());
     else if constexpr (fraction_storage<B>)
@@ -7871,7 +7674,7 @@ namespace ins::detail
       return wide_rational<K>{value_index<I>(b) * static_cast<I>(grid_numerator(notch_of<B>)),
                               static_cast<I>(grid_denominator(notch_of<B>))};
     else // an unanchored index raw: Lower + raw·Notch over their common denominator
-      return exact_of_grid<K>(lower_of<B>)
+      return exact_of<K>(lower_of<B>)
            + wide_rational<K>{static_cast<I>(b.raw()) * static_cast<I>(grid_numerator(notch_of<B>)),
                               static_cast<I>(grid_denominator(notch_of<B>))};
   }
@@ -8310,7 +8113,7 @@ namespace ins::detail
     else
     {
       // The offset (f − Lower)/Notch rounded in value space (rounds_up).
-      const wide_rational<KK> o{g + -exact_of_grid<KK>(lower_of<L>)};
+      const wide_rational<KK> o{g + -exact_of<KK>(lower_of<L>)};
       const I                 n{o.Num * static_cast<I>(grid_denominator(notch_of<L>))};
       const I                 d{o.Den * static_cast<I>(grid_numerator(notch_of<L>))}; // > 0 (Den > 0)
       const auto [q, r] = floor_divmod(n, d);
@@ -8385,7 +8188,7 @@ namespace ins::detail
       if constexpr (zero)
         return {};
       else
-        return raw_t<B>{exact_of_grid<continuous_limbs<grid_of<B>>>(lower_of<B>)};
+        return raw_t<B>{exact_of<continuous_limbs<grid_of<B>>>(lower_of<B>)};
     }
     else if constexpr (zero)
       return raw_of_slot<B>(-slot_base<B>);
@@ -8468,6 +8271,9 @@ namespace ins::detail
   }();
 
   // x's value in Units, an integer: the unit divides x's notch and Lower, or x's value for a point.
+  // W holds every value involved, or is the wrapping work type (wrap_work_t), where they count modulo 2^bits:
+  // a constant of the grids enters as truncate_to<W>, the exact value when it fits and its residue when it does
+  // not (a point 2^99 plus an inside on [0, 9]: the sum's index is exact however the terms wrapped).
   template <typename W, grid_number Unit, insidable X>
   constexpr W value_in_units(const X& x) noexcept
   {
@@ -8475,7 +8281,7 @@ namespace ins::detail
     if constexpr (point_grid<X>)
     {
       constexpr grid_int q{exact_quotient(lower_of<X>, Unit)};
-      return static_cast<W>(q);
+      return q.truncate_to<W>();
     }
     else if constexpr (!anchored<X>)
     {
@@ -8487,7 +8293,7 @@ namespace ins::detail
       {
         using U = std::make_unsigned_t<W>;
         return static_cast<W>(static_cast<U>(base.truncate_to<W>())
-                              + static_cast<U>(x.raw()) * static_cast<U>(static_cast<W>(scale)));
+                              + static_cast<U>(x.raw()) * static_cast<U>(scale.truncate_to<W>()));
       }
       else
         return static_cast<W>(base) + static_cast<W>(x.raw()) * static_cast<W>(scale);
@@ -8498,7 +8304,7 @@ namespace ins::detail
       if constexpr (scale == grid_int{1})
         return value_index<W>(x);
       else
-        return value_index<W>(x) * static_cast<W>(scale);
+        return value_index<W>(x) * scale.truncate_to<W>();
     }
   }
 
@@ -8834,7 +8640,7 @@ namespace ins::detail
   constexpr auto infinite_clamp_overshoot(bool negative)
   {
     using T = clamp_overshoot_t<L, R>;
-    return exact_value_result<T>(exact_of_grid<exact_limbs<T>>(negative ? lower_of<T> : upper_of<T>));
+    return exact_value_result<T>(exact_of<exact_limbs<T>>(negative ? lower_of<T> : upper_of<T>));
   }
 
   // The on_wrap carry is an inside whose grid holds every carry the source kind can produce,
@@ -8979,12 +8785,12 @@ namespace ins::detail
       // A continuous grid past 64 bits: the value itself, reduced, when it lies within the limits.
       // (The raw is sized from the limits and the bound, so an in-range value on the bound always fits.)
       constexpr std::size_t   KK{std::max(K, exact_limbs<L>)};
-      const wide_rational<KK> lo{exact_of_grid<KK>(lower_of<L>)}, hi{exact_of_grid<KK>(upper_of<L>)};
+      const wide_rational<KK> lo{exact_of<KK>(lower_of<L>)}, hi{exact_of<KK>(upper_of<L>)};
       auto store = [&](const wide_rational<KK>& x)
       {
         // A denominator past the bound is off the grid:
         // rounded onto it under a rounding policy, else rounding_error.
-        constexpr wide_rational<KK> bound{exact_of_grid<KK>(grid_of<L>.MaxDenominator)};
+        constexpr wide_rational<KK> bound{exact_of<KK>(grid_of<L>.MaxDenominator)};
         if (bound.Num < reduced(x).Den) [[unlikely]]
         {
           if constexpr (uses_flag<L, P, snap>)
@@ -9045,7 +8851,7 @@ namespace ins::detail
         }
         if (!r)
         {
-          const wide_rational<KK> lo{exact_of_grid<KK>(lower_of<L>)}, hi{exact_of_grid<KK>(upper_of<L>)};
+          const wide_rational<KK> lo{exact_of<KK>(lower_of<L>)}, hi{exact_of<KK>(upper_of<L>)};
           const bool              low{x < lo};
           if (!low && !(hi < x))
           {
@@ -9087,7 +8893,7 @@ namespace ins::detail
           // (the step count is 0).
           constexpr std::size_t KP{std::max(K, exact_limbs<L>)};
           using W = wide_sint<KP>;
-          const auto c{wide_rational<KP>{v} <=> exact_of_grid<KP>(lower_of<L>)};
+          const auto c{wide_rational<KP>{v} <=> exact_of<KP>(lower_of<L>)};
           return exact_index_result<KP>{c < 0 ? W{-1} : W{c > 0 ? 1 : 0}, true};
         }
         else
@@ -9105,8 +8911,8 @@ namespace ins::detail
         if (!slot.Exact)
         {
           const wide_rational<KK> x{v};
-          low = x < exact_of_grid<KK>(lower_of<L>);
-          out = low || exact_of_grid<KK>(upper_of<L>) < x;
+          low = x < exact_of<KK>(lower_of<L>);
+          out = low || exact_of<KK>(upper_of<L>) < x;
         }
       if (out) [[unlikely]]
       {
@@ -9119,7 +8925,7 @@ namespace ins::detail
                 {
                   // The overshoot rhs − bound, shaped like the builtin paths'.
                   const auto over{v + wide_rational<KK>{I{-1}, I{1}}
-                                        * exact_of_grid<KK>(low ? lower_of<L> : upper_of<L>)};
+                                        * exact_of<KK>(low ? lower_of<L> : upper_of<L>)};
                   action.Fn(lhs, make_clamp_overshoot<L, R>(over));
                 }
               },
@@ -9316,31 +9122,19 @@ namespace ins::detail
         {
           // Past a limit: a clamp stores the endpoint (rounding first would land there too);
           // a wrap folds an exact slot.
-          if constexpr (uses_flag<L, P, clamp> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>)
+          if constexpr (uses_flag<L, P, clamp> && no_range_hook<A>)
           {
             lhs = L::from_raw(endpoint_raw<L>(n < nlo), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, wrap> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && codec_fold<L>)
+          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && codec_fold<L>)
           {
             // n and n + S·period land on the same slot: reduce n by j whole S·periods first.
             // The slot (n·K − M)/S moves by j·period·K, a whole number of periods, so the fold is the same;
             // a rounding takes n's sign and the parity of the unreduced floor.
             constexpr std::int64_t np{c.S * slot_period<L>};
-            std::int64_t           j{n / np}, nr{n % np};
-            if (nr < 0)
-            {
-              nr += np;
-              --j;
-            }
-            const std::int64_t onum{nr * c.K - c.M};
-            std::int64_t       q{onum / c.S}, r{onum % c.S};
-            if (r < 0)
-            {
-              r += c.S;
-              --q;
-            }
+            const auto [j, nr] = floor_divmod(n, np);
+            auto [q, r]        = floor_divmod(nr * c.K - c.M, c.S);
             if (r == 0)
             {
               lhs = L::from_raw(raw_from_offset<L>(fold_slot<L>(q)), unsafe);
@@ -9397,7 +9191,7 @@ namespace ins::detail
                   if (handle_out_of_range(lhs, rhs, policy, action))
                     return lhs;
                 }
-                else if constexpr (q_format_fold<L, R> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
+                else if constexpr (q_format_fold<L, R> && no_range_hook<A>
                                    && (uses_flag<L, P, clamp> || uses_flag<L, P, wrap>))
                 {
                   // A 1/K notch over integer limits: the clamp is an endpoint,
@@ -10363,14 +10157,12 @@ namespace ins::detail
             lhs = L::from_raw(static_cast<raw_t<L>>(raw), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, clamp> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && !wide_valued<L>)
+          else if constexpr (uses_flag<L, P, clamp> && no_range_hook<A> && !wide_valued<L>)
           {
             lhs = L::from_raw(endpoint_raw<L>(raw < static_cast<W>(raw_lo_exact<L>)), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, wrap> && !clamp_action<plain_t<A>> && !wrap_action<plain_t<A>>
-                             && !wide_valued<L>
+          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && !wide_valued<L>
                              && max_index_of<L> < std::uint64_t{std::numeric_limits<std::int64_t>::max()})
           {
             // A wrap folds the slot raw − raw_lo (the period fits int64):
@@ -10528,7 +10320,7 @@ namespace ins::detail
     const big_rational    v{g.big()};
     auto limbs = [](const big_int& x) { return x.Size != 0 ? x.Size : std::size_t{1}; };
     if (limbs(v.Num) < K && limbs(v.Den) < K) [[likely]]
-      return assign_exact<rational>(lhs, exact_of_grid<K>(g), policy, no_action{});
+      return assign_exact<rational>(lhs, exact_of<K>(g), policy, no_action{});
     if (!v.is_integer())
     {
       no_action none;
@@ -10536,8 +10328,8 @@ namespace ins::detail
       return lhs;
     }
     const wide_rational<K> one{wide_sint<K>{1}, wide_sint<K>{1}};
-    const wide_rational<K> past{v.Num.negative() ? exact_of_grid<K>(lower_of<L>) + -one
-                                                 : exact_of_grid<K>(upper_of<L>) + one};
+    const wide_rational<K> past{v.Num.negative() ? exact_of<K>(lower_of<L>) + -one
+                                                 : exact_of<K>(upper_of<L>) + one};
     return assign_exact<rational>(lhs, past, policy, no_action{});
   }
 } // namespace ins::detail
@@ -10546,45 +10338,28 @@ namespace ins::detail
 
 // policy_ref and policy_buffer, the proxies that b.with<F>(), b.on_error(ec) and on_*() return
 // (inside/detail/core.hpp): an inside (by reference, or owned for a temporary) with a call_policy<…>
-// and a tuple of on_* actions.
-// Stores and compound ops go through them, which routes each action to the right callback at the right stage.
+// and at most one on_* action A (no_action for with<F>() and on_error(ec)).
+// Stores and compound ops go through them, which routes the action to its callback at the right stage.
 namespace ins
 {
-  // policy_ref is variadic in actions
-  // (it stores std::tuple<As...>: an on_* hook gives one, a policy override none),
-  // and picks the matching action per call path, so assignment keeps its single-A signature.
   namespace detail
   {
-    // The one assignment-time action among actions (at most one such tag is present), or no_action.
-    template <typename... As>
-    constexpr decltype(auto) assignment_action(std::tuple<As...>& actions)
-    {
-      if constexpr (has_action<is_clamp_action, As...>)
-        return pick_action_in<is_clamp_action>(actions);
-      else if constexpr (has_action<is_wrap_action, As...>)
-        return pick_action_in<is_wrap_action>(actions);
-      else if constexpr (has_action<is_error_action, As...>)
-        return pick_action_in<is_error_action>(actions);
-      else
-        return no_action{};
-    }
-
-    // The shared assignment dispatch: src stored into dst under the policy and that action.
+    // The shared assignment dispatch: src stored into dst under the policy and the action.
     // It backs policy_ref (dst is the wrapped inside) and policy_buffer (dst is a fresh target),
     // so the store logic lives in one place.
-    template <insidable Dst, numeric C, typename P, typename... As>
-    constexpr Dst& dispatch_assign(Dst& dst, const C& src, P& policy, std::tuple<As...>& actions)
+    template <insidable Dst, numeric C, typename P, typename A>
+    constexpr Dst& dispatch_assign(Dst& dst, const C& src, P& policy, A& action)
     {
-      return assignment<Dst, C>::assign(dst, src, policy, assignment_action(actions));
+      return assignment<Dst, C>::assign(dst, src, policy, action);
     }
 
     // The same into a fresh Target, the value read-out of policy_ref and policy_buffer.
     // A failed store (error&, on_error) leaves it at its default value (0, or Lower), not garbage.
-    template <insidable Target, numeric C, typename P, typename... As>
-    constexpr Target dispatch_new(const C& src, P& policy, std::tuple<As...>& actions)
+    template <insidable Target, numeric C, typename P, typename A>
+    constexpr Target dispatch_new(const C& src, P& policy, A& action)
     {
       Target r{};
-      dispatch_assign(r, src, policy, actions);
+      dispatch_assign(r, src, policy, action);
       return r;
     }
 
@@ -10595,9 +10370,9 @@ namespace ins
     // with policy_ref's constrained conversion, so it stays SFINAE-friendly.
     // A proxy store of a C into B is proven by the grids under the proxy's flags, or has a channel:
     // an error& policy or an on_error hook.
-    template <insidable B, typename C, typename P, typename... As>
+    template <insidable B, typename C, typename P, typename A>
     inline constexpr bool proxy_store_ok =
-      store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_errc<P> || has_action<is_error_action, As...>;
+      store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_errc<P> || error_action<A>;
 
     // A builtin integer that stands for a number: no bool, no character type.
     // An index converts to one (core.hpp), and a compound assignment takes one.
@@ -10664,48 +10439,45 @@ namespace ins
       }
     };
 
-    template <insidable B, typename P, typename... As>
+    template <insidable B, typename P, typename A = no_action>
     struct policy_buffer
     {
-      B                                       Owned;
-      P                                       Policy;
-      [[no_unique_address]] std::tuple<As...> Actions;
+      B                       Owned;
+      P                       Policy;
+      [[no_unique_address]] A Action;
 
       template <insidable Target>
-        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, As...>
+        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
       constexpr operator Target()
       {
-        return dispatch_new<Target>(Owned, Policy, Actions);
+        return dispatch_new<Target>(Owned, Policy, Action);
       }
     };
 
-    template <insidable B, typename P, typename... As>
+    template <insidable B, typename P, typename A = no_action>
     struct policy_ref
     {
-      // (At most one action: each on_* hook makes a ref with its own.)
       B& Ref;
       P  Policy;
-      // [[no_unique_address]] matters: each captureless action lambda is an empty type,
-      // which the tuple would pad to a byte without it.
-      // With it, a policy_ref<B, P> with no actions is as large as policy_ref<B, P, no_action>.
-      [[no_unique_address]] std::tuple<As...> Actions;
+      // [[no_unique_address]]: a captureless action lambda, and no_action, take no room.
+      [[no_unique_address]] A Action;
 
       // Stores go through dispatch_assign under this ref's Policy and actions:
       // into Ref for operator=, into a fresh target for the conversion below,
       // so a one-shot rounding can be read out as a value ((a * b).with<round_toward_zero>()).
       template <numeric C>
-        requires proxy_store_ok<B, C, P, As...>
+        requires proxy_store_ok<B, C, P, A>
       constexpr B& operator=(const C& other)
       {
-        return dispatch_assign(Ref, other, Policy, Actions);
+        return dispatch_assign(Ref, other, Policy, Action);
       }
       // A constant the grids cannot prove: checked while compiling (above).
       constexpr B& operator=(const constant_value<B, policy_of<B> | plain_t<P>::Flags>& c)
       {
-        return c.visit([&](const auto& v) -> B& { return dispatch_assign(Ref, v, Policy, Actions); });
+        return c.visit([&](const auto& v) -> B& { return dispatch_assign(Ref, v, Policy, Action); });
       }
       template <insidable C>
-        requires(!proxy_store_ok<B, C, P, As...>)
+        requires(!proxy_store_ok<B, C, P, A>)
       B& operator=(const C&) = delete (INSIDE_WHY_proxy_unproven);
 
       // The value read-out: a one-shot policy ref converts to any inside the assignment could satisfy,
@@ -10713,10 +10485,10 @@ namespace ins
       // So `Target t = (a * b).with<round_toward_zero>();` and `return (a * b).with<round_toward_zero>();` compile.
       // Constrained, so the proxy stays SFINAE-friendly (no over-broad convertibility).
       template <insidable Target>
-        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, As...>
+        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
       constexpr operator Target()
       {
-        return dispatch_new<Target>(Ref, Policy, Actions);
+        return dispatch_new<Target>(Ref, Policy, Action);
       }
 
       // A std::expected is never stored implicitly, through a proxy either:
@@ -10730,12 +10502,12 @@ namespace ins
       // The value an op's result holds (an expected's value type) assigns back.
       template <typename R>
       static constexpr bool stores_back = inside_assignable<B, detail::unwrap_t<R>, policy_of<B> | policy_of<P>>
-                                       && proxy_store_ok<B, detail::unwrap_t<R>, P, As...>;
+                                       && proxy_store_ok<B, detail::unwrap_t<R>, P, A>;
       // A divisor whose grid holds 0 needs a channel for the zero, or unsafe.
       template <insidable C>
-      static constexpr bool divisor_ok =
-        reports_into_errc<P> || has_action<is_error_action, As...>
-        || !is_checked(policy_of<B> | plain_t<P>::Flags | policy_of<C>) || !grid_of<C>.representable(grid_number{0});
+      static constexpr bool divisor_ok = reports_into_errc<P> || error_action<A>
+                                      || !is_checked(policy_of<B> | plain_t<P>::Flags | policy_of<C>)
+                                      || !grid_of<C>.representable(grid_number{0});
 
     public:
       // The compound ops with an inside: the inside's arithmetic, then dispatch_assign,
@@ -10744,90 +10516,60 @@ namespace ins
       // else the policy.
       // Each is constrained on the free op it calls and on storing the result back under this policy,
       // so a requires probe sees what compiles: a 1/16 sum does not store into an integer grid without snap.
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { add(b, c, p); }
-              && stores_back<decltype(add(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-      constexpr B& operator+=(const C& rhs)
-      {
-        return finalize_arith(add(Ref, rhs, Policy));
-      }
-
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { sub(b, c, p); }
-              && stores_back<decltype(sub(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-      constexpr B& operator-=(const C& rhs)
-      {
-        return finalize_arith(sub(Ref, rhs, Policy));
-      }
-
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { mul(b, c, p); }
-              && stores_back<decltype(mul(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-      constexpr B& operator*=(const C& rhs)
-      {
-        return finalize_arith(mul(Ref, rhs, Policy));
-      }
+      // Zero: a divisor whose zero is reported (on_error, unless unsafe appears) and leaves Ref unchanged,
+      // as inside::operator/= does: div and mod under unsafe skip their own check, so dividing here would divide by
+      // zero.
+#define INSIDE_REF_COMPOUND(op, fn, Zero)                                                                       \
+  template <insidable C>                                                                                       \
+    requires stores_back<decltype(fn(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))> \
+          && (!Zero || divisor_ok<C>)                                                                          \
+  constexpr B& operator op##=(const C& rhs)                                                                    \
+  {                                                                                                            \
+    if constexpr (Zero)                                                                                        \
+      if (rhs == 0)                                                                                            \
+      {                                                                                                        \
+        if constexpr (is_checked(policy_of<C>)) /* either operand silences it */                              \
+          report_error(error::division_by_zero, "policy_ref::operator" #op "= division by zero");             \
+        return Ref;                                                                                            \
+      }                                                                                                        \
+    return finalize_arith(fn(Ref, rhs, Policy));                                                               \
+  }
+      INSIDE_REF_COMPOUND(+, add, false)
+      INSIDE_REF_COMPOUND(-, sub, false)
+      INSIDE_REF_COMPOUND(*, mul, false)
+      INSIDE_REF_COMPOUND(/, div, true)
+      INSIDE_REF_COMPOUND(%, mod, true)
+#undef INSIDE_REF_COMPOUND
 
       // A builtin integer steps as the inside on its type's range (above).
-      template <step_integer A>
-        requires requires(policy_ref& r, const lifted_t<A>& v) { r += v; }
-      constexpr B& operator+=(A a)
+      template <step_integer N>
+        requires requires(policy_ref& r, const lifted_t<N>& v) { r += v; }
+      constexpr B& operator+=(N n)
       {
-        return *this += lift_integer(a);
+        return *this += lift_integer(n);
       }
-      template <step_integer A>
-        requires requires(policy_ref& r, const lifted_t<A>& v) { r -= v; }
-      constexpr B& operator-=(A a)
+      template <step_integer N>
+        requires requires(policy_ref& r, const lifted_t<N>& v) { r -= v; }
+      constexpr B& operator-=(N n)
       {
-        return *this -= lift_integer(a);
+        return *this -= lift_integer(n);
       }
-      template <step_integer A>
-        requires requires(policy_ref& r, const lifted_t<A>& v) { r *= v; }
-      constexpr B& operator*=(A a)
+      template <step_integer N>
+        requires requires(policy_ref& r, const lifted_t<N>& v) { r *= v; }
+      constexpr B& operator*=(N n)
       {
-        return *this *= lift_integer(a);
-      }
-
-      // A zero divisor is reported (on_error, unless unsafe appears) and leaves Ref unchanged,
-      // as inside::operator/= does: div and mod under unsafe skip their own check,
-      // so dividing here would divide by zero.
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { div(b, c, p); }
-              && stores_back<decltype(div(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-              && divisor_ok<C>
-      constexpr B& operator/=(const C& rhs)
-      {
-        if (rhs == 0)
-        {
-          if constexpr (is_checked(policy_of<C>)) // either operand silences it
-            report_error(error::division_by_zero, "policy_ref::operator/= division by zero");
-          return Ref;
-        }
-        return finalize_arith(div(Ref, rhs, Policy));
-      }
-
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { mod(b, c, p); }
-              && stores_back<decltype(mod(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-              && divisor_ok<C>
-      constexpr B& operator%=(const C& rhs)
-      {
-        if (rhs == 0)
-        {
-          if constexpr (is_checked(policy_of<C>)) // either operand silences it
-            report_error(error::division_by_zero, "policy_ref::operator%= division by zero");
-          return Ref;
-        }
-        return finalize_arith(mod(Ref, rhs, Policy));
+        return *this *= lift_integer(n);
       }
 
       // A rational has no grid: as on the inside itself, a compound assignment takes an inside
-      // (0.5_q, "1/3"_q).
-#define INSIDE_NO_RATIONAL_ASSIGN(op)                                                                    \
-  template <std::same_as<rational> C>                                                                    \
-  B& operator op(const C&) = delete ("an inside cannot be combined with a rational: write the constant " \
-                                     "as 0.5_q or \"1/3\"_q (a grid), or store the rational into an "    \
-                                     "inside first");
+      // (0.5_q, "1/3"_q). (The message serves inside/detail/core.hpp and arithmetic.hpp too; inside.hpp undefines
+      // it.)
+#define INSIDE_WHY_rational                                                                           \
+  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
+  "or store the rational into an inside first"
+#define INSIDE_NO_RATIONAL_ASSIGN(op)                      \
+  template <std::same_as<rational> C>                      \
+  B& operator op(const C&) = delete (INSIDE_WHY_rational);
       INSIDE_NO_RATIONAL_ASSIGN(+=)
       INSIDE_NO_RATIONAL_ASSIGN(-=)
       INSIDE_NO_RATIONAL_ASSIGN(*=)
@@ -10840,8 +10582,8 @@ namespace ins
       // (but unsafe skips a zero divisor).
       constexpr void report_error(error code, const char* what)
       {
-        if constexpr (has_action<is_error_action, As...>)
-          pick_action_in<is_error_action>(Actions).Fn(Ref, code, what);
+        if constexpr (error_action<A>)
+          Action.Fn(Ref, code, what);
         else if (code != error::division_by_zero || is_checked(policy_of<B> | plain_t<P>::Flags))
           Policy.report(code);
       }
@@ -10852,9 +10594,9 @@ namespace ins
       constexpr B& finalize_arith(R&& result)
       {
         if constexpr (expected_like<R>)
-          return dispatch_assign(Ref, *result, Policy, Actions);
+          return dispatch_assign(Ref, *result, Policy, Action);
         else
-          return dispatch_assign(Ref, std::forward<R>(result), Policy, Actions);
+          return dispatch_assign(Ref, std::forward<R>(result), Policy, Action);
       }
     };
 #undef INSIDE_WHY_proxy_unproven
@@ -10914,8 +10656,9 @@ namespace ins::detail
   inline constexpr bool exact_path_fits =
     rational_storage<Result> && (!exact_fits<Op, Result, L, R> || wide_valued<L> || wide_valued<R>);
 
-  // x * detail::point_v<c> and x / detail::point_v<c> (c != 0): the result lattice is x's scaled by c or 1/c (grid operator* and
-  // operator/), so the result's offset is x's offset, counted from the far end when the scale is negative.
+  // x * detail::point_v<c> and x / detail::point_v<c> (c != 0): the result lattice is x's scaled by c or 1/c
+  // (grid operator* and operator/), so the result's offset is x's offset, counted from the far end when the scale
+  // is negative.
   // No multiply or divide at all.
   template <insidable Point, insidable X, insidable Result>
   inline constexpr bool point_scale =
@@ -11082,12 +10825,16 @@ namespace ins::detail
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool integer_wide_ops = integer_ops<L, R, F> && !integer_native_ops<L, R, F>;
 
+  // A divisor grid other than the point 0, which has no quotient and no remainder.
+  template <insidable R>
+  inline constexpr bool nonzero_divisor_grid = lower_of<R> != 0 || upper_of<R> != 0;
+
   // Whether l / r, l % r and divmod have a result under the flags F,
   // as the constraints of div, mod, divmod and their operators:
   // the quotient grid exists (no zero divisor grid), and the remainder needs integer-valued grids.
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool div_defined = (integer_native_ops<L, R, F> || integer_wide_ops<L, R, F>)
-                                        ? lower_of<R> != 0 || upper_of<R> != 0
+                                        ? nonzero_divisor_grid<R>
                                         : grid_quotient_fits(grid_of<L>, grid_of<R>);
 
   // The remainder on notched grids that are not both integer:
@@ -11104,12 +10851,11 @@ namespace ins::detail
   // A zero divisor grid has no remainder grid: |r| < |b| holds no value.
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool mod_defined =
-    (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && (lower_of<R> != 0 || upper_of<R> != 0);
+    (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && nonzero_divisor_grid<R>;
 
   template <insidable L, insidable R, policy_flag F>
-  inline constexpr bool divmod_defined = integer_ops<L, R, F | snap>
-                                           ? div_defined<L, R, F | snap>
-                                           : lattice_mod_ops<L, R> && (lower_of<R> != 0 || upper_of<R> != 0);
+  inline constexpr bool divmod_defined = integer_ops<L, R, F | snap> ? div_defined<L, R, F | snap>
+                                                                     : lattice_mod_ops<L, R> && nonzero_divisor_grid<R>;
 
   // The native div and mod paths (they need snap) take their mode from the combined flags by rounding_of
   // (policy_flag.hpp), the one precedence every rounding path shares; snap alone truncates toward zero.
@@ -11367,8 +11113,8 @@ namespace ins::detail
       }
     }();
 
-    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c| (grid operator/),
-    // so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
+    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c|
+    // (grid operator/), so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
     // Exact and in range by construction: it cannot fail.
     static constexpr bool point_divisor =
       !native_div && !notch_div && point_grid<R> && lower_of<R> != 0 && notched<result>;
@@ -11726,9 +11472,7 @@ namespace ins::detail
       // (Generic: its body is formed only where a zero divisor is possible.)
       auto fail = [&](auto code) -> return_t
       {
-        if constexpr (uses_error_ref<std::remove_cvref_t<decltype(policy)>>)
-          policy.report(code);
-        return std::unexpected{code};
+        return report_or_unexpected<result>(policy, code);
       };
       if constexpr (modulo<L, R, FS>::lattice_native && integer_lattice<quotient> && values_fit_int64<quotient>)
       {
@@ -11831,7 +11575,7 @@ namespace ins
     {
       constexpr std::size_t   KK{std::max(K, exact_limbs<B>)};
       const wide_rational<KK> v{x};
-      const bool              in{!(v < exact_of_grid<KK>(lower_of<B>)) && !(exact_of_grid<KK>(upper_of<B>) < v)};
+      const bool              in{!(v < exact_of<KK>(lower_of<B>)) && !(exact_of<KK>(upper_of<B>) < v)};
       if constexpr (notched<B>)
       {
         const auto j{exact_index<B, rounding_for<B, call_policy<>>>(v)};
@@ -11861,7 +11605,7 @@ namespace ins
         else
         {
           const wide_rational<KK> r{round_to_bound<B, call_policy<>>(v)};
-          const bool              fits{!(r < exact_of_grid<KK>(lower_of<B>)) && !(exact_of_grid<KK>(upper_of<B>) < r)};
+          const bool              fits{!(r < exact_of<KK>(lower_of<B>)) && !(exact_of<KK>(upper_of<B>) < r)};
           return {!fits, fits};
         }
       }
@@ -11901,10 +11645,7 @@ namespace ins
         return exact_lossy<B>(exact_of(as_rational(value)));
       return std::nullopt;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // An integer source on a grid within int64 whose policy cannot round an integer past a limit back in:
     // in range exactly when it lies between the limits' integer ceiling and floor, two compares.
     template <insidable B, typename A>
@@ -12258,13 +11999,6 @@ namespace ins
       store_value(value, make_policy<P>());
     }
 
-    // A one-shot policy Pol's flags over this type's (detail::override_flags),
-    // and this type's twin under them: the same grid, so the raw carries over.
-    template <class Pol>
-    static constexpr policy_flag flags_with = detail::override_flags(P, policy_of<Pol>);
-    template <class Pol>
-    using twin_with = id<key{G, flags_with<Pol>}>;
-
   public:
     // (Raw starts at the default value: a store that fails leaves its target unchanged,
     // and a store that rounds a fine double starts from the destination's value,
@@ -12295,45 +12029,26 @@ namespace ins
     // One-shot policy: a flag or make_policy<F>(ec) for this store.
     // Its rounding mode replaces the type's and its clamp or wrap the type's range handling
     // (detail::override_flags): T{v, clamp | round_ceil} saturates and rounds up whatever T declares.
-    // The store runs on twin_with<Pol>. If it reports an error (ec mode), the inside keeps its default value.
-    template <detail::numeric A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> || detail::reports_into_errc<Pol>)
+    // The store runs on detail::twin_with<id, Pol>. If it reports an error (ec mode), the inside keeps its default
+    // value.
+    template <detail::numeric A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && detail::store_proven_with<id, A, Pol>
     constexpr id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <detail::numeric A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (!detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> && !detail::reports_into_errc<Pol>
-               && !insidable<A>)
+    template <detail::numeric A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>) && (!insidable<A>)
     consteval id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <insidable A, typename Pol>
-      requires(detail::flag_like<Pol> || detail::policy_like<Pol>)
-           && inside_assignable<twin_with<Pol>, A, flags_with<Pol>>
-           && (!detail::store_proven<twin_with<Pol>, A, flags_with<Pol>> && !detail::reports_into_errc<Pol>)
+    template <insidable A, detail::one_shot_policy Pol>
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>)
     id(A, Pol&&) = delete ("inside: the source's values may fall outside this grid, or off its notch, at run "
                                "time - store with clamp, wrap or a rounding mode, report with T::try_make(v) or "
                                "make_policy<F>(ec), or unsafe");
 
-  private:
-    // The one-shot store of the policy constructors:
-    // on the twin of this type under the call's flags (the same grid, so the raw carries over).
-    template <detail::numeric A, typename Pol>
-    constexpr void store_with(const A& value, Pol& pol)
-    {
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      id<key{G, O}> twin;
-      detail::assignment<id<key{G, O}>, A>::assign(twin, value, detail::with_flags<O>(pol));
-      Raw = twin.raw();
-    }
-
-  public:
     // No error-code constructor:
     // a construction that can fail is try_make(value), which returns expected<inside, error>.
     // This overload only turns inside x(value, ec) into a readable error
@@ -12372,27 +12087,32 @@ namespace ins
     {
       detail::assign_grid_number(*this, value, make_policy<P>());
     }
-    template <std::same_as<grid_number> V, class Pol>
-      requires(detail::policy_like<Pol> || detail::flag_like<Pol>) && detail::reports_into_errc<Pol>
+    template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
+      requires detail::reports_into_errc<Pol>
     constexpr id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
-      store_grid_number_with(value, pol);
+      store_with(value, pol);
     }
-    template <std::same_as<grid_number> V, class Pol>
-      requires(detail::policy_like<Pol> || detail::flag_like<Pol>) && (!detail::reports_into_errc<Pol>)
+    template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
+      requires(!detail::reports_into_errc<Pol>)
     consteval id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
-      store_grid_number_with(value, pol);
+      store_with(value, pol);
     }
     // (x = N - 1 runs the constructor above, then the copy assignment.)
 
   private:
-    template <class Pol>
-    constexpr void store_grid_number_with(const grid_number& value, Pol& pol)
+    // The one-shot store of the policy constructors: on detail::twin_with<id, Pol>, the same grid, so the raw
+    // carries over.
+    template <typename A, typename Pol>
+    constexpr void store_with(const A& value, Pol& pol)
     {
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      id<key{G, O}> twin;
-      detail::assign_grid_number(twin, value, detail::with_flags<O>(pol));
+      constexpr policy_flag O{detail::flags_with<id, Pol>};
+      id<key{G, O}>         twin;
+      if constexpr (std::same_as<A, grid_number>)
+        detail::assign_grid_number(twin, value, detail::with_flags<O>(pol));
+      else
+        detail::assignment<id<key{G, O}>, A>::assign(twin, value, detail::with_flags<O>(pol));
       Raw = twin.raw();
     }
 
@@ -12709,7 +12429,7 @@ namespace ins
     // Its raw has this raw's type, so on an index raw it is a copy; on a value raw, one subtraction.
     // T::from_step(i) goes back.
     [[nodiscard]] constexpr auto step() const noexcept
-      requires(G.Notch != 0 || G.Lower == G.Upper)
+      requires(!detail::continuous_grid(G))
     {
       using I = id<key{detail::index_grid(G)}>;
       if constexpr (detail::point_storage<id>)
@@ -12753,7 +12473,7 @@ namespace ins
     // else a store checked by T's policy, or by a one-shot policy
     // (clamp saturates at the ends, wrap folds onto the indices).
     template <insidable I>
-      requires detail::integer_lattice<I> && (G.Notch != 0 || G.Lower == G.Upper)
+      requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     // (A step that may fall outside 0 … step_count: a std::expected.)
     [[nodiscard]] static constexpr auto from_step(const I& i)
     {
@@ -12769,17 +12489,16 @@ namespace ins
       else
         return detail::stored<id>(step_value(i));
     }
-    template <insidable I, typename Pol>
-      requires detail::integer_lattice<I> && (G.Notch != 0 || G.Lower == G.Upper)
-            && (detail::flag_like<Pol> || detail::policy_like<Pol>)
+    template <insidable I, detail::one_shot_policy Pol>
+      requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(const I& i, Pol&& pol)
     {
       using V = decltype(step_value(i));
-      constexpr policy_flag O{detail::override_flags(P, policy_of<Pol>)};
-      if constexpr (detail::store_proven<id<key{G, O}>, V, O> || detail::reports_into_errc<Pol>)
+      if constexpr (detail::store_proven_with<id, V, Pol>)
         return id{step_value(i), std::forward<Pol>(pol)};
       else
-        return detail::try_store<id, O>([&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
+        return detail::try_store<id, detail::flags_with<id, Pol>>(
+          [&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
     }
 #define INSIDE_WHY_from_index \
   "inside: from_step(i) takes a notch index - an inside on the integers (step_t<T>, 3_q) or a builtin integer"
@@ -12791,7 +12510,7 @@ namespace ins
     static id from_step(const I&, Pol&&) = delete (INSIDE_WHY_from_index);
 #undef INSIDE_WHY_from_index
     template <std::integral T>
-      requires(G.Notch != 0 || G.Lower == G.Upper)
+      requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i)
     {
       // A builtin step: compare it with the step count, then it is the slot.
@@ -12807,9 +12526,8 @@ namespace ins
       else
         return from_step(as_step_inside(i));
     }
-    template <std::integral T, typename Pol>
-      requires(G.Notch != 0 || G.Lower == G.Upper)
-           && (detail::flag_like<Pol> || detail::policy_like<Pol>)
+    template <std::integral T, detail::one_shot_policy Pol>
+      requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i, Pol&& pol)
     {
       return from_step(as_step_inside(i), std::forward<Pol>(pol));
@@ -13110,11 +12828,9 @@ namespace ins
     // A rational has no grid, like an int or a double:
     // a compound assign takes an inside (x += 0.5_q, x += "1/3"_q), as the binary operators do
     // (arithmetic.hpp deletes inside ⋈ rational the same way).
-#define INSIDE_NO_RATIONAL_ASSIGN(op)                                                                         \
-  template <std::same_as<detail::rational> A>                                                                 \
-  id& operator op(const A&) = delete ("an inside cannot be combined with a rational: write the constant " \
-                                          "as 0.5_q or \"1/3\"_q (a grid), or store the rational into an "    \
-                                          "inside first");
+#define INSIDE_NO_RATIONAL_ASSIGN(op)                       \
+  template <std::same_as<detail::rational> A>               \
+  id& operator op(const A&) = delete (INSIDE_WHY_rational);
     INSIDE_NO_RATIONAL_ASSIGN(+=)
     INSIDE_NO_RATIONAL_ASSIGN(-=)
     INSIDE_NO_RATIONAL_ASSIGN(*=)
@@ -13265,36 +12981,18 @@ namespace ins
       --*this;
       return t;
     }
-#define INSIDE_WHY_step_out                                                                                         \
-  "inside: ++ and -- may step out of this grid - use a clamp or wrap type, x.on_error(ec) += 1_q, x.on_error(f) "   \
-  "+= 1_q, or iterate with a cursor"
-    id& operator++()
-      requires(G.Notch != 0 && !step_proven<up_step_t>)
-    = delete (INSIDE_WHY_step_out);
-    id operator++(int)
-      requires(G.Notch != 0 && !step_proven<up_step_t>)
-    = delete (INSIDE_WHY_step_out);
-    id& operator--()
-      requires(G.Notch != 0 && !step_proven<down_step_t>)
-    = delete (INSIDE_WHY_step_out);
-    id operator--(int)
-      requires(G.Notch != 0 && !step_proven<down_step_t>)
-    = delete (INSIDE_WHY_step_out);
-#undef INSIDE_WHY_step_out
-#define INSIDE_WHY_step "inside: ++ and -- step one notch - a grid without a notch has none to step"
-    id& operator++()
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-    id operator++(int)
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-    id& operator--()
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-    id operator--(int)
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-#undef INSIDE_WHY_step
+    // The steps deleted with the reason: up and down are the conditions of ++ and --.
+#define INSIDE_STEPS_DELETED(up, down, why)          \
+  id& operator++() requires(up) = delete (why);      \
+  id  operator++(int) requires(up) = delete (why);   \
+  id& operator--() requires(down) = delete (why);    \
+  id  operator--(int) requires(down) = delete (why);
+    INSIDE_STEPS_DELETED(G.Notch != 0 && !step_proven<up_step_t>, G.Notch != 0 && !step_proven<down_step_t>,
+                         "inside: ++ and -- may step out of this grid - use a clamp or wrap type, x.on_error(ec) += "
+                         "1_q, x.on_error(f) += 1_q, or iterate with a cursor")
+    INSIDE_STEPS_DELETED(G.Notch == 0, G.Notch == 0,
+                         "inside: ++ and -- step one notch - a grid without a notch has none to step")
+#undef INSIDE_STEPS_DELETED
 #undef INSIDE_WHY_unproven
 
     // *t: a cursor's value without the end, so a cursor is its own iterator and end(t) its sentinel.
@@ -13360,7 +13058,7 @@ namespace ins
     {
       if constexpr (Exact)
       {
-        if (w < exact_of_grid<K>(lower_of<B>) || exact_of_grid<K>(upper_of<B>) < w)
+        if (w < exact_of<K>(lower_of<B>) || exact_of<K>(upper_of<B>) < w)
           return std::unexpected{error::overflow};
         if constexpr (notched<B>)
         {
@@ -13373,27 +13071,25 @@ namespace ins
           if (static_cast<wide_sint<K>>(grid_numerator(grid_of<B>.MaxDenominator)) < reduced(w).Den)
             return std::unexpected{error::rounding_error};
         }
-        return try_store<B, policy_of<B>>([&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
       }
-      else
-        return try_store<B, policy_of<B> | F>(
-          [&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
+      return try_store<B, policy_of<B> | F>([&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
     }
 
-    // parse past the 64-bit rational (a long decimal, a wide grid's value, 1e-200):
-    // the text parsed exactly, or past that width as a tiny or huge value's stand-in.
+    // parse past the 64-bit rational (a long decimal, a wide grid's value, 1e-200), and parse_exact's fraction:
+    // the text parsed exactly, or past that width as a tiny or huge value's stand-in
+    // (never on the grid: rounding_error, or overflow outside it, for parse_exact).
     // Out of line: the common parse stays small.
-    template <insidable B, policy_flag F>
+    template <insidable B, policy_flag F, bool Exact = false>
     [[gnu::cold]] [[gnu::noinline]] constexpr std::expected<B, error> parse_wide(const char* first, const char* last)
     {
       constexpr std::size_t K{std::max(exact_limbs<B>, parse_limbs)};
       auto w{parse_exact<K>(first, last)};
       if (!w && w.error() == error::overflow)
-        if (const auto t = stand_in<B, K, static_cast<bool>((policy_of<B> | F) & wrap)>(first, last))
+        if (const auto t = stand_in<B, K, !Exact && has_flag(policy_of<B> | F, wrap)>(first, last))
           w = *t;
       if (!w)
         return std::unexpected{w.error()};
-      return store_text_value<B, F, false>(*w);
+      return store_text_value<B, F, Exact>(*w);
     }
     // The full grammar (separators, exponents, bases, N/D):
     // out of line, so the plain decimals' path keeps no frame for it.
@@ -13459,14 +13155,7 @@ namespace ins
         return std::unexpected{v.error()};
     }
     // A fraction, or a value past the 64-bit rational: exactly.
-    constexpr std::size_t K{std::max(detail::exact_limbs<B>, detail::parse_limbs)};
-    auto w{detail::parse_exact<K>(first, last)};
-    if (!w && w.error() == error::overflow)
-      if (const auto t = detail::stand_in<B, K>(first, last))
-        w = *t; // never on the grid: rounding_error, or overflow outside it
-    if (!w)
-      return std::unexpected{w.error()};
-    return detail::store_text_value<B, detail::none, true>(*w);
+    return detail::parse_wide<B, detail::none, true>(first, last);
   }
 
   // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).
@@ -13484,11 +13173,11 @@ namespace ins
   // - step_count_of<T>: (Upper − Lower)/Notch as a point of 0 bytes, the largest index,
   //   one less than the number of values.
   template <insidable T>
-    requires(notch_of<T> != 0 || lower_of<T> == upper_of<T>)
+    requires(!detail::continuous_grid(grid_of<T>))
   using step_t = id<key{detail::index_grid(grid_of<T>)}>;
 
   template <insidable T>
-    requires(notch_of<T> != 0 || lower_of<T> == upper_of<T>)
+    requires(!detail::continuous_grid(grid_of<T>))
   inline constexpr auto step_count_of = detail::point_v<grid_number{grid_of<T>.step_count()}>;
 
   // The _q literal: a compile-time point id<key{grid{V}}> from a numeric literal.
@@ -13537,15 +13226,22 @@ namespace ins
 // A cursor is a bidirectional iterator: it steps by ++/--, *t reads its value, and end(t) is its sentinel.
 // Not random access: t - u is arithmetic, an inside, not a distance.
 // Plain insides get no traits, so they stay numbers.
+namespace ins::detail
+{
+  // A cursor's key: an inside key whose policy carries the cursor's mark.
+  template <key K>
+  concept cursor_key = inside_key<K> && has_flag(key_policy<K>, cursor_marker);
+} // namespace ins::detail
+
 template <ins::key K>
-  requires(ins::detail::inside_key<K> && ins::has_flag(ins::detail::key_policy<K>, ins::detail::cursor_marker))
+  requires ins::detail::cursor_key<K>
 struct std::incrementable_traits<ins::id<K>>
 {
   using difference_type = std::ptrdiff_t;
 };
 
 template <ins::key K>
-  requires(ins::detail::inside_key<K> && ins::has_flag(ins::detail::key_policy<K>, ins::detail::cursor_marker))
+  requires ins::detail::cursor_key<K>
 struct std::indirectly_readable_traits<ins::id<K>>
 {
   using value_type = ins::detail::cursor_value_t<ins::id<K>>;
@@ -13637,10 +13333,7 @@ namespace ins
       else
         return cmp(as_rational(lhs), as_rational(rhs));
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Two insides, or an inside and a std::cw<V>, its point (inside/detail/constant.hpp): x <= std::cw<upper_of<T>>.
     template <class L, class R>
     concept compared_insides =
@@ -13690,8 +13383,9 @@ namespace ins
     // inside ⋈ integer or rational.
     // Integer storage compares as integers when the scalar's type fits int64;
     // a wide inside or an integer past 64 bits (__int128) compares exactly; everything else goes through rational.
-    template <insidable B, class A, class Cmp>
-      requires(std::integral<A> || std::same_as<A, rational>)
+    template <class A>
+    concept exact_scalar = std::integral<A> || std::same_as<A, rational>;
+    template <insidable B, exact_scalar A, class Cmp>
     constexpr auto compare_scalar(const B& lhs, A rhs, Cmp cmp)
     {
       constexpr bool int64_scalar{std::signed_integral<A>
@@ -13716,15 +13410,13 @@ namespace ins
     }
   } // namespace detail
 
-  template <insidable B, class A>
-    requires(std::integral<A> || std::same_as<A, detail::rational>)
+  template <insidable B, detail::exact_scalar A>
   [[nodiscard]] constexpr auto operator<=>(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::three_way);
   }
 
-  template <insidable B, class A>
-    requires(std::integral<A> || std::same_as<A, detail::rational>)
+  template <insidable B, detail::exact_scalar A>
   [[nodiscard]] constexpr bool operator==(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::equal_to);
@@ -13732,10 +13424,10 @@ namespace ins
 
   // No comparison with a floating-point value:
   // 0.1 is not 1/10 in binary, so an inside holding 1/10 would compare unequal to 0.1.
-  // Compare with a rational (0.1_r), a point (0.1_q) or an inside. (So with std::cw<0.1>.)
-#define INSIDE_WHY_float_compare                                                                        \
-  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_r, " \
-  "0.1_q or an inside"
+  // Compare with a point (0.1_q) or an inside. (So with std::cw<0.1>.)
+#define INSIDE_WHY_float_compare                                                                           \
+  "inside: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_q or an " \
+  "inside"
   namespace detail
   {
     template <class A>
@@ -13931,7 +13623,7 @@ namespace ins
     {
       if constexpr (sizeof...(Args) == 0)
         return none;
-      else if constexpr (policy_like<std::remove_cvref_t<Args...[0]>> || flag_like<Args...[0]>)
+      else if constexpr (one_shot_policy<Args...[0]>)
         return policy_of<Args...[0]>;
       else if constexpr (std::same_as<Args...[0], error&>)
         return checked;
@@ -14092,10 +13784,7 @@ namespace ins
         policy.report(r.Code);
       return r.Value;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // mul<Out> / div<Out> between anchored integer-raw lattices within int64:
     // Out's value index J = round(Ja·Jb·Cp / Cq) for a product, round(Ja·Cp / (Jb·Cq)) for a quotient,
     // with C = Notch_A·Notch_B / Notch_Out or Notch_A / (Notch_B·Notch_Out) reduced at compile time:
@@ -14194,8 +13883,6 @@ namespace ins
     }
     // A count of units U onto Out (sum's total): Out's value index is count·Cp/Cq, C = U/Notch_Out,
     // while the product fits int64.
-    template <insidable Out>
-    inline constexpr grid_number units_to_out = notch_of<Out>;
     template <insidable Out, grid_number U>
     inline constexpr bool units_onto = []
     {
@@ -14426,10 +14113,7 @@ namespace ins
       return m == 0 ? std::int64_t{1} << 30
                     : static_cast<std::int64_t>(std::min<std::uint64_t>(limit / m, std::uint64_t{1} << 30));
     }();
-  } // namespace detail
 
-  namespace detail
-  {
     // A sum of fractions p/q with q ≤ D is a whole number of 1/lcm(1, …, D):
     // continuous elements add exactly as numerators over that denominator.
     // Its bits are capped (D up to about 2800);
@@ -14622,8 +14306,7 @@ namespace ins
         using W = detail::wide_sint<K>;
         const detail::wide_rational<K> v{static_cast<W>(total) * static_cast<W>(detail::grid_numerator(U)),
                                          static_cast<W>(detail::grid_denominator(U))};
-        detail::no_action              no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
       else if constexpr (detail::point_storage<B>)
       {
@@ -14633,10 +14316,9 @@ namespace ins
           ++n;
         constexpr std::size_t K{detail::limbs_for_bits(detail::exact_value_bits<B> + 66)};
         using W = detail::wide_sint<K>;
-        const detail::wide_rational<K> v{detail::exact_of_grid<K>(lower_of<B>)
+        const detail::wide_rational<K> v{detail::exact_of<K>(lower_of<B>)
                                          * detail::wide_rational<K>{W{n}, W{1}}};
-        detail::no_action no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
       else
       {
@@ -14665,8 +14347,7 @@ namespace ins
           total += static_cast<I>(e.Num) * static_cast<I>(qr.Quotient);
         }
         const detail::wide_rational<K> v{total, static_cast<I>(L)};
-        detail::no_action              no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
     }
   } // namespace detail
@@ -14789,38 +14470,36 @@ namespace ins
     {
       using type = Same;
     };
+
+    // The smaller (Max false) or the larger operand, typed by the values they can take:
+    // the winner always fits, so it is stored without a run-time check (a tie keeps a).
+    // An operand whose range never reaches the other's is decided at compile time
+    // (its store into R would be ill-formed: the ranges are disjoint).
+    template <bool Max, insidable Lhs, insidable Rhs>
+    constexpr auto extreme(Lhs a, Rhs b) -> typename extreme_type<Lhs, Rhs, Max>::type
+    {
+      using R = typename extreme_type<Lhs, Rhs, Max>::type;
+      const auto b_wins = [&] { return Max ? a < b : b < a; };
+      if constexpr (std::is_same_v<Lhs, Rhs>)
+        return b_wins() ? b : a;
+      else if constexpr (Max ? upper_of<Rhs> <= lower_of<Lhs> : upper_of<Lhs> <= lower_of<Rhs>) // a always wins
+        return R{a, unsafe};
+      else if constexpr (Max ? upper_of<Lhs> < lower_of<Rhs> : upper_of<Rhs> < lower_of<Lhs>) // b always wins
+        return R{b, unsafe};
+      else
+        return b_wins() ? R{b, unsafe} : R{a, unsafe};
+    }
   } // namespace detail
 
-  // The smaller and the larger operand, typed by the values they can take:
-  // the winner always fits, so it is stored without a run-time check.
-  // An operand whose range never reaches the other's is decided at compile time
-  // (its store into R would be ill-formed: the ranges are disjoint).
   template <insidable Lhs, insidable Rhs>
-  [[nodiscard]] constexpr auto min(Lhs a, Rhs b) -> typename detail::extreme_type<Lhs, Rhs, false>::type
+  [[nodiscard]] constexpr auto min(Lhs a, Rhs b)
   {
-    using R = typename detail::extreme_type<Lhs, Rhs, false>::type;
-    if constexpr (std::is_same_v<Lhs, Rhs>)
-      return (b < a) ? b : a;
-    else if constexpr (upper_of<Lhs> <= lower_of<Rhs>) // a always wins (a tie keeps a)
-      return R{a, unsafe};
-    else if constexpr (upper_of<Rhs> < lower_of<Lhs>) // b always wins
-      return R{b, unsafe};
-    else
-      return (b < a) ? R{b, unsafe} : R{a, unsafe};
+    return detail::extreme<false>(a, b);
   }
-
   template <insidable Lhs, insidable Rhs>
-  [[nodiscard]] constexpr auto max(Lhs a, Rhs b) -> typename detail::extreme_type<Lhs, Rhs, true>::type
+  [[nodiscard]] constexpr auto max(Lhs a, Rhs b)
   {
-    using R = typename detail::extreme_type<Lhs, Rhs, true>::type;
-    if constexpr (std::is_same_v<Lhs, Rhs>)
-      return (a < b) ? b : a;
-    else if constexpr (upper_of<Rhs> <= lower_of<Lhs>) // a always wins (a tie keeps a)
-      return R{a, unsafe};
-    else if constexpr (upper_of<Lhs> < lower_of<Rhs>) // b always wins
-      return R{b, unsafe};
-    else
-      return (a < b) ? R{b, unsafe} : R{a, unsafe};
+    return detail::extreme<true>(a, b);
   }
 
   // The exact average, on the refined sum grid.
@@ -14854,17 +14533,7 @@ namespace ins
 
     // An operand's value as the lift operators combine it: an expected's value, a wrapper's point.
     template <class T>
-    struct operand_of
-    {
-      using type = unwrap_t<T>;
-    };
-    template <constant_number C>
-    struct operand_of<C>
-    {
-      using type = point_of_t<C>;
-    };
-    template <class T>
-    using operand_t = typename operand_of<std::remove_cvref_t<T>>::type;
+    using operand_t = unwrap_t<std::remove_cvref_t<decltype(operand(std::declval<const T&>()))>>;
   } // namespace detail
 
   // A compound assignment takes a std::cw<V> as its point too: x += std::cw<1>.
@@ -14998,14 +14667,11 @@ namespace ins
   // an expected<rational, error> without a grid.
   // Deleted, with the spelling that keeps the grid;
   // so are the compound assignments (inside/detail/core.hpp, policy_ref.hpp).
-#define INSIDE_RATIONAL_MSG                                                                           \
-  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
-  "or store the rational into an inside first"
 #define INSIDE_NO_RATIONAL(op)                                         \
   template <insidable B, std::same_as<detail::rational> Q>             \
-  void operator op(B const&, Q const&) = delete (INSIDE_RATIONAL_MSG); \
+  void operator op(B const&, Q const&) = delete (INSIDE_WHY_rational); \
   template <std::same_as<detail::rational> Q, insidable B>             \
-  void operator op(Q const&, B const&) = delete (INSIDE_RATIONAL_MSG);
+  void operator op(Q const&, B const&) = delete (INSIDE_WHY_rational);
 
   INSIDE_NO_RATIONAL(+)
   INSIDE_NO_RATIONAL(-)
@@ -15013,7 +14679,6 @@ namespace ins
   INSIDE_NO_RATIONAL(/)
   INSIDE_NO_RATIONAL(%)
 #undef INSIDE_NO_RATIONAL
-#undef INSIDE_RATIONAL_MSG
 
 } // namespace ins
 
@@ -15097,16 +14762,7 @@ namespace ins
         return p < count - Start ? Start + p : p - (count - Start);
       }
 
-      [[nodiscard]] constexpr value_type operator*() const
-      {
-        // value = Lower + index * Notch: an integer raw (a range needs a notch),
-        // slot() for an index raw, Lower + slot() for a value raw.
-        const auto n{number_type::from_raw(detail::raw_from_offset<number_type>(slot()), unsafe)};
-        if constexpr (std::same_as<V, number_type>)
-          return n;
-        else
-          return detail::stepping<V>::make(n);
-      }
+      [[nodiscard]] constexpr value_type operator*() const { return value_at(slot()); }
 
       [[nodiscard]] constexpr value_type operator[](difference_type n) const { return *(*this + n); }
 
@@ -15388,34 +15044,16 @@ public:
   }();
   static constexpr int digits10 = digits * 30103 / 100000; // ⌊digits·log10 2⌋
 
-private:
-  // The value v of B (on its grid).
-  // Past 64 bits through the exact store: no 64-bit rational holds a big grid's limits.
-  static constexpr B at(const ins::grid_number& v) noexcept
-  {
-    namespace d = ::ins::detail;
-    if constexpr (d::wide_valued<B>)
-    {
-      B          b{};
-      ins::error ec{};
-      d::assign_exact<d::rational>(b, d::exact_of_grid<d::exact_limbs<B>>(v), ins::make_policy<P>(ec),
-                                   ins::detail::no_action{});
-      return b;
-    }
-    else
-      return d::stored<B>(d::to_rational(v));
-  }
-
-public:
-  static constexpr B min() noexcept { return at(G.Lower); }
-  static constexpr B max() noexcept { return at(G.Upper); }
-  static constexpr B lowest() noexcept { return at(G.Lower); }
+  // (Each a value of B's grid, stored while compiling by B's grid-number constructor, of any size.)
+  static constexpr B min() noexcept { return B{G.Lower}; }
+  static constexpr B max() noexcept { return B{G.Upper}; }
+  static constexpr B lowest() noexcept { return B{G.Lower}; }
   // An exact type has no rounding error: epsilon and round_error are 0, as for the integer types.
   // They exist where 0 is a value of the grid; on any other grid generic code gets a compile error, not a stand-in.
   static constexpr B epsilon() noexcept
     requires(G.representable(::ins::grid_number{0}))
   {
-    return at(::ins::grid_number{0});
+    return B{::ins::grid_number{0}};
   }
   static constexpr B round_error() noexcept
     requires(G.representable(::ins::grid_number{0}))
@@ -15459,6 +15097,8 @@ struct std::hash<ins::id<K>>
 };
 
 
+#undef INSIDE_WHY_rational
+
 
 // ======================================================================
 //  inside/inside/formats.hpp
@@ -15496,13 +15136,13 @@ namespace ins::formats
   // Unsigned normalized (UNORM): [0, 1] at N-bit resolution, `round_half_away`.
   // The notch denominator is the type max, so the index 0..max fills the native width;
   // both endpoints (0 and 1) are exactly representable.
-  using unorm8  = id<"[0..1] 1/255 round_half_away">;                 // uint8
-  using unorm16 = id<"[0..1] 1/65535 round_half_away">;               // uint16
-  using unorm32 = id<"[0..1] 1/4294967295 round_half_away">;          // uint32
+  using unorm8  = id<"[0..1] 1/255 round_half_away">;        // uint8
+  using unorm16 = id<"[0..1] 1/65535 round_half_away">;      // uint16
+  using unorm32 = id<"[0..1] 1/4294967295 round_half_away">; // uint32
 
   // Q-format fixed-point: unsigned integer.fraction, power-of-two notch, full natural range. `round_half_away`.
-  using uq4_4   = id<"[0..255/16] 1/16 round_half_away">;                               // uint8: [0, 15.9375]
-  using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;                           // uint16
+  using uq4_4   = id<"[0..255/16] 1/16 round_half_away">;              // uint8: [0, 15.9375]
+  using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;          // uint16
   using uq16_16 = id<"[0..4294967295/65536] 1/65536 round_half_away">; // uint32
 
   // Counters: an inside over [0, Max] whose overflow policy says what `++` does at the ceiling
@@ -15635,11 +15275,8 @@ namespace ins
         std::string out;
         for (; n > 0; n -= 19)
         {
-          const int     chunk{n < 19 ? n : 19};
-          std::uint64_t p{1};
-          for (int i = 0; i < chunk; ++i)
-            p *= 10;
-          const auto [q, r] = W::divmod(Rem * W{p}, Den);
+          const int chunk{n < 19 ? n : 19};
+          const auto [q, r] = W::divmod(Rem * W{power_of_ten<std::uint64_t>(chunk)}, Den);
           const std::string part{std::to_string(static_cast<std::uint64_t>(q))};
           out.append(static_cast<std::size_t>(chunk) - part.size(), '0') += part;
           Rem = r;
@@ -15695,10 +15332,7 @@ namespace ins
       p = std::to_chars(p, p + u64_digits, num / den).ptr;
       if (digits != 0)
       {
-        std::uint64_t pow{1};
-        for (int i = 0; i < digits; ++i)
-          pow *= 10;
-        const std::uint64_t frac{(num % den) * (pow / den)}; // < 10^digits
+        const std::uint64_t frac{(num % den) * (power_of_ten<std::uint64_t>(digits) / den)}; // < 10^digits
         *p++ = '.';
         char        tmp[24];
         char* const end{std::to_chars(tmp, tmp + sizeof tmp, frac).ptr};
@@ -15774,9 +15408,7 @@ namespace ins
         return std::uint64_t{0};
       else
       {
-        std::uint64_t p{1};
-        for (int i = 0; i < fixed_decimals<B>; ++i)
-          p *= 10;
+        const std::uint64_t p{power_of_ten<std::uint64_t>(fixed_decimals<B>)};
         const std::uint64_t k{abs_den(notch64<B>.Den)};
         return p % k == 0 ? p / k : std::uint64_t{0};
       }
@@ -16375,12 +16007,11 @@ namespace ins::detail
   };
 
   // The rounding a format spec applies to B:
-  // B's own mode when its policy names one (as storing at that precision would round), else ties to even.
+  // B's own mode when its policy names one (as storing at that precision would round; every mode carries snap),
+  // else ties to even.
   template <insidable B>
   inline constexpr round_mode display_rounding =
-    has_any_flag(policy_of<B>, round_floor | round_ceil | round_half_away | round_half_even | snap)
-    ? rounding_of(policy_of<B>)
-    : round_mode::half_even;
+    has_flag(policy_of<B>, snap) ? rounding_of(policy_of<B>) : round_mode::half_even;
 } // namespace ins::detail
 
 // Empty `{}` prints to_string.
@@ -16637,23 +16268,12 @@ namespace ins
     // How the storage is read and written: as plain values, or as raws.
     enum class storage_kind : unsigned char { value, raw };
 
-    // The range of a raw type: a builtin's limits, or a wide_int's bits.
+    // The range of a raw type, a builtin or a wide_int (std::numeric_limits has both).
     template <class R>
-    inline constexpr grid_int raw_type_min = []
-    {
-      if constexpr (std::integral<R>)
-        return grid_int{std::numeric_limits<R>::min()};
-      else
-        return R::is_signed ? -(grid_int{1} << (R::bits - 1)) : grid_int{0};
-    }();
+    inline constexpr grid_int raw_type_max = (grid_int{1} << std::numeric_limits<R>::digits) - grid_int{1};
     template <class R>
-    inline constexpr grid_int raw_type_max = []
-    {
-      if constexpr (std::integral<R>)
-        return grid_int{std::numeric_limits<R>::max()};
-      else
-        return (grid_int{1} << (R::is_signed ? R::bits - 1 : R::bits)) - grid_int{1};
-    }();
+    inline constexpr grid_int raw_type_min =
+      std::numeric_limits<R>::is_signed ? -(grid_int{1} << std::numeric_limits<R>::digits) : grid_int{0};
 
     template <class E, class T, storage_kind K>
     constexpr E read_stored(const T& t)
@@ -17564,6 +17184,22 @@ namespace ins::math::detail::engine
     static constexpr approx below(int S) noexcept { return {wide_sint<K>{1}, S + 2, 1}; }
     static constexpr approx unresolved(int S) noexcept { return {wide_sint<K>{0}, S, ~std::uint64_t{0}}; }
   };
+
+  // v at scale S within err units (a double of any size): past 2^Bits units v moves to a coarser scale until the
+  // bound fits (halving a double is exact; the shift rounds within ½, so 2 more units).
+  template <int Bits = 62, std::size_t K>
+  constexpr approx<K> approx_within(const wide_sint<K>& v, int S, double err) noexcept
+  {
+    int sh{0};
+    while (!(err < ::ins::detail::ldexp(1.0, Bits)))
+    {
+      err *= 0.5;
+      ++sh;
+    }
+    if (sh == 0)
+      return {v, S, static_cast<std::uint64_t>(err)};
+    return {round_shift(v, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+  }
 
   // decide: the slot offset of an approx on Out's grid under Out's rounding mode,
   // when both ends of its error interval round to the same slot.
@@ -19013,19 +18649,9 @@ namespace ins::math::detail::engine
         const double unit_value{::ins::detail::ldexp(1.0, S)};
         const I      t  {div_q(sn.Value, cs.Value, S)};
         const double at {(as + es) / (ac - ec)};
-        double       err{((es + at * ec) / (ac - ec) * unit_value + 2) * (1 + 0x1p-40) + 1};
-        // The bound grows as tan²: past 2^62 units (|tan| past 2^31)
-        // the result moves to a coarser scale until it fits one word
-        // (halving a double is exact; the shift rounds within ½).
-        int sh{0};
-        while (!(err < 0x1p62))
-        {
-          err *= 0.5;
-          ++sh;
-        }
-        if (sh == 0)
-          return approx<K>{t, S, static_cast<std::uint64_t>(err)};
-        return approx<K>{round_shift(t, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+        const double err{((es + at * ec) / (ac - ec) * unit_value + 2) * (1 + 0x1p-40) + 1};
+        // The bound grows as tan²: past 2^62 units (|tan| past 2^31) the result moves to a coarser scale.
+        return approx_within(t, S, err);
       }
     }
   };
@@ -19342,10 +18968,7 @@ namespace ins::math::detail::engine
   template <auto Base>
   constexpr wide_rational<base_limbs<Base>> exact_base()
   {
-    if constexpr (std::integral<decltype(Base)>)
-      return exact_of<base_limbs<Base>>(Base);
-    else
-      return exact_of_grid<base_limbs<Base>>(Base);
+    return exact_of<base_limbs<Base>>(Base);
   }
 
   // ConstBase, when nonzero, is the base known at compile time (pow_base): its log is then a constant of each
@@ -19454,7 +19077,7 @@ namespace ins::math::detail::engine
   template <insidable In>
   constexpr wide_rational<input_limbs<In>> grid_input(const grid_number& r)
   {
-    return exact_of_grid<input_limbs<In>>(r);
+    return exact_of<input_limbs<In>>(r);
   }
 
   // ⌈|r|⌉ as an int (deduction bounds), saturated at int64: a grid reaching 2^63 must fail every range gate,
@@ -19469,7 +19092,7 @@ namespace ins::math::detail::engine
   }
 
   template <insidable In>
-  inline constexpr std::int64_t max_abs_int = std::max(ceil_abs(lower_of<In>), ceil_abs(upper_of<In>));
+  inline constexpr std::int64_t max_abs_int = ceil_abs(abs_bound<In>);
 
   // Policy of a deduced output: the input's (no cursor), rounding to nearest unless the input names a mode.
   template <insidable In>
@@ -19489,16 +19112,6 @@ namespace ins::math::detail::engine
   template <insidable In, grid_number N, typename Core>
   using decreasing_t = result_grid_t<In, N, bound_at<In, N, Core, true, false>, bound_at<In, N, Core, false, true>>;
 
-  // Growth bounds for the deduction: |result| < 2^kmax over In.
-  template <insidable In>
-  inline constexpr int exp_kmax = []
-  {
-    static_assert(max_abs_int<In> <= 4096,
-                  "ins::math: the deduced output of exp, exp2, sinh and cosh needs |x| <= 4096 - "
-                  "name the output: f<C>(x)");
-    return static_cast<int>(max_abs_int<In> * 3 / 2) + 2;
-  }();
-
   // Bits of the larger of |b| and 1/|b| over In (b > 0), for pow's growth.
   template <insidable In>
   inline constexpr int log2_span = []
@@ -19507,10 +19120,35 @@ namespace ins::math::detail::engine
     return std::bit_width(static_cast<std::uint64_t>(m)) + 1;
   }();
 
+  // The inputs over which a deduced output exists (entry.hpp's range_bounded):
+  // |x| ≤ 4096 for exp, exp2, sinh and cosh; b > 0 and |e|·log2_span(b) ≤ 2^16 for pow;
+  // |x|·bit_width(Base) below 2^31 for pow_base.
+  template <insidable In>
+  inline constexpr bool exp_bounded = max_abs_int<In> <= 4096;
+  template <insidable InB, insidable InE>
+  inline constexpr bool pow_bounded = []
+  {
+    if constexpr (!(lower_of<InB> > 0))
+      return false;
+    else
+      return max_abs_int<InE> * log2_span<InB> <= (1 << 16);
+  }();
+  template <auto Base, insidable In>
+  inline constexpr bool pow_base_bounded = max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / base_bits<Base>;
+
+  // Growth bounds for the deduction: |result| < 2^kmax over In.
+  template <insidable In>
+  inline constexpr int exp_kmax = []
+  {
+    static_assert(exp_bounded<In>,
+                  "ins::math: the deduced output of exp, exp2, sinh and cosh needs |x| <= 4096 - "
+                  "name the output: f<C>(x)");
+    return static_cast<int>(max_abs_int<In> * 3 / 2) + 2;
+  }();
   template <insidable InB, insidable InE>
   inline constexpr int pow_kmax = []
   {
-    static_assert(max_abs_int<InE> * log2_span<InB> <= 1 << 16,
+    static_assert(pow_bounded<InB, InE>,
                   "ins::math::pow: the deduced output would pass 2^65536 - name the output: "
                   "pow<C>(b, e)");
     return static_cast<int>(max_abs_int<InE>) * log2_span<InB> + 2;
@@ -19783,7 +19421,7 @@ namespace ins::math
 
       // The constant correctly rounded onto Out, at compile time.
       template <class Out, constant_id Id>
-      inline constexpr Out stored = []
+      inline constexpr Out rounded = []
       {
         static_assert(has_flag(policy_of<Out>, ::ins::detail::snap),
                       "ins::math: a constant is irrational - store it into a grid with a rounding mode "
@@ -19851,8 +19489,7 @@ namespace ins::math
       template <insidable X>
       consteval grid_number magnitude_of()
       {
-        const grid_number m{std::max(abs(lower_of<X>), abs(upper_of<X>))};
-        return m == 0 ? grid_number{1} : m;
+        return abs_bound<X> == 0 ? grid_number{1} : abs_bound<X>;
       }
       // The points for x op c: within 2^-32 of x's resolution, for a product scaled by |x|'s largest value.
       template <constant_id Id, insidable X>
@@ -19971,44 +19608,30 @@ namespace ins::math
       requires(ins::detail::inside_key<K>)
     [[nodiscard]] constexpr operator id<K>() const
     {
-      return detail::constants::stored<id<K>, Id>;
+      return detail::constants::rounded<id<K>, Id>;
     }
     // The point within Eps of the constant: its simplest such fraction.
     template <auto Eps>
-    static constexpr auto within = ins::detail::point_v<detail::constants::convergent_within<Id, ::ins::grid_number{Eps}>()>;
+    static constexpr auto within =
+      ins::detail::point_v<detail::constants::convergent_within<Id, ::ins::grid_number{Eps}>()>;
   };
 
   // x op c: c as the point x's resolution needs (see the top of the file).
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator*(const X& x, constant<Id>)
-  {
-    return x * ins::detail::point_v<detail::constants::product_point<Id, X>>;
+#define INSIDE_CONSTANT_OP(op, point)                                  \
+  template <insidable X, detail::constant_id Id>                       \
+  [[nodiscard]] constexpr auto operator op(const X& x, constant<Id>)   \
+  {                                                                    \
+    return x op ins::detail::point_v<detail::constants::point<Id, X>>; \
+  }                                                                    \
+  template <insidable X, detail::constant_id Id>                       \
+  [[nodiscard]] constexpr auto operator op(constant<Id>, const X& x)   \
+  {                                                                    \
+    return ins::detail::point_v<detail::constants::point<Id, X>> op x; \
   }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator*(constant<Id>, const X& x)
-  {
-    return ins::detail::point_v<detail::constants::product_point<Id, X>> * x;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator+(const X& x, constant<Id>)
-  {
-    return x + ins::detail::point_v<detail::constants::sum_point<Id, X>>;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator+(constant<Id>, const X& x)
-  {
-    return ins::detail::point_v<detail::constants::sum_point<Id, X>> + x;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator-(const X& x, constant<Id>)
-  {
-    return x - ins::detail::point_v<detail::constants::sum_point<Id, X>>;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator-(constant<Id>, const X& x)
-  {
-    return ins::detail::point_v<detail::constants::sum_point<Id, X>> - x;
-  }
+  INSIDE_CONSTANT_OP(*, product_point)
+  INSIDE_CONSTANT_OP(+, sum_point)
+  INSIDE_CONSTANT_OP(-, sum_point)
+#undef INSIDE_CONSTANT_OP
   template <insidable X, detail::constant_id Id>
   [[nodiscard]] constexpr auto operator/(const X& x, constant<Id>)
   {
@@ -20089,7 +19712,7 @@ namespace ins::math::detail
 {
   using namespace ins::detail;
 
-  // Output specs: a notch (a rational or a grid number: per<K>, 0.5_r, 1e-30_g) and policy flags,
+  // Output specs: a notch (a grid number or a rational: per<K>, 1e-30_g) and policy flags,
   // as template arguments of the call.
   struct out_spec
   {
@@ -20142,7 +19765,7 @@ namespace ins::math::detail
     if (!s.HasNotch && s.Flags == 0)
       return r;
     const policy_flag f{override_flags(r, s.Flags)};
-    return (s.Flags & (mode_bits | snap)) != 0 ? f : with_default_rounding(f);
+    return has_flag(s.Flags, snap) ? f : with_default_rounding(f); // (every mode carries snap)
   }
   template <insidable R, out_spec S>
   using with_spec_flags_t = id<key{grid_of<R>, spec_flags(policy_of<R>, S)}>;
@@ -20279,7 +19902,7 @@ namespace ins::math::detail
   template <class F, class O, class... In>
   consteval bool named_fits()
   {
-    if constexpr (!is_checked(policy_of<O>) || has_any_flag(policy_of<O>, clamp | wrap) || !in_domain<F, In...>())
+    if constexpr (stores_any_value<O> || !in_domain<F, In...>())
       return true;
     else if constexpr (!range_bounded<F, In...>)
       return false;
@@ -20610,22 +20233,10 @@ namespace ins::math
     inline constexpr int sum_bits = bit_width_of((count_upper<Ks> + ...));
 
     // gcd and lcm: the result lattices.
-    // Every value of X is a multiple of its unit (gcd of Lower and Notch, |Lower| for a point),
+    // Every value of X is a multiple of its unit (unit_of: gcd of Lower and Notch, |Lower| for a point),
     // so every gcd is a multiple of g = gcd(u_a, u_b) and every lcm of l = lcm(u_a, u_b).
     template <insidable X>
-    consteval grid_number unit_of_values()
-    {
-      if (notch_of<X> == 0)
-        return abs(lower_of<X>);
-      return grid_of<X>.value_unit();
-    }
-    template <insidable X>
     inline constexpr bool holds_zero = grid_of<X>.representable(grid_number{0});
-    template <insidable X>
-    consteval grid_number largest_magnitude()
-    {
-      return abs(lower_of<X>) < abs(upper_of<X>) ? abs(upper_of<X>) : abs(lower_of<X>);
-    }
     // The least |v| over X's values.
     template <insidable X>
     consteval grid_number least_magnitude()
@@ -20649,12 +20260,12 @@ namespace ins::math
     template <insidable A, insidable B>
     consteval grid gcd_grid_of()
     {
-      const grid_number g{gcd(unit_of_values<A>(), unit_of_values<B>())};
+      const grid_number g{gcd(ins::detail::unit_of<A>, ins::detail::unit_of<B>)};
       if (point_grid<A> && point_grid<B>) // the gcd itself
         return grid{g};
       if (g == 0) // both the point 0
         return grid{grid_number{0}};
-      const grid_number ma{largest_magnitude<A>()}, mb{largest_magnitude<B>()};
+      const grid_number ma{abs_bound<A>}, mb{abs_bound<B>};
       grid_number       hi{ma < mb ? ma : mb};
       if (holds_zero<A> && hi < mb)
         hi = mb;
@@ -20672,7 +20283,7 @@ namespace ins::math
     template <insidable X>
     inline constexpr bool has_lattice = notched<X> || point_grid<X>;
     template <insidable A, insidable B>
-    inline constexpr grid_number gcd_unit = gcd(unit_of_values<A>(), unit_of_values<B>());
+    inline constexpr grid_number gcd_unit = gcd(ins::detail::unit_of<A>, ins::detail::unit_of<B>);
     template <insidable A, insidable B>
     inline constexpr bool integer_operands = integer_lattice<A> && integer_lattice<B>;
 
@@ -20680,12 +20291,12 @@ namespace ins::math
     // at most |x·y| on integers, |x·y| / gcd_unit on fractions.
     template <insidable A, insidable B>
     inline constexpr grid_number lcm_upper =
-      integer_operands<A, B> ? largest_magnitude<A>() * largest_magnitude<B>()
-                             : largest_magnitude<A>() * largest_magnitude<B>() / gcd_unit<A, B>;
+      integer_operands<A, B> ? abs_bound<A> * abs_bound<B>
+                             : abs_bound<A> * abs_bound<B> / gcd_unit<A, B>;
     template <insidable A, insidable B>
     consteval grid lcm_grid_of()
     {
-      const grid_number ua{unit_of_values<A>()}, ub{unit_of_values<B>()};
+      const grid_number ua{ins::detail::unit_of<A>}, ub{ins::detail::unit_of<B>};
       if (ua == 0 || ub == 0) // a point 0: every lcm is 0
         return grid{grid_number{0}};
       const grid_number l{ua / gcd(ua, ub) * ub};
@@ -20932,6 +20543,21 @@ namespace ins::math
       return from_value_in_units<R, gcd_unit<A, B>>(n);
     }
 
+    // The gcd and the lcm of two magnitudes of one unsigned type, builtin or wide (lcm: both nonzero).
+    template <class U>
+    constexpr U any_gcd(const U& a, const U& b)
+    {
+      if constexpr (wide_integer<U>)
+        return wide_gcd(a, b);
+      else
+        return std::gcd(a, b);
+    }
+    template <class U>
+    constexpr U any_lcm(const U& a, const U& b)
+    {
+      return a / any_gcd(a, b) * b;
+    }
+
     // gcd and lcm of two lattices: of integers as std::gcd and std::lcm;
     // of fractions x = a·u, y = b·u (u the gcd of the value units) u·gcd(a, b) and u·lcm(a, b),
     // the largest common divisor and the least common multiple on the lattice uℤ.
@@ -20948,27 +20574,21 @@ namespace ins::math
       else if constexpr (!detail::integer_operands<A, B>)
       {
         constexpr grid_number u{detail::gcd_unit<A, B>};
-        constexpr int         bits{std::max(bit_width_of(grid_numerator(detail::largest_magnitude<A>() / u)),
-                                            bit_width_of(grid_numerator(detail::largest_magnitude<B>() / u)))};
+        constexpr int         bits{std::max(bit_width_of(grid_numerator(abs_bound<A> / u)),
+                                            bit_width_of(grid_numerator(abs_bound<B> / u)))};
         const auto ux{detail::magnitude_in_units<A, B, bits>(a)}, uy{detail::magnitude_in_units<A, B, bits>(b)};
-        if constexpr (detail::wide_integer<decltype(ux)>)
-          return detail::from_units<R, A, B>(detail::wide_gcd(ux, uy));
-        else
-          return detail::from_units<R, A, B>(std::gcd(ux, uy));
+        return detail::from_units<R, A, B>(detail::any_gcd(ux, uy));
       }
       else
       {
         // Magnitudes in one unsigned type that holds both.
-        constexpr int bits{std::max(bit_width_of(grid_numerator(detail::largest_magnitude<A>())),
-                                    bit_width_of(grid_numerator(detail::largest_magnitude<B>())))};
+        constexpr int bits{std::max(bit_width_of(grid_numerator(abs_bound<A>)),
+                                    bit_width_of(grid_numerator(abs_bound<B>)))};
         using S = detail::int_for_bits_t<bits, true>;
         using U = detail::count_work_t<bits>;
         const S x{detail::integer_value<S>(a)}, y{detail::integer_value<S>(b)};
         const U ux{static_cast<U>(x < S{0} ? -x : x)}, uy{static_cast<U>(y < S{0} ? -y : y)};
-        if constexpr (detail::wide_integer<U>)
-          return detail::lattice_inside<R>(detail::wide_gcd(ux, uy));
-        else
-          return detail::lattice_inside<R>(std::gcd(ux, uy));
+        return detail::lattice_inside<R>(detail::any_gcd(ux, uy));
       }
     }
 
@@ -20990,10 +20610,7 @@ namespace ins::math
         using U = decltype(ux);
         if (ux == U{0} || uy == U{0})
           return detail::from_units<R, A, B>(U{0});
-        if constexpr (detail::wide_integer<U>)
-          return detail::from_units<R, A, B>(ux / detail::wide_gcd(ux, uy) * uy);
-        else
-          return detail::from_units<R, A, B>(std::lcm(ux, uy));
+        return detail::from_units<R, A, B>(detail::any_lcm(ux, uy));
       }
       else
       {
@@ -21005,10 +20622,7 @@ namespace ins::math
         const U ux{static_cast<U>(x < S{0} ? -x : x)}, uy{static_cast<U>(y < S{0} ? -y : y)};
         if (ux == U{0} || uy == U{0})
           return detail::lattice_inside<R>(U{0});
-        if constexpr (detail::wide_integer<U>)
-          return detail::lattice_inside<R>(ux / detail::wide_gcd(ux, uy) * uy);
-        else
-          return detail::lattice_inside<R>(std::lcm(ux, uy));
+        return detail::lattice_inside<R>(detail::any_lcm(ux, uy));
       }
     }
 
@@ -23403,18 +23017,20 @@ namespace ins::math::detail::engine
 
   inline constexpr double two53 = 0x1p53;
 
-  // Value indices of Out of at most 2^62 in magnitude, and a notch whose p and q are doubles exactly.
+  // A notch whose p and q are doubles exactly.
+  template <insidable X>
+  inline constexpr bool small_notch = notch_p<X> < two53 && notch_q<X> < two53;
+
+  // Outputs past the double tier's whose value indices are at most 2^62 in magnitude, on a small notch.
   template <insidable Out>
   inline constexpr bool dd_output = []
   {
-    if constexpr (!notched<Out> || wide_valued<Out> || out_bits<Out> + mag_bits<Out> <= fp_only_bits)
+    if constexpr (!notched<Out> || wide_valued<Out> || out_bits<Out> + mag_bits<Out> <= fp_only_bits
+                  || !small_notch<Out>)
       return false;
     else
     {
-      if (!(notch_p<Out> < two53 && notch_q<Out> < two53))
-        return false;
-      const grid_int lim{grid_int{1} << 62};
-      const grid_int lo{slot_base<Out>}, hi{slot_base<Out> + grid_of<Out>.step_count()};
+      const grid_int lim{grid_int{1} << 62}, lo{slot_base<Out>}, hi{lo + grid_of<Out>.step_count()};
       return !(lo < -lim) && !(lim < hi);
     }
   }();
@@ -23422,9 +23038,8 @@ namespace ins::math::detail::engine
   // Inputs the tier reads exactly (doubles) or within 2^-100
   // (index·p/q, or a rational raw's numerator over its denominator).
   template <insidable In>
-  inline constexpr bool dd_input =
-    !wide_valued<In> && !point_storage<In>
-    && (fp_exact_input<In> || rational_storage<In> || (small_index<In> && notch_p<In> < two53 && notch_q<In> < two53));
+  inline constexpr bool dd_input = !wide_valued<In> && !point_storage<In>
+                                && (fp_exact_input<In> || rational_storage<In> || (small_index<In> && small_notch<In>));
 
   template <insidable Out, insidable... Ins>
   inline constexpr bool dd_tier = fp_tier_available && dd_output<Out> && (dd_input<Ins> && ...);
@@ -24028,11 +23643,8 @@ namespace ins::math::detail::entry
       using namespace ::ins::detail;
       constexpr round_mode m{rounding_for<Out, call_policy<none>>};
       const auto [q, r] = floor_divmod(num, den);
-      const std::int64_t k{q
-                           + rounds_up(m, negative,
-                                       classify_remainder(m, static_cast<std::uint64_t>(r),
-                                                          static_cast<std::uint64_t>(den)),
-                                       ((q & 1) != 0) != lower_index_odd<Out>)};
+      const std::int64_t k{
+        q + lattice_rounds_up<Out>(m, negative, q, static_cast<std::uint64_t>(r), static_cast<std::uint64_t>(den))};
       if (k < 0 || std::cmp_greater(k, max_index_of<Out>))
         return std::nullopt;
       return k;
@@ -24091,7 +23703,7 @@ namespace ins::math::detail::entry
         // (it rounds as the value does, and lies on the same side of the range).
         const auto v{exact_of(unwrap(lo))
                      + wide_rational<exact_min_limbs>{wide_sint<exact_min_limbs>{1}, wide_sint<exact_min_limbs>{2}}
-                         * exact_of_grid<exact_min_limbs>(F)};
+                         * exact_of<exact_min_limbs>(F)};
         if constexpr (checked)
           return try_store<Out, policy_of<Out>>(
             [&](Out& out, auto&& policy) { out = engine::store_exact<Out>(v, policy); });
@@ -24217,6 +23829,9 @@ namespace ins::math::detail::entry
                   "(declare it with round_half_away, round_floor, ...)");
   }
 
+  // π as atan2(0, −1), for the bounds below.
+  inline constexpr engine::atan2_core<1> pi_core{engine::exact_of<1>(0), engine::exact_of<1>(-1)};
+
   // tan's domain: an input interval strictly inside one branch (kπ − π/2, kπ + π/2),
   // decided at compile time with π bounded to 2^-200.
   // A lattice value is rational and a pole is not, but tan near a pole passes any bound,
@@ -24226,10 +23841,8 @@ namespace ins::math::detail::entry
   {
     using ::ins::detail::grid_int;
     inline constexpr grid_number notch = grid_number{1} / grid_number{grid_int{1} << 200};
-    inline constexpr grid_number pi_lo =
-      engine::lattice_bound<notch, false>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
-    inline constexpr grid_number pi_hi =
-      engine::lattice_bound<notch, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_lo = engine::lattice_bound<notch, false>(pi_core);
+    inline constexpr grid_number pi_hi = engine::lattice_bound<notch, true>(pi_core);
 
     // A bound on m·π: below (up false) or above.
     consteval grid_number pi_times(const grid_number& m, bool up) { return (m < 0) != up ? m * pi_hi : m * pi_lo; }
@@ -24360,10 +23973,6 @@ namespace ins::math::detail::entry
     template <grid_number N, insidable In>
     using cosh = engine::result_grid_t<In, N, cosh_lo<N, In>, cosh_hi<N, In>>;
 
-    // max(|Lower|, |Upper|) (hypot's bound).
-    template <insidable In>
-    inline constexpr grid_number max_abs = std::max(upper_of<In>, -lower_of<In>);
-
     // pow_base: pow_core with the base bound.
     template <auto Base, std::size_t E, int Mag, int KMax>
     struct pow_base_core : engine::pow_core<engine::base_limbs<Base>, E, Mag, KMax>
@@ -24374,7 +23983,7 @@ namespace ins::math::detail::entry
     template <auto Base, insidable In>
     inline constexpr int pow_base_kmax = []
     {
-      static_assert(engine::max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / engine::base_bits<Base>,
+      static_assert(engine::pow_base_bounded<Base, In>,
                     "ins::math::pow_base: the deduced output needs |x|·bit_width(Base) below 2^31 - name "
                     "the output: pow_base<B, C>(x)");
       return static_cast<int>(engine::max_abs_int<In>) * engine::base_bits<Base> + 2;
@@ -24385,8 +23994,7 @@ namespace ins::math::detail::entry
 
     // atan2: [−π, π] rounded outward on N (π = atan2(0, −1)).
     template <grid_number N>
-    inline constexpr grid_number pi_up =
-      engine::lattice_bound<N, true>(engine::atan2_core<1>{engine::exact_of<1>(0), engine::exact_of<1>(-1)});
+    inline constexpr grid_number pi_up = engine::lattice_bound<N, true>(pi_core);
     template <grid_number N, insidable InY, insidable InX>
     using atan2 = id<key{grid{{-pi_up<N>, pi_up<N>}, N}, engine::result_policy<InY>}>;
 
@@ -24399,8 +24007,8 @@ namespace ins::math::detail::entry
     consteval grid_number hypot_upper()
     {
       using F = ::ins::detail::wide_rational<hypot_limbs<InX, InY>>;
-      const F a{::ins::detail::exact_of_grid<hypot_limbs<InX, InY>>(max_abs<InX>)};
-      const F b{::ins::detail::exact_of_grid<hypot_limbs<InX, InY>>(max_abs<InY>)};
+      const F a{::ins::detail::exact_of<hypot_limbs<InX, InY>>(::ins::detail::abs_bound<InX>)};
+      const F b{::ins::detail::exact_of<hypot_limbs<InX, InY>>(::ins::detail::abs_bound<InY>)};
       return engine::lattice_bound<N, true>(
         engine::sqrt_core<hypot_limbs<InX, InY>, engine::hypot_bits<InX, InY>>{a * a + b * b});
     }
@@ -24765,26 +24373,17 @@ namespace ins::math::detail
 {
   // The grids over which a deduced output (and so a checked named one) exists.
   template <class In>
-  inline constexpr bool range_bounded<entry::exp_fn, In> = engine::max_abs_int<In> <= 4096;
+  inline constexpr bool range_bounded<entry::exp_fn, In> = engine::exp_bounded<In>;
   template <class In>
-  inline constexpr bool range_bounded<entry::exp2_fn, In> = engine::max_abs_int<In> <= 4096;
+  inline constexpr bool range_bounded<entry::exp2_fn, In> = engine::exp_bounded<In>;
   template <class In>
-  inline constexpr bool range_bounded<entry::sinh_fn, In> = engine::max_abs_int<In> <= 4096;
+  inline constexpr bool range_bounded<entry::sinh_fn, In> = engine::exp_bounded<In>;
   template <class In>
-  inline constexpr bool range_bounded<entry::cosh_fn, In> = engine::max_abs_int<In> <= 4096;
-  template <insidable InB, insidable InE>
-  consteval bool pow_bounded()
-  {
-    if constexpr (!(lower_of<InB> > 0))
-      return false;
-    else
-      return engine::max_abs_int<InE> * engine::log2_span<InB> <= (1 << 16);
-  }
+  inline constexpr bool range_bounded<entry::cosh_fn, In> = engine::exp_bounded<In>;
   template <class InB, class InE>
-  inline constexpr bool range_bounded<entry::pow_fn, InB, InE> = pow_bounded<InB, InE>();
+  inline constexpr bool range_bounded<entry::pow_fn, InB, InE> = engine::pow_bounded<InB, InE>;
   template <auto Base, class In>
-  inline constexpr bool range_bounded<entry::pow_base_fn<Base>, In> =
-    engine::max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / engine::base_bits<Base>;
+  inline constexpr bool range_bounded<entry::pow_base_fn<Base>, In> = engine::pow_base_bounded<Base, In>;
 } // namespace ins::math::detail
 
 #undef INSIDE_ENGINE_TIERS
@@ -24819,20 +24418,8 @@ namespace ins::math
     template <insidable In>
     inline constexpr policy_flag out_policy = value_policy<In>;
 
-    // A 64-bit grid operation's result through Out's assignment.
-    template <insidable Out, typename V>
-    constexpr Out store_value(const V& v)
-    {
-      return ins::detail::stored<Out>(v);
-    }
-
     // The sign of a grid number, for the deduced sign() output.
     constexpr grid_number grid_sign(const grid_number& r) { return grid_number{(r > 0) - (r < 0)}; }
-
-    // max(|Lower|, |Upper|): sizes the abs and copysign outputs.
-    template <insidable In>
-    inline constexpr grid_number abs_result_upper =
-      abs(lower_of<In>) > abs(upper_of<In>) ? abs(lower_of<In>) : abs(upper_of<In>);
 
     // The lattice of ±x: x's notch, refined by 2·Lower when x's lattice does not pass through 0
     // (±(0.25 + k/2) lie on 0.25 + ℤ/2; ±(0.5 + k) on ℤ/2).
@@ -24870,7 +24457,7 @@ namespace ins::math
     // |x| ranges over [smallest |x|, largest |x|].
     template <insidable In>
     using abs_result_t =
-      id<key{exact_out_grid({abs_result_lower<In>, abs_result_upper<In>}, sym_notch<In>, den_bound(grid_of<In>)),
+      id<key{exact_out_grid({abs_result_lower<In>, abs_bound<In>}, sym_notch<In>, den_bound(grid_of<In>)),
              out_policy<In>}>;
 
     // sign(x) ∈ {sign(Lower) … sign(Upper)}, integer notch.
@@ -24878,13 +24465,13 @@ namespace ins::math
     using sign_result_t = id<key{grid{grid_sign(lower_of<In>), grid_sign(upper_of<In>)}, out_policy<In>}>;
 
     // copysign(mag, sgn): |mag| with sgn's possible signs.
-    // |mag| ranges over [m_lo, m_hi] (abs_result_lower, abs_result_upper);
+    // |mag| ranges over [m_lo, m_hi] (abs_result_lower, abs_bound);
     // ±|mag| lies on sym_notch's lattice (mag's own when it passes through 0).
 
     template <insidable Mag, insidable Sgn>
     using copysign_result_t =
-      id<key{exact_out_grid({lower_of<Sgn> < 0 ? -abs_result_upper<Mag> : abs_result_lower<Mag>,
-                             upper_of<Sgn> >= 0 ? abs_result_upper<Mag> : -abs_result_lower<Mag>},
+      id<key{exact_out_grid({lower_of<Sgn> < 0 ? -abs_bound<Mag> : abs_result_lower<Mag>,
+                             upper_of<Sgn> >= 0 ? abs_bound<Mag> : -abs_result_lower<Mag>},
                             sym_notch<Mag>,
                             den_bound(grid_of<Mag>)), out_policy<Mag>}>;
 
@@ -24970,7 +24557,7 @@ namespace ins::math
           return from_value_index<Out>(div_rounded(j, q, M));
       }
       else // (as a rational: the integer may pass int64, a uint64's)
-        return store_value<Out>(round_to_integral(rational{x}, M));
+        return ins::detail::stored<Out>(round_to_integral(rational{x}, M));
     }
 
     // Gate for fmod's integer fast path.
@@ -25052,7 +24639,7 @@ namespace ins::math
                                             && rational{std::numeric_limits<std::int64_t>::min()} < *q)
           if (const auto qy = try_mul(rational{trunc(*q)}, yv))
             if (const auto r = try_sub(xv, *qy)) [[likely]]
-              return store_value<Out>(*r);
+              return ins::detail::stored<Out>(*r);
         return exact();
       }
     }
@@ -25061,7 +24648,7 @@ namespace ins::math
     // (x − k·y lies on that lattice, so the result is exact).
     template <insidable InX, insidable InY>
     inline constexpr grid_number fmod_bound =
-      abs_result_upper<InX> < abs_result_upper<InY> ? abs_result_upper<InX> : abs_result_upper<InY>;
+      abs_bound<InX> < abs_bound<InY> ? abs_bound<InX> : abs_bound<InY>;
 
     template <insidable InX, insidable InY>
     using fmod_result_t = id<key{exact_out_grid({(lower_of<InX> < 0 ? -fmod_bound<InX, InY> : grid_number{0}),
@@ -25153,12 +24740,10 @@ namespace ins::math
         {
           // The same lattice through 0: |x| is the value index's magnitude.
           // In uint64: |INT64_MIN| = 2^63 is past int64 (Out then reaches it).
-          const std::int64_t j{value_index<std::int64_t>(x)};
-          return from_value_index<Out>(j < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(j)
-                                             : static_cast<std::uint64_t>(j));
+          return from_value_index<Out>(safe_abs(value_index<std::int64_t>(x)));
         }
         else
-          return store_value<Out>(ins::detail::abs(rational{x}));
+          return ins::detail::stored<Out>(ins::detail::abs(rational{x}));
       }
     };
 
@@ -25170,7 +24755,7 @@ namespace ins::math
       template <insidable Out, insidable In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
-        return store_value<Out>(std::int64_t{(x > 0) - (x < 0)});
+        return ins::detail::stored<Out>(std::int64_t{(x > 0) - (x < 0)});
       }
     };
 
@@ -25192,15 +24777,13 @@ namespace ins::math
         {
           // The same lattice through 0: ±|value index|, in uint64 (|INT64_MIN| = 2^63 when sgn is never negative);
           // the raw follows modulo 2^64.
-          const std::int64_t  j{value_index<std::int64_t>(mag)};
-          const std::uint64_t a{j < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(j)
-                                      : static_cast<std::uint64_t>(j)};
+          const std::uint64_t a{safe_abs(value_index<std::int64_t>(mag))};
           return from_value_index<Out>(sgn < 0 ? std::uint64_t{0} - a : a);
         }
         else
         {
           const rational a{ins::detail::abs(rational{mag})};
-          return store_value<Out>(sgn < 0 ? -a : a);
+          return ins::detail::stored<Out>(sgn < 0 ? -a : a);
         }
       }
     };
@@ -25323,12 +24906,12 @@ namespace ins::math
 // Opt-in: physical units and quantity kinds on inside, the main features of mp-units
 // with an inside as the only representation.
 //
-//   id<"[0..10] [m]"> d{7, si::metre};   // 7 m: a number and its unit
-//   auto k = 5_q * si::kilo(si::metre);                 // 5 km, a point grid
-//   auto s = k + d;                                         // 5007 m, exact
-//   auto v = d.in(si::milli(si::metre));                    // 7000 mm, the same raw
-//   d.numerical_value_in(si::metre);                        // 7: read in a named unit
-//   id<quantity_key<isq::height[si::metre], H>> h{…};               // a quantity kind
+//   id<"[0..10] [m]"> d{7, si::metre};           // 7 m: a number and its unit
+//   auto k = 5_q * si::kilo(si::metre);          // 5 km, a point grid
+//   auto s = k + d;                              // 5007 m, exact
+//   auto v = d.in(si::milli(si::metre));         // 7000 mm, the same raw
+//   d.numerical_value_in(si::metre);             // 7: read in a named unit
+//   id<"[0..100] [m]{height}"> h{20, si::metre}; // a quantity kind: isq::height
 //
 // A unit conversion is a grid rescale: km → m multiplies the interval and notch by 1000 and keeps the raw,
 // so it is exact, total and free.
@@ -25344,7 +24927,7 @@ namespace ins::math
 // it rounds once, through value_cast with a target representation and a rounding flag (units/math.hpp).
 //
 // Also here:
-//   quantity_point, point<U>(v), the origins     ℃ and ℉ points, exact shifts
+//   points: id<"… @origin">, point<U>(v)        ℃ and ℉ points, exact shifts
 //   kind_cast, value_cast                        kinds and representations
 //   unit<>, base_unit<>, kind<>, origin<>,       units, kinds, origins and
 //   base_dimension<>                             dimensions of your own
@@ -25436,6 +25019,16 @@ namespace ins
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
           return false;
       return !s.empty();
+    }
+    // A kind's or an origin's name, checked: one there, and an identifier_name.
+    template <ins::detail::fixed_string Empty, ins::detail::fixed_string Bad>
+    constexpr std::string_view checked_name(std::string_view name)
+    {
+      if (name.empty())
+        ins::detail::constexpr_error<Empty>();
+      if (!identifier_name(name))
+        ins::detail::constexpr_error<Bad>();
+      return name;
     }
     // A unit's symbol (and its ASCII one), as a quantity's type spells it: no space, '*', '/', '^', bracket or
     // parenthesis ([km/h]).
@@ -25679,34 +25272,31 @@ namespace ins
           b.push_back(d.Base[i]);
       return b;
     }
-    constexpr bool has_blade(const dimension& d)
+    // Whether one of d's base dimensions passes the test.
+    template <class Test>
+    constexpr bool any_base(const dimension& d, Test test)
     {
       for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->vector())
+        if (test(*d.Base[i]))
           return true;
       return false;
+    }
+    constexpr bool has_blade(const dimension& d)
+    {
+      return any_base(d, [](const base_dimension_def& b) { return b.vector(); });
     }
     // Whether d has a basis vector or a polynomial variable.
     constexpr bool has_basis(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->basis())
-          return true;
-      return false;
+      return any_base(d, [](const base_dimension_def& b) { return b.basis(); });
     }
     constexpr bool has_inner(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->Rule.Product == basis_product::inner)
-          return true;
-      return false;
+      return any_base(d, [](const base_dimension_def& b) { return b.Rule.Product == basis_product::inner; });
     }
     constexpr bool has_polynomial(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->Rule.Product == basis_product::polynomial)
-          return true;
-      return false;
+      return any_base(d, [](const base_dimension_def& b) { return b.Rule.Product == basis_product::polynomial; });
     }
     // The polynomial variables of d and their exponents, by name: the monomial x² y.
     struct monomial_factor
@@ -25745,10 +25335,8 @@ namespace ins
     // Whether every basis vector of d is a geometric one.
     constexpr bool geometric_only(const dimension& d)
     {
-      for (std::size_t i = 0; i < d.Size; ++i)
-        if (d.Base[i]->basis() && d.Base[i]->Rule.Product != basis_product::geometric)
-          return false;
-      return true;
+      return !any_base(d, [](const base_dimension_def& b)
+                       { return b.basis() && b.Rule.Product != basis_product::geometric; });
     }
     // Whether a and b are equal but for their basis vectors and polynomial variables.
     constexpr bool same_outside_blade(const dimension& a, const dimension& b)
@@ -25817,6 +25405,14 @@ namespace ins
     {
       const blade b = blade_of(d);
       return blade_sign(b, b);
+    }
+    // B·B for an inverse, B⁻¹ = B·B²: a null blade has none.
+    consteval int inverse_square(const blade& b)
+    {
+      const int s{blade_sign(b, b)};
+      if (s == 0)
+        ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no inverse">();
+      return s;
     }
     // The sign of B's reverse, involute and Clifford conjugate, by its grade k:
     // (-1)^(k(k-1)/2), (-1)^k, (-1)^(k(k+1)/2).
@@ -25991,12 +25587,9 @@ namespace ins
     // (Letters, digits and _: a quantity's type spells it, [m]{height}.)
     static constexpr std::string_view named(std::string_view name)
     {
-      if (name.empty())
-        ins::detail::constexpr_error<"units: a kind needs a name">();
-      if (!detail::identifier_name(name))
-        ins::detail::constexpr_error<"units: a kind's name is letters, digits and _ (a quantity's type spells it, "
-                                     "[m]{height})">();
-      return name;
+      return detail::checked_name<"units: a kind needs a name",
+                                  "units: a kind's name is letters, digits and _ (a quantity's type spells it, "
+                                  "[m]{height})">(name);
     }
   };
 
@@ -26179,8 +25772,6 @@ namespace ins
     return detail::kind_combine(kind_expr{}, detail::expr_of(a), -1);
   }
 
-  struct unit_def;
-
   // origin_def: where a point's number counts from.
   // An absolute origin (absolute zero) or one at an exact offset from one, in the coherent unit of the dimension
   // (the ice point: absolute zero + 273.15 K).
@@ -26212,12 +25803,9 @@ namespace ins
     // (Letters, digits and _: a point's type spells it, @ice_point.)
     static constexpr std::string_view named(std::string_view name)
     {
-      if (name.empty())
-        ins::detail::constexpr_error<"units: an origin needs a name">();
-      if (!detail::identifier_name(name))
-        ins::detail::constexpr_error<"units: an origin's name is letters, digits and _ (a point's type spells it, "
-                                     "@ice_point)">();
-      return name;
+      return detail::checked_name<"units: an origin needs a name",
+                                  "units: an origin's name is letters, digits and _ (a point's type spells it, "
+                                  "@ice_point)">(name);
     }
   };
 
@@ -26338,6 +25926,13 @@ namespace ins
     // Whether T is a quantity (specialized in units/detail/quantity.hpp).
     template <class T>
     inline constexpr bool is_quantity_v = false;
+
+    // A unit's ASCII symbol, checked as unit_symbol_of checks the symbol.
+    constexpr symbol_text checked_ascii(const symbol_text& s)
+    {
+      (void)unit_symbol_of(s.view());
+      return s;
+    }
   } // namespace detail
 
   // unit_def: the definition of a unit with a symbol (m, s, N, Ω, °C), a static object that unit<"sym", …> makes.
@@ -26359,11 +25954,8 @@ namespace ins
       : unit_def{sym, mag_t<magnitude{}>{}, kind_t<K>{}, o} {}
     template <magnitude M, const kind_def* K>
     constexpr unit_def(std::string_view sym, mag_t<M>, kind_t<K>, unit_options o = {})
-      : Utf8{detail::unit_symbol_of(sym)}, Ascii{o.ascii}, Dim{K->Dim}, Mag{M}, Kind{K}, SpaceBefore{o.space_before},
-        Origin{o.origin}
-    {
-      (void)detail::unit_symbol_of(Ascii.view());
-    }
+      : Utf8{detail::unit_symbol_of(sym)}, Ascii{detail::checked_ascii(o.ascii)}, Dim{K->Dim}, Mag{M}, Kind{K},
+        SpaceBefore{o.space_before}, Origin{o.origin} {}
     // A unit defined by others: unit_def{"N", kg * m / s², isq::force}.
     // Its kind is the given one, else .kind, else its one factor's (min: 60 s).
     template <unit_value U>
@@ -26382,10 +25974,7 @@ namespace ins
     friend struct basis_vector_def;
     // A basis vector's unit, its dimension set by basis_vector.
     constexpr unit_def(std::string_view sym, unit_options o)
-      : Utf8{detail::unit_symbol_of(sym)}, Ascii{o.ascii}, SpaceBefore{o.space_before}
-    {
-      (void)detail::unit_symbol_of(Ascii.view());
-    }
+      : Utf8{detail::unit_symbol_of(sym)}, Ascii{detail::checked_ascii(o.ascii)}, SpaceBefore{o.space_before} {}
   };
 
   // basis_vector_def: the definition of a basis vector (basis_vector<"e₁", geometric<+1>>):
@@ -26530,11 +26119,9 @@ namespace ins
           continue;
         const blade b = blade_of(u.Atoms[i].U->Dim);
         const int   e = u.Atoms[i].Exp;
-        if (e < 0 && blade_sign(b, b) == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
+        const int   f{e < 0 ? inverse_square(b) : 1};
         for (int k = 0; k < (e < 0 ? -e : e); ++k)
-          s *= (e < 0 ? blade_sign(b, b) : 1) * blade_mul(acc, b); // B⁻¹ = B·B²
+          s *= f * blade_mul(acc, b); // B⁻¹ = B·B²
       }
       return s;
     }
@@ -26564,13 +26151,7 @@ namespace ins
       const blade     br = blade_of(db);
       int             s{blade_mul(bl, br)};
       if (sign < 0) // B⁻¹ = B·B²
-      {
-        const int sq{blade_sign(br, br)};
-        if (sq == 0)
-          ins::detail::constexpr_error<"units: a null blade (a basis vector that squares to 0) has no "
-                                       "inverse">();
-        s *= sq;
-      }
+        s *= inverse_square(br);
       const magnitude target{sign > 0 ? magnitude_of(a) * magnitude_of(b) : magnitude_of(a) / magnitude_of(b)};
 
       unit_value             r{};
@@ -26611,9 +26192,7 @@ namespace ins
       r.Scale = s == 0 ? magnitude{grid_number{0}} : target * magnitude{grid_number{s}} / magnitude_of(r);
       return r;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     // One named unit (with a prefix too) to the power 1, unscaled: its kind, origin and spacing are the unit's.
     consteval bool is_single_named(const unit_value& u)
     {
@@ -26649,14 +26228,13 @@ namespace ins
   template <unit_value U>
   constexpr unit_def::unit_def(std::string_view sym, unit_t<U>, unit_options o)
     : Utf8{detail::unit_symbol_of(sym)},
-      Ascii{o.ascii},
+      Ascii{detail::checked_ascii(o.ascii)},
       Dim{dimension_of(U)},
       Mag{magnitude_of(U)},
       Kind{detail::has(o.kind) ? o.kind : detail::inherited_kind(U)},
       SpaceBefore{o.space_before},
       Origin{o.origin}
   {
-    (void)detail::unit_symbol_of(Ascii.view());
     if (detail::has(Kind) && !(Kind->Dim == Dim))
       ins::detail::constexpr_error<"units: a unit's kind must have the unit's dimension">();
     if (detail::has(Origin) && !(Origin->Dim == Dim))
@@ -26683,9 +26261,7 @@ namespace ins
       else
         return n;
     }
-  } // namespace detail
-  namespace detail
-  {
+
     template <const auto& N>
       requires std::same_as<std::remove_cvref_t<decltype(N)>, unit_def>
             || std::same_as<std::remove_cvref_t<decltype(N)>, basis_vector_def>
@@ -26762,7 +26338,7 @@ namespace ins
     template <unit_value U>
     consteval auto operator()(unit_t<U>) const
     {
-      static_assert(U.size() == 1 && U.Atoms[0].Exp == 1 && U.Atoms[0].Prefix == 0 && U.Scale.is_one(),
+      static_assert(detail::is_single_named(U) && U.Atoms[0].Prefix == 0,
                     "units: a prefix applies to a named unit without a prefix (kilo(metre), not kilo(m/s))");
       return unit_t<detail::unit_prefixed(U, P)>{};
     }
@@ -26774,65 +26350,40 @@ namespace ins
   //   kind named, kind_of true    a unit's kind (si::hertz): any kind of its kind
   //   kind none, derived set      a product of kinds (width * height)
   //   kind none, derived empty    any quantity of the unit's dimension (m/s)
-  // The most common reference, one named unit (with a prefix too) and its own kind (si::metre, si::kilogram), holds
-  // that unit alone, so a quantity's type spells it short: reference{ref_form{unit_atom{(& si::metre_def), 0, 1}},
-  // false}. Any other holds its parts. Each reference has one form, so equal references are one template argument.
-  struct ref_parts
+  // Equal references are equal members (a kind compares by content), so they are one template argument.
+  struct reference
   {
     kind_ref   Kind{&kind_def::none};
     unit_value U{};
     bool       KindOf{false};
     recipe     Derived{}; // (KindOf and Derived last: false and empty drop out of a mangled name)
-  };
 
-  union ref_form
-  {
-    unit_atom Atom; // a named unit and its own kind
-    ref_parts Parts;
-  };
-
-  struct reference
-  {
-    ref_form Form;
-    bool     HasParts{false}; // which member of Form holds the reference
-
-    constexpr reference() : reference{&kind_def::none, false, recipe{}, unit_value{}} {}
+    constexpr reference() = default;
     // (By value: a member copied from a const object through a reference keeps its const in GCC's template
     // argument, which then differs from an equal one.)
     constexpr reference(kind_ref k, bool any_of_kind, recipe derived, unit_value u)
-      : Form{atom_form(k, any_of_kind, derived, u) ? ref_form{.Atom = u.Atoms[0]}
-                                                   : ref_form{.Parts = {k, u, any_of_kind, derived}}},
-        HasParts{!atom_form(k, any_of_kind, derived, u)} {}
+      : Kind{k}, U{u}, KindOf{any_of_kind}, Derived{derived} {}
     // A unit tag as a reference: id<quantity_key<si::metre, …>>.
     template <unit_value V>
     constexpr reference(unit_t<V>) : reference{ins::kind_of(V), detail::has(ins::kind_of(V)), recipe{}, V} {}
 
-    // The parts, whichever form holds them (values: a reference on another unit is with_unit's).
-    [[nodiscard]] constexpr unit_value unit() const { return HasParts ? Form.Parts.U : unit_value{Form.Atom}; }
-    [[nodiscard]] constexpr kind_ref   kind() const { return HasParts ? Form.Parts.Kind : Form.Atom.U->Kind; }
-    [[nodiscard]] constexpr bool       kind_of() const
-    {
-      return HasParts ? Form.Parts.KindOf : detail::has(Form.Atom.U->Kind);
-    }
-    [[nodiscard]] constexpr recipe derived() const { return HasParts ? Form.Parts.Derived : recipe{}; }
+    [[nodiscard]] constexpr unit_value unit() const { return U; }
+    [[nodiscard]] constexpr kind_ref   kind() const { return Kind; }
+    [[nodiscard]] constexpr bool       kind_of() const { return KindOf; }
+    [[nodiscard]] constexpr recipe     derived() const { return Derived; }
     // The same kind facts on another unit.
     [[nodiscard]] constexpr reference with_unit(const unit_value& u) const
     {
       return reference{kind(), kind_of(), derived(), u};
     }
+    // Any quantity of u's dimension; the empty product of kinds (kind none, KindOf, no recipe: 1 / x starts there).
+    [[nodiscard]] static constexpr reference generic(const unit_value& u) { return {&kind_def::none, false, {}, u}; }
+    [[nodiscard]] static constexpr reference empty_product() { return {&kind_def::none, true, {}, unit_value{}}; }
 
     friend constexpr bool operator==(const reference& a, const reference& b)
     {
       return detail::same(a.kind(), b.kind()) && a.kind_of() == b.kind_of() && a.derived() == b.derived()
           && a.unit() == b.unit();
-    }
-
-  private:
-    // Whether the parts are one named unit (detail::is_single_named) and its own kind.
-    static constexpr bool atom_form(kind_ref k, bool any_of_kind, const recipe& derived, const unit_value& u)
-    {
-      return u.size() == 1 && u.Atoms[0].Exp == 1 && u.Scale.is_one() && derived.Size == 0
-          && any_of_kind == detail::has(u.Atoms[0].U->Kind) && detail::same(k, u.Atoms[0].U->Kind);
     }
   };
 
@@ -26862,6 +26413,8 @@ namespace ins
     inline constexpr bool is_reference_tag_v<unit_t<U>> = true;
     template <reference R>
     inline constexpr bool is_reference_tag_v<reference_t<R>> = true;
+    template <class T>
+    concept reference_tag = is_reference_tag_v<T>;
   } // namespace detail
 
   // The reference of a tag: a unit_t is the unit with its kind.
@@ -26880,7 +26433,7 @@ namespace ins
   template <class U>
   consteval auto kind_t<S>::operator[](U) const
   {
-    static_assert(detail::is_reference_tag_v<U> && requires { U::value.Atoms; }, "units: kind[unit] takes a unit");
+    static_assert(detail::is_unit_tag_v<U>, "units: kind[unit] takes a unit");
     constexpr unit_value u{U::value};
     static_assert(dimension_of(u) == S->Dim, "units: kind[unit] - the unit has another dimension than the kind");
     constexpr kind_ref k{kind_of(u)};
@@ -26972,7 +26525,7 @@ namespace ins
         return {};
       }
       if (kind_converts(a, b) && kind_converts(b, a)) // e.g. two recipes of one kind
-        return {true, reference{&kind_def::none, false, {}, a.unit()}};
+        return {true, reference::generic(a.unit())};
       return {};
     }
 
@@ -26985,7 +26538,7 @@ namespace ins
         return !has(r.kind()) && r.kind_of() && r.derived().Size == 0;
       };
       if ((is_generic(a) && !empty(a)) || (is_generic(b) && !empty(b)))
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const auto factors = [](const reference& r) consteval
       {
         if (!has(r.kind()))
@@ -26996,21 +26549,11 @@ namespace ins
       };
       recipe f{factors(a)};
       if (!recipe_merge(f, factors(b), sign) || f.Size == 0) // too many factors, or a pure ratio
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const bool kind_of{(a.kind_of() || empty(a)) && (b.kind_of() || empty(b))};
       if (f.Size == 1 && f.F[0].Exp == 1)
         return reference{f.F[0].Kind, kind_of, {}, u};
       return reference{&kind_def::none, kind_of, f, u};
-    }
-
-    consteval reference kind_pow(const reference& a, int n, const unit_value& u)
-    {
-      if (is_generic(a) || n == 0)
-        return reference{&kind_def::none, false, {}, u};
-      reference r{a.with_unit(u)};
-      for (int i = 1; i < (n < 0 ? -n : n); ++i)
-        r = kind_product(r, a, 1, u);
-      return n < 0 ? kind_product(reference{&kind_def::none, true, {}, u}, r, -1, u) : r;
     }
   } // namespace detail
 
@@ -27121,6 +26664,7 @@ namespace ins
 // ======================================================================
 // id<quantity_key<R, Rep>>: construction, arithmetic, casts and inside's algorithms on quantities.
 // Internal: include <inside/units.hpp> or <inside/units/core.hpp>.
+// Defines INSIDE_UNITS_WHY_SIGN and INSIDE_UNITS_WHY_GEOALG, which units/core.hpp undefines.
 
 
 
@@ -27188,6 +26732,8 @@ namespace ins::detail
     std::vector<const kind_def*>   Kinds;
     std::vector<const origin_def*> Origins;
 
+    // Each tag once: an atom, kind or origin equal by content to one there is skipped.
+    // (Loops written out: a comparison through a function object costs the catalog's walk a call each.)
     consteval void add(unit_atom a)
     {
       a.Exp = 1;
@@ -27195,6 +26741,20 @@ namespace ins::detail
         if (v.Prefix == a.Prefix && same(v.U, a.U))
           return;
       Units.push_back(a);
+    }
+    consteval void add(const kind_def* k)
+    {
+      for (const kind_def* v : Kinds)
+        if (same(v, k))
+          return;
+      Kinds.push_back(k);
+    }
+    consteval void add(const origin_def* o)
+    {
+      for (const origin_def* v : Origins)
+        if (same(v, o))
+          return;
+      Origins.push_back(o);
     }
   };
 
@@ -27225,23 +26785,9 @@ namespace ins::detail
             out.add(u.Atoms[i]);
         }
         else if (of == ^^kind_t)
-        {
-          const kind_def* k{std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0])};
-          bool            known{false};
-          for (const kind_def* v : out.Kinds)
-            known = known || same(v, k);
-          if (!known)
-            out.Kinds.push_back(k);
-        }
+          out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));
         else if (of == ^^origin_t)
-        {
-          const origin_def* o{std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0])};
-          bool              known{false};
-          for (const origin_def* v : out.Origins)
-            known = known || same(v, o);
-          if (!known)
-            out.Origins.push_back(o);
-        }
+          out.add(std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0]));
       }
   }
 
@@ -27436,21 +26982,17 @@ namespace ins::detail
 
     [[nodiscard]] constexpr unit_atom operator[](std::size_t i) const { return unit_atom{Units[i], Prefixes[i], 1}; }
   };
-  struct kind_set
+  template <class Def>
+  struct def_set
   {
-    const kind_def* const* Data{};
-    std::size_t            Size{0};
-  };
-  struct origin_set
-  {
-    const origin_def* const* Data{};
-    std::size_t              Size{0};
+    const Def* const* Data{};
+    std::size_t       Size{0};
   };
   struct catalog_sets
   {
-    atom_set   Units;
-    kind_set   Kinds;
-    origin_set Origins;
+    atom_set            Units;
+    def_set<kind_def>   Kinds;
+    def_set<origin_def> Origins;
   };
   consteval catalog_sets intern_tags(const tag_vectors& v)
   {
@@ -27563,31 +27105,29 @@ namespace ins::detail
       return Others;
     }
 
-    // Whether w is the symbol of the prefixed unit a (unit_grammar.hpp: names_unit).
-    static consteval bool symbol_is(const unit_atom& a, std::string_view w) { return names_unit(a.U, a.Prefix, w); }
-    // The one unit of units[0, n) a symbol names (several units equal by content are one).
-    template <class Units>
-    static consteval bool match_in(const Units& units, std::size_t n, std::string_view w, unit_atom& a,
-                                   bool& ambiguous)
+    // The one item of items[0, n) that matches, into found; ambiguous when several do.
+    template <class Items, class T, class Match>
+    static consteval bool unique_match(const Items& items, std::size_t n, T& found, bool& ambiguous, Match match)
     {
       std::size_t hits{0};
       for (std::size_t i = 0; i < n; ++i)
-        if (const unit_atom u{units[i]}; symbol_is(u, w))
+        if (match(items[i]))
         {
           if (hits++ > 0)
             ambiguous = true;
-          a = u;
+          found = items[i];
         }
       return hits == 1;
     }
-    // The catalog's units first (every table, so that a symbol names one unit wherever it is first read), then the
-    // program's own.
+    // The unit a symbol names (unit_grammar.hpp: names_unit): the catalog's first (every table, so that a symbol
+    // names one unit wherever it is first read), then the program's own.
     consteval bool match_symbol(std::string_view w, unit_atom& a, bool& ambiguous)
     {
+      const auto names = [&](const unit_atom& u) { return names_unit(u.U, u.Prefix, w); };
       for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (match_in(Catalog.Sets[t].Units, Catalog.Sets[t].Units.Size, w, a, ambiguous))
+        if (unique_match(Catalog.Sets[t].Units, Catalog.Sets[t].Units.Size, a, ambiguous, names))
           return true;
-      return !ambiguous && match_in(others().Units, others().Units.size(), w, a, ambiguous);
+      return !ambiguous && unique_match(others().Units, others().Units.size(), a, ambiguous, names);
     }
 
     // factors ['/' (symbol | '(' factors ')')], or 1/…
@@ -27704,27 +27244,15 @@ namespace ins::detail
       return read_plain(t, u);
     }
 
-    // The one kind of kinds[0, n) a name names.
-    static consteval bool match_kind_in(const kind_def* const* kinds, std::size_t n, std::string_view w,
-                                        const kind_def*& found, bool& ambiguous)
-    {
-      std::size_t hits{0};
-      for (std::size_t i = 0; i < n; ++i)
-        if (kinds[i]->Name == w)
-        {
-          if (hits++ > 0)
-            ambiguous = true;
-          found = kinds[i];
-        }
-      return hits == 1;
-    }
+    // The kind a name names, the catalog's first.
     consteval bool match_kind(std::string_view w, const kind_def*& k)
     {
-      bool ambiguous{false};
+      bool       ambiguous{false};
+      const auto named = [&](const kind_def* d) { return d->Name == w; };
       for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (match_kind_in(Catalog.Sets[t].Kinds.Data, Catalog.Sets[t].Kinds.Size, w, k, ambiguous))
+        if (unique_match(Catalog.Sets[t].Kinds.Data, Catalog.Sets[t].Kinds.Size, k, ambiguous, named))
           return true;
-      if (!ambiguous && match_kind_in(others().Kinds.data(), others().Kinds.size(), w, k, ambiguous))
+      if (!ambiguous && unique_match(others().Kinds, others().Kinds.size(), k, ambiguous, named))
         return true;
       return fail(ambiguous ? "a name one visible kind has (several have this one)" : "a kind visible here");
     }
@@ -27793,23 +27321,12 @@ namespace ins::detail
         o = &origin_def::none;
         return true;
       }
-      const auto match_in = [&](const origin_def* const* origins, std::size_t n, bool& ambiguous)
-      {
-        std::size_t hits{0};
-        for (std::size_t i = 0; i < n; ++i)
-          if (origins[i]->Name == t)
-          {
-            if (hits++ > 0)
-              ambiguous = true;
-            o = origins[i];
-          }
-        return hits == 1;
-      };
-      bool ambiguous{false};
-      for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (match_in(Catalog.Sets[t].Origins.Data, Catalog.Sets[t].Origins.Size, ambiguous))
+      bool       ambiguous{false};
+      const auto named = [&](const origin_def* d) { return d->Name == t; };
+      for (std::size_t c = 0; c < Catalog.Size && !ambiguous; ++c)
+        if (unique_match(Catalog.Sets[c].Origins.Data, Catalog.Sets[c].Origins.Size, o, ambiguous, named))
           return true;
-      if (!ambiguous && match_in(others().Origins.data(), others().Origins.size(), ambiguous))
+      if (!ambiguous && unique_match(others().Origins, others().Origins.size(), o, ambiguous, named))
         return true;
       return fail(ambiguous ? "a name one visible origin has (several have this one)"
                             : "an origin visible here (its name, or 0)");
@@ -27817,6 +27334,17 @@ namespace ins::detail
   };
 
   // ---- Writing ----
+
+  // A symbol's exponent: ^e, ^-e, nothing for 1.
+  consteval void put_exponent(text_out& t, int e)
+  {
+    if (e == 1)
+      return;
+    t.put('^');
+    if (e < 0)
+      t.put('-');
+    t.put(static_cast<std::uint64_t>(e < 0 ? -e : e));
+  }
 
   // A unit's canonical text: its symbols (the ASCII one where it has one, with an ASCII prefix: us, not µs) in the
   // unit's order, those with a positive exponent first, then '/' and the others; a unit with a basis vector all in
@@ -27856,14 +27384,7 @@ namespace ins::detail
         (void)prefix(a.Prefix, p);
         t.put(p);
         t.put(a.U->ascii());
-        const int e{sign == 0 ? a.Exp : a.Exp * sign};
-        if (e != 1)
-        {
-          t.put('^');
-          if (e < 0)
-            t.put('-');
-          t.put(static_cast<std::uint64_t>(e < 0 ? -e : e));
-        }
+        put_exponent(t, sign == 0 ? a.Exp : a.Exp * sign);
       }
     };
     const bool scaled{!u.Scale.is_one()};
@@ -27875,13 +27396,7 @@ namespace ins::detail
       if (u.Scale.Pi != 0)
       {
         t.put(u.Scale.Ratio == grid_number{1} ? "pi" : "*pi");
-        if (u.Scale.Pi != 1)
-        {
-          t.put('^');
-          if (u.Scale.Pi < 0)
-            t.put('-');
-          t.put(static_cast<std::uint64_t>(u.Scale.Pi < 0 ? -u.Scale.Pi : u.Scale.Pi));
-        }
+        put_exponent(t, u.Scale.Pi);
       }
       if (n > 0)
         t.put('*');
@@ -27945,14 +27460,7 @@ namespace ins::detail
           t.put(sign < 0 && pos > 0 ? '/' : '*');
         first = false;
         t.put(k.Kind->Name);
-        const int e{pos > 0 ? k.Exp * sign : k.Exp};
-        if (e != 1)
-        {
-          t.put('^');
-          if (e < 0)
-            t.put('-');
-          t.put(static_cast<std::uint64_t>(e < 0 ? -e : e));
-        }
+        put_exponent(t, pos > 0 ? k.Exp * sign : k.Exp);
       }
     return true;
   }
@@ -28095,8 +27603,6 @@ namespace ins::detail
   template <key K>
   inline constexpr reference key_reference = key_quantity<K>.Ref;
   template <key K>
-  inline constexpr unit_value key_unit = key_reference<K>.unit();
-  template <key K>
   inline constexpr origin_ref key_origin = key_quantity<K>.Origin;
 
   // Whether a quantity on R (a point from origin O) is spelled by a key: a text that reads back to R (and O) where
@@ -28115,6 +27621,11 @@ namespace ins::detail
   }
 } // namespace ins::detail
 
+
+// A unit whose spelling carries a sign (units/core.hpp undefines it).
+#define INSIDE_UNITS_WHY_SIGN                                                                                   \
+  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and negate the " \
+  "number"
 
 namespace ins
 {
@@ -28138,8 +27649,7 @@ namespace ins
     consteval key quantity_key_of()
     {
       if constexpr (R.unit().Scale.Ratio.negative() || R.unit().Scale.Ratio.is_zero())
-        constexpr_error<"units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order "
-                        "and negate the number">();
+        constexpr_error<INSIDE_UNITS_WHY_SIGN>();
       else if constexpr (!reference_has_text<R, O, Point>())
         constexpr_error<"units: this quantity's unit or kind has no text that names it here - give a unit of your "
                         "own a symbol of its own (a symbol the catalog reads names the catalog's unit), and a kind "
@@ -28155,28 +27665,21 @@ namespace ins
     // A point's quantity: its key without the origin.
     template <key K>
     using point_quantity_t = id<key_of(key_grid<K>, key_policy<K>, quantity_name_of(key_spec<K>, false))>;
-  } // namespace detail
 
-  namespace detail
-  {
     // Whether Rep{n} (Rep{n, pol}) stores at run time, as the constructor an inside chooses: an inside, a number
     // the grids prove, or a policy that reports; else only while compiling (a consteval store of a constant).
     // A quantity's constructors split the same way (constexpr and consteval), so that a function one level above
     // them (a point's constructor, a wrapper of one's own) becomes consteval one level only: GCC 16 links a
     // two-level escalation through inside's consteval store only now and then (it calls a function it never emits).
-    template <class Rep, class N>
+    // (With a one-shot policy Pol, the store under it.)
+    template <class Rep, class N, class... Pol>
     consteval bool runtime_store()
     {
       using A = std::remove_cvref_t<N>;
-      return insidable<A> || store_proven<Rep, A>;
-    }
-    template <class Rep, class N, class Pol>
-    consteval bool runtime_store_with()
-    {
-      using A = std::remove_cvref_t<N>;
-      using P = std::remove_cvref_t<Pol>;
-      constexpr policy_flag F{override_flags(policy_of<Rep>, policy_of<P>)};
-      return insidable<A> || store_proven<with_flags_t<Rep, F>, A, F> || reports_into_errc<P>;
+      if constexpr (sizeof...(Pol) == 0)
+        return insidable<A> || store_proven<Rep, A>;
+      else
+        return insidable<A> || store_proven_with<Rep, A, Pol...[0]>;
     }
   } // namespace detail
 
@@ -28234,10 +27737,7 @@ namespace ins
       else
         return T(std::forward<N>(n), reference_t<T::reference>{}, pol...);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // An exact conversion factor from unit From to unit To: it holds no π.
     template <unit_value From, unit_value To>
     inline constexpr bool exact_rescale_v = exact_factor_v<conversion_factor<From, To>>;
@@ -28337,20 +27837,22 @@ namespace ins
     // and the twin converts exactly.
     using ins::detail::is_expected_v;
 
+    // A tag's reference and unit (Tag may carry cvref).
     template <class Tag>
-    inline constexpr reference reference_of_tag = reference_of(Tag{});
+    inline constexpr reference reference_of_tag = reference_of(std::remove_cvref_t<Tag>{});
+    template <class Tag>
+    inline constexpr unit_value tag_unit = reference_of_tag<Tag>.unit();
     template <class Q, class Tag>
     concept unit_tag_of = is_reference_tag_v<std::remove_cvref_t<Tag>>
-                       && implicit_v<reference_of_tag<std::remove_cvref_t<Tag>>, std::remove_cvref_t<Q>::reference>;
+                       && implicit_v<reference_of_tag<Tag>, std::remove_cvref_t<Q>::reference>;
     template <class Q, class Tag>
-    inline constexpr bool own_unit_v = reference_of_tag<std::remove_cvref_t<Tag>>.unit() == Q::reference.unit();
+    inline constexpr bool own_unit_v = tag_unit<Tag> == Q::reference.unit();
     template <class Q, class V, class Tag>
     concept number_in_tag =
       unit_tag_of<Q, Tag> && !quantity_like<V>
       && ((own_unit_v<Q, Tag> && number_value<V>)
           || (!own_unit_v<Q, Tag> && insidable<std::remove_cvref_t<V>>
-              && implicit_rescalable<reference_of_tag<std::remove_cvref_t<Tag>>, Q::reference,
-                                     std::remove_cvref_t<V>>));
+              && implicit_rescalable<reference_of_tag<Tag>, Q::reference, std::remove_cvref_t<V>>));
     // v as a number in Q's unit.
     template <class Q, class Tag, class V>
     constexpr decltype(auto) number_from_tag(V&& v)
@@ -28358,7 +27860,7 @@ namespace ins
       if constexpr (own_unit_v<Q, Tag>)
         return std::forward<V>(v);
       else
-        return rescale<conversion_factor<reference_of_tag<std::remove_cvref_t<Tag>>.unit(), Q::reference.unit()>>(v);
+        return rescale<conversion_factor<tag_unit<Tag>, Q::reference.unit()>>(v);
     }
     template <class Q, class V, class Tag>
     using number_from_tag_t = decltype(number_from_tag<Q, Tag>(std::declval<V>()));
@@ -28368,12 +27870,10 @@ namespace ins
       unit_tag_of<Q, Tag> && !own_unit_v<Q, Tag> && number_value<V> && !insidable<std::remove_cvref_t<V>>;
     // Rep's twin in the unit of Tag (unit_tag_of: the factor holds no pi).
     template <class Q, class Tag>
-    concept twin_forms =
-      rescalable<Q::reference.unit(), reference_of_tag<std::remove_cvref_t<Tag>>.unit(), typename Q::rep>;
+    concept twin_forms = rescalable<Q::reference.unit(), tag_unit<Tag>, typename Q::rep>;
     template <class Q, class Tag>
     using twin_t =
-      decltype(rescale<conversion_factor<Q::reference.unit(), reference_of_tag<std::remove_cvref_t<Tag>>.unit()>>(
-        std::declval<const typename Q::rep&>()));
+      decltype(rescale<conversion_factor<Q::reference.unit(), tag_unit<Tag>>>(std::declval<const typename Q::rep&>()));
     template <class Q, class V, class Tag>
     concept raw_in_twin = raw_in_other_unit<Q, V, Tag> && twin_forms<Q, Tag>;
     // The twin's value as Q's number: the same value on the same grid, or an expected of it (try_make).
@@ -28384,9 +27884,17 @@ namespace ins
       if constexpr (is_expected_v<T>)
         return t.transform([](const auto& x) { return from_twin<Q, Tag>(x); });
       else
-        return Rep(
-          rescale<conversion_factor<reference_of_tag<std::remove_cvref_t<Tag>>.unit(), Q::reference.unit()>>(t));
+        return Rep(number_from_tag<Q, Tag>(t));
     }
+    // Q{v, u} and Q{v, u, pol} that store at run time (Runtime) or only while compiling (runtime_store):
+    // v in Q's unit, or an inside in another (tag_store); a plain number in another unit, onto Rep's twin there.
+    template <class Q, class V, class Tag, bool Runtime, class... Pol>
+    concept tag_store =
+      number_in_tag<Q, V, Tag> && std::constructible_from<typename Q::rep, number_from_tag_t<Q, V, Tag>, Pol...>
+      && runtime_store<typename Q::rep, number_from_tag_t<Q, V, Tag>, Pol...>() == Runtime;
+    template <class Q, class V, class Tag, bool Runtime, class... Pol>
+    concept twin_store = raw_in_twin<Q, V, Tag> && std::constructible_from<twin_t<Q, Tag>, V, Pol...>
+                      && runtime_store<twin_t<Q, Tag>, V, Pol...>() == Runtime;
     // A unit of another quantity than Q's.
     template <class Q, class Tag>
     concept foreign_unit_tag = is_reference_tag_v<std::remove_cvref_t<Tag>> && !unit_tag_of<Q, Tag>;
@@ -28458,42 +27966,21 @@ namespace ins
 
     // The op of a store back into Rep that Rep deletes because the grids cannot prove it
     // (its on_error(ec) form, which reports, compiles).
-    struct plus_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n += v; }
-      {
-        n += v;
-      }
-    };
-    struct minus_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n -= v; }
-      {
-        n -= v;
-      }
-    };
-    struct times_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n *= v; }
-      {
-        n *= v;
-      }
-    };
-    struct divide_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n /= v; }
-      {
-        n /= v;
-      }
-    };
+#define INSIDE_UNITS_ASSIGN_OP(name, op)               \
+  struct name                                          \
+  {                                                    \
+    template <class N, class V>                        \
+    constexpr void operator()(N&& n, const V& v) const \
+      requires requires { n op v; }                    \
+    {                                                  \
+      n op v;                                          \
+    }                                                  \
+  };
+    INSIDE_UNITS_ASSIGN_OP(plus_assign, +=)
+    INSIDE_UNITS_ASSIGN_OP(minus_assign, -=)
+    INSIDE_UNITS_ASSIGN_OP(times_assign, *=)
+    INSIDE_UNITS_ASSIGN_OP(divide_assign, /=)
+#undef INSIDE_UNITS_ASSIGN_OP
     template <class Rep, class V, class Op>
     concept needs_channel = !std::invocable<Op, Rep&, const V&>
                          && requires(Rep& n, error& ec)
@@ -28502,6 +27989,48 @@ namespace ins
                             };
     template <class Rep>
     concept step_needs_channel = insidable<Rep> && notch_of<Rep> != 0 && !requires(Rep& n) { ++n; };
+
+    // The compound ops of a quantity and of its action ref (the quantity undefines the macro): the number
+    // target (of type Num) op= the other quantity's number in this unit (+=, -=), or an inside or a builtin integer
+    // (*=, /=), as on an inside (q.on_error(ec) *= 2); then self.
+#define INSIDE_UNITS_COMPOUND(Self, Num, target, self)                              \
+  template <::ins::quantity_like QR2>                                               \
+    requires detail::rescalable_into<QR2, R>                                        \
+          && requires(Num& n, const detail::rescaled_into_t<QR2, R>& v) { n += v; } \
+  constexpr Self& operator+=(const QR2& q)                                          \
+  {                                                                                 \
+    target += detail::number_in_unit<R.unit()>(q);                                  \
+    return self;                                                                    \
+  }                                                                                 \
+  template <::ins::quantity_like QR2>                                               \
+    requires detail::rescalable_into<QR2, R>                                        \
+          && requires(Num& n, const detail::rescaled_into_t<QR2, R>& v) { n -= v; } \
+  constexpr Self& operator-=(const QR2& q)                                          \
+  {                                                                                 \
+    target -= detail::number_in_unit<R.unit()>(q);                                  \
+    return self;                                                                    \
+  }                                                                                 \
+  template <insidable V>                                                            \
+    requires requires(Num& n, const V& v) { n *= v; }                               \
+  constexpr Self& operator*=(const V& v)                                            \
+  {                                                                                 \
+    target *= v;                                                                    \
+    return self;                                                                    \
+  }                                                                                 \
+  template <::ins::detail::step_integer N>                                          \
+    requires requires(Num& n, N k) { n *= k; }                                      \
+  constexpr Self& operator*=(N k)                                                   \
+  {                                                                                 \
+    target *= k;                                                                    \
+    return self;                                                                    \
+  }                                                                                 \
+  template <insidable V>                                                            \
+    requires requires(Num& n, const V& v) { n /= v; }                               \
+  constexpr Self& operator/=(const V& v)                                            \
+  {                                                                                 \
+    target /= v;                                                                    \
+    return self;                                                                    \
+  }
 
     template <class Q, class Ref>
     struct quantity_action_ref
@@ -28517,52 +28046,14 @@ namespace ins
         NumRef = number_in_unit<R.unit()>(q);
         return Self;
       }
-      template <quantity_like QR2>
-        requires rescalable_into<QR2, R> && requires(Ref& r, const rescaled_into_t<QR2, R>& v) { r += v; }
-      constexpr Q& operator+=(const QR2& q)
-      {
-        NumRef += number_in_unit<R.unit()>(q);
-        return Self;
-      }
-      template <quantity_like QR2>
-        requires rescalable_into<QR2, R> && requires(Ref& r, const rescaled_into_t<QR2, R>& v) { r -= v; }
-      constexpr Q& operator-=(const QR2& q)
-      {
-        NumRef -= number_in_unit<R.unit()>(q);
-        return Self;
-      }
-      template <insidable V>
-        requires requires(Ref& r, const V& v) { r *= v; }
-      constexpr Q& operator*=(const V& v)
-      {
-        NumRef *= v;
-        return Self;
-      }
-      // (A builtin integer scales as on an inside: q.on_error(ec) *= 2.)
-      template <ins::detail::step_integer N>
-        requires requires(Ref& r, N n) { r *= n; }
-      constexpr Q& operator*=(N n)
-      {
-        NumRef *= n;
-        return Self;
-      }
-      template <insidable V>
-        requires requires(Ref& r, const V& v) { r /= v; }
-      constexpr Q& operator/=(const V& v)
-      {
-        NumRef /= v;
-        return Self;
-      }
+      INSIDE_UNITS_COMPOUND(Q, Ref, NumRef, Self)
     };
     template <class Q, class Ref>
     constexpr auto make_action_ref(Q& q, Ref&& r)
     {
       return quantity_action_ref<Q, std::remove_cvref_t<Ref>>{q, std::forward<Ref>(r)};
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // Where a quantity keeps its number (and a point its quantity).
     // A point number (5_q, 1.8288_q) holds no data, so it can sit in a public base:
     // a quantity of one is then a structural type, a template argument (unit<"ftm", 1.8288_q * si::metre>).
@@ -28600,9 +28091,7 @@ namespace ins
     static constexpr ins::reference R{detail::key_reference<K>};
     using Rep = detail::key_rep<K>;
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
     using holder = detail::member_holder<K, Rep>;
     using holder::Value;
 
@@ -28626,45 +28115,26 @@ namespace ins
     // From a number and its unit: id<"[0..100] [m]">{42, si::metre} is 42 m,
     // stored under Rep's policy.
     // An inside in another unit of the same quantity converts exactly first: Q{n, si::kilo(si::metre)}.
+    // A one-shot policy for this store, as for an inside:
+    // a flag or make_policy<F>(ec) (Q{v, si::metre, clamp}, Q{q, round_floor}).
     // (Each store twice: constexpr where it runs at run time, consteval where only a constant can make it,
     // detail::runtime_store.)
-    template <class V, class Tag>
-      requires detail::number_in_tag<id, V, Tag>
-            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>>
-            && (detail::runtime_store<Rep, detail::number_from_tag_t<id, V, Tag>>())
-    constexpr id(V&& v, Tag)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag>
-      requires detail::number_in_tag<id, V, Tag>
-            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>>
-            && (!detail::runtime_store<Rep, detail::number_from_tag_t<id, V, Tag>>())
-    consteval id(V&& v, Tag)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)))) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::tag_store<id, V, Tag, true, Pol...>
+    constexpr id(V&& v, Tag, Pol&&... pol)
+      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol)...)) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::tag_store<id, V, Tag, false, Pol...>
+    consteval id(V&& v, Tag, Pol&&... pol)
+      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol)...)) {}
     // A value computed while compiling, std::cw<v>: Q{std::cw<v>, u} as Q{point, u}, while compiling.
     template <ins::detail::constant_number C, class Tag, class... Pol>
       requires(sizeof...(Pol) <= 1) && std::constructible_from<id, ins::detail::point_of_t<C>, Tag, Pol...>
     consteval id(C, Tag u, Pol&&... pol) : id(ins::detail::point_of_t<C>{}, u, std::forward<Pol>(pol)...) {}
-    // A one-shot policy for this store, as for an inside:
-    // a flag or make_policy<F>(ec) (Q{v, si::metre, clamp}, Q{q, round_floor}).
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::number_in_tag<id, V, Tag>
-           && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-           && (detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
-    constexpr id(V&& v, Tag, Pol&& pol)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::number_in_tag<id, V, Tag>
-           && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-           && (!detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
-    consteval id(V&& v, Tag, Pol&& pol)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
     // x a quantity, converted to R's unit exactly first.
-    template <class X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::castable_from<id, X>
-           && std::constructible_from<Rep, decltype(detail::number_in<id>(std::declval<const X&>())), Pol>
+    template <class X, ins::detail::one_shot_policy Pol>
+      requires detail::castable_from<id, X>
+            && std::constructible_from<Rep, decltype(detail::number_in<id>(std::declval<const X&>())), Pol>
     constexpr id(const X& x, Pol&& pol)
       : holder(Rep(detail::number_in<id>(x), std::forward<Pol>(pol))) {}
 
@@ -28673,40 +28143,19 @@ namespace ins
       requires detail::bare_number_for<id, V>
     id(V&&) = delete ("units: a number alone has no unit - write Q{42, si::metre}, or "
                                   "42_q * si::metre");
-    template <class V, class Pol>
-      requires(ins::detail::flag_like<std::remove_cvref_t<Pol>> || ins::detail::policy_like<std::remove_cvref_t<Pol>>)
-           && detail::bare_number_for<id, V>
+    template <class V, ins::detail::one_shot_policy Pol>
+      requires detail::bare_number_for<id, V>
     id(V&&, Pol&&) = delete ("units: a number alone has no unit - write Q{v, si::metre, clamp}");
     // A plain number in another unit of the quantity:
     // minutes{90, si::second} is stored once, onto Rep's grid in seconds, and converts exactly.
-    template <class V, class Tag>
-      requires detail::raw_in_twin<id, V, Tag>
-            && std::constructible_from<detail::twin_t<id, Tag>, V>
-            && (detail::runtime_store<detail::twin_t<id, Tag>, V>())
-    constexpr id(V&& v, Tag)
-      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag>
-      requires detail::raw_in_twin<id, V, Tag>
-            && std::constructible_from<detail::twin_t<id, Tag>, V>
-            && (!detail::runtime_store<detail::twin_t<id, Tag>, V>())
-    consteval id(V&& v, Tag)
-      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::raw_in_twin<id, V, Tag>
-           && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-           && (detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
-    constexpr id(V&& v, Tag, Pol&& pol)
-      : holder(detail::from_twin<id, Tag>(
-          detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
-    template <class V, class Tag, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>)
-           && detail::raw_in_twin<id, V, Tag>
-           && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-           && (!detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
-    consteval id(V&& v, Tag, Pol&& pol)
-      : holder(detail::from_twin<id, Tag>(
-          detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::twin_store<id, V, Tag, true, Pol...>
+    constexpr id(V&& v, Tag, Pol&&... pol)
+      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)...))) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::twin_store<id, V, Tag, false, Pol...>
+    consteval id(V&& v, Tag, Pol&&... pol)
+      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)...))) {}
     template <class V, class Tag, class... Pol>
       requires detail::foreign_unit_tag<id, Tag>
     id(V&&, Tag, Pol&&...) = delete ("units: Q{v, u} - u is a unit of another quantity than Q's");
@@ -28799,46 +28248,10 @@ namespace ins
     [[nodiscard]] constexpr auto operator+() const { return detail::make_quantity<R>(+Value); }
     [[nodiscard]] constexpr auto operator-() const { return detail::make_quantity<R>(-Value); }
 
-    // Compound assignment keeps the type: the number is stored back under Rep's policy (checked by default).
-    template <ins::quantity_like QR2>
-      requires detail::rescalable_into<QR2, R>
-            && requires(Rep& n, const detail::rescaled_into_t<QR2, R>& r) { n += r; }
-    constexpr id& operator+=(const QR2& q)
-    {
-      Value += detail::number_in_unit<R.unit()>(q);
-      return *this;
-    }
-    template <ins::quantity_like QR2>
-      requires detail::rescalable_into<QR2, R>
-            && requires(Rep& n, const detail::rescaled_into_t<QR2, R>& r) { n -= r; }
-    constexpr id& operator-=(const QR2& q)
-    {
-      Value -= detail::number_in_unit<R.unit()>(q);
-      return *this;
-    }
-    template <insidable V>
-      requires requires(Rep& n, const V& v) { n *= v; }
-    constexpr id& operator*=(const V& v)
-    {
-      Value *= v;
-      return *this;
-    }
-    // A builtin integer scales the number as on an inside (q *= 2):
-    // the result is stored back by the number's rules.
-    template <ins::detail::step_integer N>
-      requires requires(Rep& r, N n) { r *= n; }
-    constexpr id& operator*=(N n)
-    {
-      Value *= n;
-      return *this;
-    }
-    template <insidable V>
-      requires requires(Rep& n, const V& v) { n /= v; }
-    constexpr id& operator/=(const V& v)
-    {
-      Value /= v;
-      return *this;
-    }
+    // Compound assignment keeps the type: the number is stored back under Rep's policy (checked by default);
+    // a builtin integer scales the number as on an inside (q *= 2).
+    INSIDE_UNITS_COMPOUND(id, Rep, Value, *this)
+#undef INSIDE_UNITS_COMPOUND
 
     // A compound assignment whose result the grids cannot prove to fit Rep
     // (Rep's own op is deleted, its on_error(ec) form is not) is deleted with the fix, as on an inside.
@@ -28891,18 +28304,10 @@ namespace ins
 #define INSIDE_UNITS_WHY_step                                                                                      \
   "units: ++ and -- may step out of this quantity's number - use a clamp or wrap number, q.on_error(ec) += step, " \
   "or iterate with a cursor"
-    id& operator++()
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
-    id& operator--()
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
-    id operator++(int)
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
-    id operator--(int)
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
+    id& operator++() requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
+    id& operator--() requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
+    id  operator++(int) requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
+    id  operator--(int) requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
 #undef INSIDE_UNITS_WHY_step
 
     // *t of a quantity cursor (cursor<Q, Step>):
@@ -28973,19 +28378,6 @@ namespace ins
     constexpr id(from_number, V&& v) : holder(Rep(std::forward<V>(v))) {}
   };
 
-  // A value with its quantity type: "42 [1..100) [km/h]"_q is 42 km/h of type id<"[1..99] [km/h]">, the number
-  // in the type's unit, stored while compiling as Q{point, unit} stores it; "42 [km/h]"_q is the point 42 km/h.
-  // (Without a unit, the literal is an inside's: inside/detail/core.hpp.)
-  inline namespace literals
-  {
-    template <detail::value_text T>
-      requires detail::unit_key<T.Key>
-    consteval auto operator""_q()
-    {
-      return id<T.Key>{ins::detail::point_v<T.Value>, reference_t<detail::key_reference<T.Key>>{}};
-    }
-  } // namespace literals
-
   // A quantity chains through inside's expected-lift operators:
   // a division by a grid holding 0 and the rest of the expression stay one std::expected.
 } // namespace ins
@@ -29014,14 +28406,13 @@ namespace ins
 {
 
   // Construction: number * unit, number * kind[unit]. A raw scalar has no grid.
-  template <insidable V, class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <insidable V, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator*(const V& v, Tag t)
   {
     return detail::make_quantity<reference_of(t)>(v);
   }
-  template <class N, class Tag>
-    requires detail::is_reference_tag_v<Tag> && std::is_arithmetic_v<N>
+  template <class N, detail::reference_tag Tag>
+    requires std::is_arithmetic_v<N>
   void operator*(N, Tag)
     = delete ("units: a raw number has no grid - write 42_q * unit, or Q{42, unit} into a quantity type Q");
   // number / unit: 5 / s.
@@ -29033,45 +28424,45 @@ namespace ins
 
   // A magnitude scales a quantity's unit, not its number: pi * q is q in [π·unit], exact and free
   // (π is never rounded; value_cast to a plain unit rounds it once, units/math.hpp). q / pi likewise.
+  // A magnitude times a number: the number in the scaled unit one ([π]), so pi * 2_q * si::second is 2 in [π s].
   namespace detail
   {
-    consteval reference scaled_reference(const reference& r, const magnitude& m)
+    template <magnitude M, quantity_like QR>
+    constexpr auto scaled_quantity(const QR& q)
     {
-      return r.with_unit(unit_scaled(r.unit(), m));
+      constexpr ins::reference R{QR::reference.with_unit(unit_scaled(QR::reference.unit(), M))};
+      return quantity_access::make<id<quantity_key<R, typename QR::rep>>>(value_of(q));
+    }
+    template <magnitude M, insidable V>
+    constexpr auto scaled_number(const V& v)
+    {
+      return quantity_access::make<id<quantity_key<reference_of(unit_scaled(unit_value{}, M)), V>>>(v);
     }
   } // namespace detail
   template <magnitude M, quantity_like QR>
   [[nodiscard]] constexpr auto operator*(mag_t<M>, const QR& q)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return detail::quantity_access::make<id<quantity_key<detail::scaled_reference(R, M), V>>>(ins::detail::value_of(q));
+    return detail::scaled_quantity<M>(q);
   }
   template <quantity_like QR, magnitude M>
   [[nodiscard]] constexpr auto operator*(const QR& q, mag_t<M>)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return detail::quantity_access::make<id<quantity_key<detail::scaled_reference(R, M), V>>>(ins::detail::value_of(q));
-  }
-  // A magnitude times a number: the number in the scaled unit one ([π]), so pi * 2_q * si::second is 2 in [π s].
-  template <magnitude M, insidable V>
-  [[nodiscard]] constexpr auto operator*(mag_t<M>, const V& v)
-  {
-    return detail::quantity_access::make<id<quantity_key<reference_of(detail::unit_scaled(unit_value{}, M)), V>>>(v);
-  }
-  template <insidable V, magnitude M>
-  [[nodiscard]] constexpr auto operator*(const V& v, mag_t<M>)
-  {
-    return detail::quantity_access::make<id<quantity_key<reference_of(detail::unit_scaled(unit_value{}, M)), V>>>(v);
+    return detail::scaled_quantity<M>(q);
   }
   template <quantity_like QR, magnitude M>
   [[nodiscard]] constexpr auto operator/(const QR& q, mag_t<M>)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return detail::quantity_access::make<id<quantity_key<detail::scaled_reference(R, magnitude{} / M), V>>>(
-      ins::detail::value_of(q));
+    return detail::scaled_quantity<magnitude{} / M>(q);
+  }
+  template <magnitude M, insidable V>
+  [[nodiscard]] constexpr auto operator*(mag_t<M>, const V& v)
+  {
+    return detail::scaled_number<M>(v);
+  }
+  template <insidable V, magnitude M>
+  [[nodiscard]] constexpr auto operator*(const V& v, mag_t<M>)
+  {
+    return detail::scaled_number<M>(v);
   }
 
   // Arithmetic
@@ -29148,70 +28539,49 @@ namespace ins
     {
       return number_in_unit<sum_reference<A, B>().unit()>(q);
     }
+    // f of a's and b's numbers in their common unit; common_quantity: as a quantity of their sum's reference.
+    template <class QA, class QB, class F>
+    constexpr auto in_common(const QA& a, const QB& b, F f)
+    {
+      constexpr reference A{QA::reference}, B{QB::reference};
+      return f(in_common_unit<A, B>(a), in_common_unit<A, B>(b));
+    }
+    template <class QA, class QB, class F>
+    constexpr auto common_quantity(const QA& a, const QB& b, F f)
+    {
+      return make_quantity<sum_reference<QA::reference, QB::reference>()>(in_common(a, b, f));
+    }
   } // namespace detail
 
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '+'>
-  [[nodiscard]] constexpr auto operator+(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(detail::in_common_unit<A, B>(a) + detail::in_common_unit<A, B>(b));
+#define INSIDE_UNITS_SUM_OP(op, Op, as)                                           \
+  template <quantity_like QA, quantity_like QB>                                   \
+    requires detail::summable<QA, QB, Op>                                         \
+  [[nodiscard]] constexpr auto operator op(const QA& a, const QB& b)              \
+  {                                                                               \
+    return detail::as(a, b, [](const auto& x, const auto& y) { return x op y; }); \
   }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '-'>
-  [[nodiscard]] constexpr auto operator-(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(detail::in_common_unit<A, B>(a) - detail::in_common_unit<A, B>(b));
-  }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '%'>
-  [[nodiscard]] constexpr auto operator%(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(detail::in_common_unit<A, B>(a) % detail::in_common_unit<A, B>(b));
-  }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '='>
-  [[nodiscard]] constexpr bool operator==(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::in_common_unit<A, B>(a) == detail::in_common_unit<A, B>(b);
-  }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '<'>
-  [[nodiscard]] constexpr auto operator<=>(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::in_common_unit<A, B>(a) <=> detail::in_common_unit<A, B>(b);
-  }
+  INSIDE_UNITS_SUM_OP(+, '+', common_quantity)
+  INSIDE_UNITS_SUM_OP(-, '-', common_quantity)
+  INSIDE_UNITS_SUM_OP(%, '%', common_quantity)
+  INSIDE_UNITS_SUM_OP(==, '=', in_common)
+  INSIDE_UNITS_SUM_OP(<=>, '<', in_common)
+#undef INSIDE_UNITS_SUM_OP
 
   // A unit compares as one of itself, under the rule of two quantities: len == si::metre is len == 1 m,
   // q * inverse(q) == one; a plain number takes no unit. −u is the quantity −1 u: i * i == -one.
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>)
-          && requires(const X& x, Tag t) { x == 1_q * t; }
+  template <class X, detail::reference_tag Tag>
+    requires(!detail::is_reference_tag_v<X>) && requires(const X& x, Tag t) { x == 1_q * t; }
   [[nodiscard]] constexpr bool operator==(const X& x, Tag t)
   {
     return x == 1_q * t;
   }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>)
-          && requires(const X& x, Tag t) { x <=> 1_q * t; }
+  template <class X, detail::reference_tag Tag>
+    requires(!detail::is_reference_tag_v<X>) && requires(const X& x, Tag t) { x <=> 1_q * t; }
   [[nodiscard]] constexpr auto operator<=>(const X& x, Tag t)
   {
     return x <=> 1_q * t;
   }
-  template <class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator-(Tag t)
   {
     return -1_q * t;
@@ -29221,70 +28591,52 @@ namespace ins
   // and u * x for a quantity, a point or a multivector x (a number times a unit stays the way to make a quantity):
   // jar += international::pound, divmod(t, si::hour), 3_q + x * x, e1 * v. An expected runs its own operators,
   // which apply these to its value.
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(const X& x, Tag t) { x + 1_q * t; }
-  [[nodiscard]] constexpr auto operator+(const X& x, Tag t)
+  namespace detail
   {
-    return x + 1_q * t;
+    template <class X, class Tag>
+    concept unit_operand = is_reference_tag_v<Tag> && !is_reference_tag_v<X> && !is_expected_v<X>;
+  } // namespace detail
+#define INSIDE_UNITS_UNIT_OP(op)                                                             \
+  template <class X, detail::reference_tag Tag>                                              \
+    requires detail::unit_operand<X, Tag> && requires(const X& x, Tag t) { x op (1_q * t); } \
+  [[nodiscard]] constexpr auto operator op(const X& x, Tag t)                                \
+  {                                                                                          \
+    return x op (1_q * t);                                                                   \
   }
-  template <class Tag, class X>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(Tag t, const X& x) { 1_q * t + x; }
-  [[nodiscard]] constexpr auto operator+(Tag t, const X& x)
-  {
-    return 1_q * t + x;
+#define INSIDE_UNITS_UNIT_OP_LEFT(op)                                                      \
+  template <detail::reference_tag Tag, class X>                                            \
+    requires detail::unit_operand<X, Tag> && requires(Tag t, const X& x) { 1_q * t op x; } \
+  [[nodiscard]] constexpr auto operator op(Tag t, const X& x)                              \
+  {                                                                                        \
+    return 1_q * t op x;                                                                   \
+  }                                                                                        \
+  template <detail::reference_tag A, detail::reference_tag B>                              \
+    requires requires(A a, B b) { 1_q * a op 1_q * b; }                                    \
+  [[nodiscard]] constexpr auto operator op(A a, B b)                                       \
+  {                                                                                        \
+    return 1_q * a op 1_q * b;                                                             \
   }
-  template <class A, class B>
-    requires detail::is_reference_tag_v<A> && detail::is_reference_tag_v<B>
-          && requires(A a, B b) { 1_q * a + 1_q * b; }
-  [[nodiscard]] constexpr auto operator+(A a, B b)
-  {
-    return 1_q * a + 1_q * b;
-  }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(const X& x, Tag t) { x - 1_q * t; }
-  [[nodiscard]] constexpr auto operator-(const X& x, Tag t)
-  {
-    return x - 1_q * t;
-  }
-  template <class Tag, class X>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(Tag t, const X& x) { 1_q * t - x; }
-  [[nodiscard]] constexpr auto operator-(Tag t, const X& x)
-  {
-    return 1_q * t - x;
-  }
-  template <class A, class B>
-    requires detail::is_reference_tag_v<A> && detail::is_reference_tag_v<B>
-          && requires(A a, B b) { 1_q * a - 1_q * b; }
-  [[nodiscard]] constexpr auto operator-(A a, B b)
-  {
-    return 1_q * a - 1_q * b;
-  }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && requires(X&& x, Tag t) { std::forward<X>(x) += 1_q * t; }
+  INSIDE_UNITS_UNIT_OP(+)
+  INSIDE_UNITS_UNIT_OP(-)
+  INSIDE_UNITS_UNIT_OP(%)
+  INSIDE_UNITS_UNIT_OP_LEFT(+)
+  INSIDE_UNITS_UNIT_OP_LEFT(-)
+#undef INSIDE_UNITS_UNIT_OP_LEFT
+#undef INSIDE_UNITS_UNIT_OP
+  template <class X, detail::reference_tag Tag>
+    requires requires(X&& x, Tag t) { std::forward<X>(x) += 1_q * t; }
   constexpr decltype(auto) operator+=(X&& x, Tag t) // an action ref too: q.on_wrap(f) += u
   {
     return std::forward<X>(x) += 1_q * t;
   }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && requires(X&& x, Tag t) { std::forward<X>(x) -= 1_q * t; }
+  template <class X, detail::reference_tag Tag>
+    requires requires(X&& x, Tag t) { std::forward<X>(x) -= 1_q * t; }
   constexpr decltype(auto) operator-=(X&& x, Tag t)
   {
     return std::forward<X>(x) -= 1_q * t;
   }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(const X& x, Tag t) { x % (1_q * t); }
-  [[nodiscard]] constexpr auto operator%(const X& x, Tag t)
-  {
-    return x % (1_q * t);
-  }
-  template <class Tag, class X>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!insidable<X>)
-          && (!detail::is_expected_v<X>) && requires(Tag t, const X& x) { 1_q * t * x; }
+  template <detail::reference_tag Tag, class X>
+    requires detail::unit_operand<X, Tag> && (!insidable<X>) && requires(Tag t, const X& x) { 1_q * t * x; }
   [[nodiscard]] constexpr auto operator*(Tag t, const X& x)
   {
     return 1_q * t * x;
@@ -29296,28 +28648,19 @@ namespace ins
     requires detail::summable<QA, QB, '<'>
   [[nodiscard]] constexpr auto min(const QA& a, const QB& b)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::min(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b)));
+    return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::min(x, y); });
   }
   template <quantity_like QA, quantity_like QB>
     requires detail::summable<QA, QB, '<'>
   [[nodiscard]] constexpr auto max(const QA& a, const QB& b)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::max(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b)));
+    return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::max(x, y); });
   }
   template <quantity_like QA, quantity_like QB>
     requires detail::summable<QA, QB, '+'>
   [[nodiscard]] constexpr auto midpoint(const QA& a, const QB& b)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::midpoint(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b)));
+    return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::midpoint(x, y); });
   }
 
   // A sum, difference, remainder or comparison of two units that cannot meet:
@@ -29367,65 +28710,38 @@ namespace ins
   void operator-(const QA&, const V&) = delete (INSIDE_UNITS_WHY_GEOALG);
 #undef INSIDE_UNITS_WHY_ORDER
 
-  template <quantity_like QA, quantity_like QB>
-    requires detail::number_op<typename QA::rep, typename QB::rep, '*'>
-  [[nodiscard]] constexpr auto operator*(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::make_quantity<detail::product_reference<A, B, 1>()>(ins::detail::value_of(a)
-                                                                       * ins::detail::value_of(b));
+  // Products and quotients of quantities, and a quantity scaled by a dimensionless number (an inside):
+  // the free mul and div below (the units multiply, the number scales).
+#define INSIDE_UNITS_PRODUCT_OP(op, fn, Op)                            \
+  template <quantity_like QA, quantity_like QB>                        \
+    requires detail::number_op<typename QA::rep, typename QB::rep, Op> \
+  [[nodiscard]] constexpr auto operator op(const QA& a, const QB& b)   \
+  {                                                                    \
+    return fn(a, b);                                                   \
+  }                                                                    \
+  template <quantity_like QA, insidable V>                             \
+    requires detail::number_op<typename QA::rep, V, Op>                \
+  [[nodiscard]] constexpr auto operator op(const QA& a, const V& v)    \
+  {                                                                    \
+    return fn(a, v);                                                   \
+  }                                                                    \
+  template <insidable V, quantity_like QA>                             \
+    requires detail::number_op<V, typename QA::rep, Op>                \
+  [[nodiscard]] constexpr auto operator op(const V& v, const QA& a)    \
+  {                                                                    \
+    return fn(v, a);                                                   \
   }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::number_op<typename QA::rep, typename QB::rep, '/'>
-  [[nodiscard]] constexpr auto operator/(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::make_quantity<detail::product_reference<A, B, -1>()>(ins::detail::value_of(a)
-                                                                        / ins::detail::value_of(b));
-  }
-
-  // A quantity scaled by a dimensionless number (an inside).
-  template <quantity_like QA, insidable V>
-    requires detail::number_op<typename QA::rep, V, '*'>
-  [[nodiscard]] constexpr auto operator*(const QA& a, const V& v)
-  {
-    constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<A>(ins::detail::value_of(a) * v);
-  }
-  template <insidable V, quantity_like QA>
-    requires detail::number_op<V, typename QA::rep, '*'>
-  [[nodiscard]] constexpr auto operator*(const V& v, const QA& a)
-  {
-    constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<A>(v * ins::detail::value_of(a));
-  }
-  template <quantity_like QA, insidable V>
-    requires detail::number_op<typename QA::rep, V, '/'>
-  [[nodiscard]] constexpr auto operator/(const QA& a, const V& v)
-  {
-    constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<A>(ins::detail::value_of(a) / v);
-  }
-  template <insidable V, quantity_like QA>
-    requires detail::number_op<V, typename QA::rep, '/'>
-  [[nodiscard]] constexpr auto operator/(const V& v, const QA& a)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr reference R{detail::product_reference<reference{&kind_def::none, true, {}, unit_value{}}, A, -1>()};
-    return detail::make_quantity<R>(v / ins::detail::value_of(a));
-  }
+  INSIDE_UNITS_PRODUCT_OP(*, mul, '*')
+  INSIDE_UNITS_PRODUCT_OP(/, div, '/')
+#undef INSIDE_UNITS_PRODUCT_OP
   // A quantity times a unit: (5 * m) / s.
-  template <quantity_like QA, class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <quantity_like QA, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator*(const QA& a, Tag t)
   {
     constexpr ins::reference A{QA::reference};
     return detail::make_quantity<detail::product_reference<A, reference_of(t), 1>()>(ins::detail::value_of(a));
   }
-  template <quantity_like QA, class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <quantity_like QA, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator/(const QA& a, Tag t)
   {
     constexpr ins::reference A{QA::reference};
@@ -29582,25 +28898,25 @@ namespace ins
     template <class T>
     using as_quantity_t = decltype(as_quantity(std::declval<const T&>()));
 
-    // The reference an Out takes: a quantity's, or unit one for a plain inside.
-    template <class Out>
-    constexpr reference out_reference()
+    // A quantity's number, reference and unit, and its type on another number N;
+    // a plain inside's: itself, in unit one.
+    template <class T>
+    struct number_traits
     {
-      if constexpr (quantity_like<Out>)
-        return Out::reference;
-      else
-        return reference_of(one);
-    }
-    template <class Out>
-    struct out_rep
-    {
-      using type = Out;
+      using number                          = T;
+      static constexpr ins::reference  ref  = {};
+      static constexpr ins::unit_value unit = {};
+      template <class N>
+      using with = N;
     };
-    template <class Out>
-      requires quantity_like<Out>
-    struct out_rep<Out>
+    template <quantity_like Q>
+    struct number_traits<Q>
     {
-      using type = typename Out::rep;
+      using number                          = typename Q::rep;
+      static constexpr ins::reference  ref  = Q::reference;
+      static constexpr ins::unit_value unit = Q::reference.unit();
+      template <class N>
+      using with = with_rep_t<Q, N>;
     };
 
     // Out from its number (or an expected of one).
@@ -29621,17 +28937,17 @@ namespace ins
       && requires
          {
            requires implicit_v<product_reference<as_quantity_t<A>::reference, as_quantity_t<B>::reference, E>(),
-                               out_reference<Out>()>;
+                               number_traits<Out>::ref>;
          }
       && rescalable<product_reference<as_quantity_t<A>::reference, as_quantity_t<B>::reference, E>().unit(),
-                    out_reference<Out>().unit(),
+                    number_traits<Out>::unit,
                     typename as_quantity_t<A>::rep>;
     template <class Out, int E, class A>
     constexpr auto into_scaled(const A& a, const auto& b)
     {
       constexpr reference P{
         product_reference<as_quantity_t<A>::reference, std::remove_cvref_t<decltype(as_quantity(b))>::reference, E>()};
-      return rescale<conversion_factor<P.unit(), out_reference<Out>().unit()>>(ins::detail::value_of(as_quantity(a)));
+      return rescale<conversion_factor<P.unit(), number_traits<Out>::unit>>(ins::detail::value_of(as_quantity(a)));
     }
     // The output of mul<C> / div<C> (E = ±1) of a and b:
     // C, a quantity type or a plain number for a dimensionless result;
@@ -29656,36 +28972,25 @@ namespace ins
   // mul<C>(a, b [, flag]) / div<C>(a, b [, flag]): a·b or a/b rounded once into C, a quantity type, or its number
   // (the unit is the product's; a plain number for a dimensionless result).
   // The unit factor is folded into the exact product: mul<usd>(eth, usd/eth).
-  template <class C, class A, class B, class... Fl>
-    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, 1, A, B>, 1, A, B>
-         && requires(const A& a, const B& b, const Fl&... f)
-            {
-              ins::mul<typename detail::out_rep<detail::named_product_t<C, 1, A, B>>::type>(
-                detail::into_scaled<detail::named_product_t<C, 1, A, B>, 1>(a, b),
-                ins::detail::value_of(detail::as_quantity(b)),
-                f...);
-            }
-  [[nodiscard]] constexpr auto mul(const A& a, const B& b, const Fl&... f)
-  {
-    using Out = detail::named_product_t<C, 1, A, B>;
-    return detail::wrap_out<Out>(ins::mul<typename detail::out_rep<Out>::type>(
-      detail::into_scaled<Out, 1>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));
+#define INSIDE_UNITS_NAMED_PRODUCT(fn, E)                                                                           \
+  template <class C, class A, class B, class... Fl>                                                                 \
+    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, E, A, B>, E, A, B> \
+         && requires(const A& a, const B& b, const Fl&... f)                                                        \
+            {                                                                                                       \
+              ins::fn<typename detail::number_traits<detail::named_product_t<C, E, A, B>>::number>(                 \
+                detail::into_scaled<detail::named_product_t<C, E, A, B>, E>(a, b),                                  \
+                ins::detail::value_of(detail::as_quantity(b)),                                                      \
+                f...);                                                                                              \
+            }                                                                                                       \
+  [[nodiscard]] constexpr auto fn(const A& a, const B& b, const Fl&... f)                                           \
+  {                                                                                                                 \
+    using Out = detail::named_product_t<C, E, A, B>;                                                                \
+    return detail::wrap_out<Out>(ins::fn<typename detail::number_traits<Out>::number>(                              \
+      detail::into_scaled<Out, E>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));                     \
   }
-  template <class C, class A, class B, class... Fl>
-    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, -1, A, B>, -1, A, B>
-         && requires(const A& a, const B& b, const Fl&... f)
-            {
-              ins::div<typename detail::out_rep<detail::named_product_t<C, -1, A, B>>::type>(
-                detail::into_scaled<detail::named_product_t<C, -1, A, B>, -1>(a, b),
-                ins::detail::value_of(detail::as_quantity(b)),
-                f...);
-            }
-  [[nodiscard]] constexpr auto div(const A& a, const B& b, const Fl&... f)
-  {
-    using Out = detail::named_product_t<C, -1, A, B>;
-    return detail::wrap_out<Out>(ins::div<typename detail::out_rep<Out>::type>(
-      detail::into_scaled<Out, -1>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));
-  }
+  INSIDE_UNITS_NAMED_PRODUCT(mul, 1)
+  INSIDE_UNITS_NAMED_PRODUCT(div, -1)
+#undef INSIDE_UNITS_NAMED_PRODUCT
 
   // add_all / mul_all with at least one quantity: the same folds as on inside.
   template <class First, class... Rest>
@@ -29717,34 +29022,20 @@ namespace ins
 
   // conversion_overflows<Q>(v, u) / conversion_rounds / conversion_loses: v, a number in unit u, against Q's grid
   // (an inside in another unit than Q's rescaled exactly first, as Q{v, u} does).
-  template <class Q, ins::detail::numeric A, class Tag>
-    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>
-  [[nodiscard]] constexpr bool conversion_overflows(A value, Tag) noexcept
-  {
-    return ins::conversion_overflows<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));
-  }
-  template <class Q, ins::detail::numeric A>
-    requires quantity_like<Q>
-  bool conversion_overflows(A)
-    = delete ("units: a number alone has no unit - write conversion_overflows<Q>(v, si::metre)");
-  template <class Q, ins::detail::numeric A, class Tag>
-    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>
-  [[nodiscard]] constexpr bool conversion_rounds(A value, Tag) noexcept
-  {
-    return ins::conversion_rounds<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));
-  }
-  template <class Q, ins::detail::numeric A>
-    requires quantity_like<Q>
-  bool conversion_rounds(A) = delete ("units: a number alone has no unit - write conversion_rounds<Q>(v, si::metre)");
-  template <class Q, ins::detail::numeric A, class Tag>
-    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>
-  [[nodiscard]] constexpr bool conversion_loses(A value, Tag) noexcept
-  {
-    return ins::conversion_loses<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));
-  }
-  template <class Q, ins::detail::numeric A>
-    requires quantity_like<Q>
-  bool conversion_loses(A) = delete ("units: a number alone has no unit - write conversion_loses<Q>(v, si::metre)");
+#define INSIDE_UNITS_CONVERSION_TEST(fn)                                                      \
+  template <class Q, ins::detail::numeric A, class Tag>                                       \
+    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>                             \
+  [[nodiscard]] constexpr bool fn(A value, Tag) noexcept                                      \
+  {                                                                                           \
+    return ins::fn<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));                  \
+  }                                                                                           \
+  template <class Q, ins::detail::numeric A>                                                  \
+    requires quantity_like<Q>                                                                 \
+  bool fn(A) = delete ("units: a number alone has no unit - write " #fn "<Q>(v, si::metre)");
+  INSIDE_UNITS_CONVERSION_TEST(conversion_overflows)
+  INSIDE_UNITS_CONVERSION_TEST(conversion_rounds)
+  INSIDE_UNITS_CONVERSION_TEST(conversion_loses)
+#undef INSIDE_UNITS_CONVERSION_TEST
 
   // exact_cast<Q>(q): q, a quantity converted to Q's unit exactly, stored into Q exactly:
   // Q, or std::expected<Q, error> where it can fail, as inside's exact_cast.
@@ -29775,10 +29066,7 @@ namespace ins
           && requires(const QA& a, const QB& b, T t) { a + (b - a) * t; }
   [[nodiscard]] constexpr auto lerp(const QA& a, const QB& b, const T& t)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::lerp(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b), t));
+    return detail::common_quantity(a, b, [&](const auto& x, const auto& y) { return ins::lerp(x, y, t); });
   }
 
   // divmod(a, b, args...) of two quantities of one dimension, in their common unit:
@@ -29807,15 +29095,12 @@ namespace ins
                       Args&&... args) { ins::divmod(x, y, std::forward<Args>(args)...); }
   [[nodiscard]] constexpr auto divmod(const QA& a, const QB& b, Args&&... args)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::quantity_divmod<C>(
-      ins::divmod(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b), std::forward<Args>(args)...));
+    return detail::quantity_divmod<detail::sum_reference<QA::reference, QB::reference>()>(detail::in_common(
+      a, b, [&](const auto& x, const auto& y) { return ins::divmod(x, y, std::forward<Args>(args)...); }));
   }
   // By a unit, one of itself: divmod(t, si::hour).
-  template <class X, class Tag, class... Args>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
+  template <class X, detail::reference_tag Tag, class... Args>
+    requires detail::unit_operand<X, Tag>
           && requires(const X& x, Tag t, Args&&... args) { divmod(x, 1_q * t, std::forward<Args>(args)...); }
   [[nodiscard]] constexpr auto divmod(const X& x, Tag t, Args&&... args)
   {
@@ -29825,18 +29110,15 @@ namespace ins
   // add / sub / mod(a, b, args...) of two quantities of one kind, in their common unit as + takes it,
   // and mul / div of two quantities (units multiply) or of a quantity and a number (the number scales):
   // inside's free arithmetic on the numbers, with its per-call policy, flag or error&.
-#define INSIDE_UNITS_SUM_FN(name)                                                                                \
-  template <quantity_like QA, quantity_like QB, class... Args>                                                   \
-    requires detail::common_rescalable<QA, QB>                                                                   \
-          && requires(const detail::common_number_t<QA, QB>& x, const detail::common_number_t<QB, QA>& y,         \
-                      Args&&... args) { ins::name(x, y, std::forward<Args>(args)...); }                          \
-  [[nodiscard]] constexpr auto name(const QA& a, const QB& b, Args&&... args)                                    \
-  {                                                                                                              \
-    constexpr ins::reference A{QA::reference};                                                                   \
-    constexpr ins::reference B{QB::reference};                                                                   \
-    constexpr reference      C{detail::sum_reference<A, B>()};                                                   \
-    return detail::make_quantity<C>(                                                                             \
-      ins::name(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b), std::forward<Args>(args)...)); \
+#define INSIDE_UNITS_SUM_FN(name)                                                                         \
+  template <quantity_like QA, quantity_like QB, class... Args>                                            \
+    requires detail::common_rescalable<QA, QB>                                                            \
+          && requires(const detail::common_number_t<QA, QB>& x, const detail::common_number_t<QB, QA>& y, \
+                      Args&&... args) { ins::name(x, y, std::forward<Args>(args)...); }                   \
+  [[nodiscard]] constexpr auto name(const QA& a, const QB& b, Args&&... args)                             \
+  {                                                                                                       \
+    return detail::common_quantity(                                                                       \
+      a, b, [&](const auto& x, const auto& y) { return ins::name(x, y, std::forward<Args>(args)...); });  \
   }
   INSIDE_UNITS_SUM_FN(add)
   INSIDE_UNITS_SUM_FN(sub)
@@ -29886,7 +29168,7 @@ namespace ins
   [[nodiscard]] constexpr auto div(const V& v, const QA& a, Args&&... args)
   {
     constexpr ins::reference A{QA::reference};
-    constexpr reference R{detail::product_reference<reference{&kind_def::none, true, {}, unit_value{}}, A, -1>()};
+    constexpr reference R{detail::product_reference<reference::empty_product(), A, -1>()};
     return detail::make_quantity<R>(ins::div(v, ins::detail::value_of(a), std::forward<Args>(args)...));
   }
 
@@ -30043,9 +29325,7 @@ namespace ins
     using holder = detail::member_holder<K, Q>;
     using holder::Value; // the quantity from the origin
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
 
   public:
     using quantity_type = Q;
@@ -30154,12 +29434,14 @@ namespace ins
     }
   };
 
-  // A point with its type: "21.5 [-40..125] 1/10 [deg_C] @ice_point"_q is 21.5 ℃, the number in the type's unit
-  // counted from its origin, stored while compiling as P{point, unit} stores it.
+  // A value with its quantity or point type: "42 [1..100) [km/h]"_q is 42 km/h of type id<"[1..99] [km/h]">,
+  // "21.5 [-40..125] 1/10 [deg_C] @ice_point"_q is 21.5 ℃: the number in the type's unit (counted from its origin),
+  // stored while compiling as Q{point, unit} stores it; "42 [km/h]"_q is the point 42 km/h.
+  // (Without a unit, the literal is an inside's: inside/detail/core.hpp.)
   inline namespace literals
   {
     template <detail::value_text T>
-      requires detail::origin_key<T.Key>
+      requires(detail::unit_key<T.Key> || detail::origin_key<T.Key>)
     consteval auto operator""_q()
     {
       return id<T.Key>{ins::detail::point_v<T.Value>, reference_t<detail::key_reference<T.Key>>{}};
@@ -30168,9 +29450,6 @@ namespace ins
 
   // value_cast on a point: its quantity from the origin cast, the origin kept.
   // (The point of a cast quantity, or an expected one: the cast's error passed on.)
-  namespace detail
-  {
-  } // namespace detail
   template <insidable Rep2, point_like P>
     requires requires(const typename P::quantity_type& q) { value_cast<Rep2>(q); }
   [[nodiscard]] constexpr auto value_cast(const P& p)
@@ -30209,11 +29488,9 @@ namespace ins
     return id<point_key<R, O, V>>{q};
   }
   template <quantity_like QR, origin_ref O>
-  [[nodiscard]] constexpr auto operator+(const QR& q, origin_t<O>)
+  [[nodiscard]] constexpr auto operator+(const QR& q, origin_t<O> o)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return id<point_key<R, O, V>>{q};
+    return o + q;
   }
 
   // point ± quantity: a point at the same origin,
@@ -30260,27 +29537,18 @@ namespace ins
     constexpr origin_ref O{P::origin};
     return detail::make_point<O>(p.quantity_from_origin() - detail::in_point_unit<R.unit()>(q));
   }
-  template <point_like P, point_like P2>
-    requires requires(const P& a, const P2& b) { a.quantity_from_origin() - b.quantity_from(origin_t<P::origin>{}); }
-  [[nodiscard]] constexpr auto operator-(const P& a, const P2& b)
-  {
-    constexpr origin_ref O{P::origin};
-    return a.quantity_from_origin() - b.quantity_from(origin_t<O>{});
+  // Two points: the second counted from the first's origin.
+#define INSIDE_UNITS_POINT_OP(op)                                                                                      \
+  template <point_like P, point_like P2>                                                                               \
+    requires requires(const P& a, const P2& b) { a.quantity_from_origin() op b.quantity_from(origin_t<P::origin>{}); } \
+  [[nodiscard]] constexpr auto operator op(const P& a, const P2& b)                                                    \
+  {                                                                                                                    \
+    return a.quantity_from_origin() op b.quantity_from(origin_t<P::origin>{});                                         \
   }
-  template <point_like P, point_like P2>
-    requires requires(const P& a, const P2& b) { a.quantity_from_origin() == b.quantity_from(origin_t<P::origin>{}); }
-  [[nodiscard]] constexpr bool operator==(const P& a, const P2& b)
-  {
-    constexpr origin_ref O{P::origin};
-    return a.quantity_from_origin() == b.quantity_from(origin_t<O>{});
-  }
-  template <point_like P, point_like P2>
-    requires requires(const P& a, const P2& b) { a.quantity_from_origin() <=> b.quantity_from(origin_t<P::origin>{}); }
-  [[nodiscard]] constexpr auto operator<=>(const P& a, const P2& b)
-  {
-    constexpr origin_ref O{P::origin};
-    return a.quantity_from_origin() <=> b.quantity_from(origin_t<O>{});
-  }
+  INSIDE_UNITS_POINT_OP(-)
+  INSIDE_UNITS_POINT_OP(==)
+  INSIDE_UNITS_POINT_OP(<=>)
+#undef INSIDE_UNITS_POINT_OP
 } // namespace ins
 
 
@@ -30464,6 +29732,7 @@ namespace ins
 
 #undef INSIDE_UNITS_WHY_PI
 #undef INSIDE_UNITS_WHY_GEOALG
+#undef INSIDE_UNITS_WHY_SIGN
 
 
 // ======================================================================
@@ -30731,9 +30000,7 @@ namespace ins
     inline constexpr unit_def gram_def{"g", detail::mag<1_g / 1000_g>, isq::mass};
     inline constexpr auto     gram = defined_by<gram_def>;
     inline constexpr auto kilogram = kilo(gram);
-  } // namespace si
-  namespace si
-  {
+
     inline constexpr unit_def ampere_def{"A", isq::electric_current};
     inline constexpr auto     ampere = defined_by<ampere_def>;
     inline constexpr origin_def absolute_zero_def{"absolute_zero", isq::thermodynamic_temperature};
@@ -30819,9 +30086,7 @@ namespace ins
     inline constexpr unit_def tonne_def{"t", detail::mag<1000> * si::kilogram};
     inline constexpr auto     tonne = defined_by<tonne_def>;
     inline constexpr auto hectare = hecto(are);
-  } // namespace si
-  namespace si
-  {
+
     inline constexpr unit_def dalton_def{"Da", detail::mag<1.66053906892e-27_g> * si::kilogram}; // CODATA 2022
     inline constexpr auto     dalton = defined_by<dalton_def>;
     inline constexpr unit_def electronvolt_def{"eV", detail::mag<1.602176634e-19_g> * si::joule};
@@ -31006,8 +30271,7 @@ namespace ins
     inline constexpr auto     magnetic_flux_quantum = defined_by<magnetic_flux_quantum_def>;
     inline constexpr unit_def stefan_boltzmann_constant_def{
       "σ",
-      detail::mag<2> * detail::mag_pi * detail::mag_pi * detail::mag_pi * detail::mag_pi * detail::mag_pi
-        * square(square(si2019::boltzmann_constant))
+      mag_t<magnitude{2, 5}>{} * square(square(si2019::boltzmann_constant))
         / (detail::mag<15> * cubic(si2019::planck_constant) * square(si2019::speed_of_light_in_vacuum)),
       {.ascii = "sigma"}};
     inline constexpr auto     stefan_boltzmann_constant = defined_by<stefan_boltzmann_constant_def>;
@@ -31069,51 +30333,44 @@ namespace ins
 
   // The constants as quantities: the number 1 of the constant's unit, under its ISQ kind where the kind is
   // unambiguous.
-  namespace detail
-  {
-    template <reference R>
-    inline constexpr auto one_of =
-      quantity_access::make<id<quantity_key<R, std::remove_cvref_t<decltype(1_q)>>>>(1_q);
-  } // namespace detail
-
   namespace constants
   {
     // SI 2019 defining constants, standard gravity and the standard atmosphere.
     inline constexpr auto hyperfine_structure_transition_frequency_of_cs =
-      detail::one_of<isq::frequency[si2019::hyperfine_structure_transition_frequency_of_cs]>;
-    inline constexpr auto speed_of_light_in_vacuum = detail::one_of<isq::speed[si2019::speed_of_light_in_vacuum]>;
-    inline constexpr auto luminous_efficacy = detail::one_of<si2019::luminous_efficacy>;
-    inline constexpr auto standard_gravity = detail::one_of<isq::acceleration_of_free_fall[si2019::standard_gravity]>;
-    inline constexpr auto standard_atmosphere = detail::one_of<isq::pressure[si2019::standard_atmosphere]>;
-    inline constexpr auto planck_constant = detail::one_of<isq::action[si2019::planck_constant]>;
-    inline constexpr auto reduced_planck_constant = detail::one_of<isq::action[si2019::reduced_planck_constant]>;
-    inline constexpr auto elementary_charge = detail::one_of<isq::electric_charge[si2019::elementary_charge]>;
-    inline constexpr auto boltzmann_constant = detail::one_of<si2019::boltzmann_constant>;
-    inline constexpr auto avogadro_constant = detail::one_of<si2019::avogadro_constant>;
-    inline constexpr auto molar_gas_constant = detail::one_of<si2019::molar_gas_constant>;
-    inline constexpr auto faraday_constant = detail::one_of<si2019::faraday_constant>;
-    inline constexpr auto josephson_constant = detail::one_of<si2019::josephson_constant>;
-    inline constexpr auto von_klitzing_constant = detail::one_of<isq::resistance[si2019::von_klitzing_constant]>;
-    inline constexpr auto conductance_quantum = detail::one_of<isq::conductance[si2019::conductance_quantum]>;
-    inline constexpr auto magnetic_flux_quantum = detail::one_of<isq::magnetic_flux[si2019::magnetic_flux_quantum]>;
+      1_q * isq::frequency[si2019::hyperfine_structure_transition_frequency_of_cs];
+    inline constexpr auto speed_of_light_in_vacuum = 1_q * isq::speed[si2019::speed_of_light_in_vacuum];
+    inline constexpr auto luminous_efficacy = 1_q * si2019::luminous_efficacy;
+    inline constexpr auto standard_gravity = 1_q * isq::acceleration_of_free_fall[si2019::standard_gravity];
+    inline constexpr auto standard_atmosphere = 1_q * isq::pressure[si2019::standard_atmosphere];
+    inline constexpr auto planck_constant = 1_q * isq::action[si2019::planck_constant];
+    inline constexpr auto reduced_planck_constant = 1_q * isq::action[si2019::reduced_planck_constant];
+    inline constexpr auto elementary_charge = 1_q * isq::electric_charge[si2019::elementary_charge];
+    inline constexpr auto boltzmann_constant = 1_q * si2019::boltzmann_constant;
+    inline constexpr auto avogadro_constant = 1_q * si2019::avogadro_constant;
+    inline constexpr auto molar_gas_constant = 1_q * si2019::molar_gas_constant;
+    inline constexpr auto faraday_constant = 1_q * si2019::faraday_constant;
+    inline constexpr auto josephson_constant = 1_q * si2019::josephson_constant;
+    inline constexpr auto von_klitzing_constant = 1_q * isq::resistance[si2019::von_klitzing_constant];
+    inline constexpr auto conductance_quantum = 1_q * isq::conductance[si2019::conductance_quantum];
+    inline constexpr auto magnetic_flux_quantum = 1_q * isq::magnetic_flux[si2019::magnetic_flux_quantum];
 
-    inline constexpr auto stefan_boltzmann_constant = detail::one_of<si2019::stefan_boltzmann_constant>;
-    inline constexpr auto first_radiation_constant = detail::one_of<si2019::first_radiation_constant>;
-    inline constexpr auto second_radiation_constant = detail::one_of<si2019::second_radiation_constant>;
+    inline constexpr auto stefan_boltzmann_constant = 1_q * si2019::stefan_boltzmann_constant;
+    inline constexpr auto first_radiation_constant = 1_q * si2019::first_radiation_constant;
+    inline constexpr auto second_radiation_constant = 1_q * si2019::second_radiation_constant;
 
     // CODATA 2022 recommended values.
-    inline constexpr auto gravitational_constant = detail::one_of<codata2022::gravitational_constant>;
-    inline constexpr auto fine_structure_constant = detail::one_of<codata2022::fine_structure_constant>;
-    inline constexpr auto rydberg_constant = detail::one_of<codata2022::rydberg_constant>;
-    inline constexpr auto vacuum_magnetic_permeability = detail::one_of<codata2022::vacuum_magnetic_permeability>;
+    inline constexpr auto gravitational_constant = 1_q * codata2022::gravitational_constant;
+    inline constexpr auto fine_structure_constant = 1_q * codata2022::fine_structure_constant;
+    inline constexpr auto rydberg_constant = 1_q * codata2022::rydberg_constant;
+    inline constexpr auto vacuum_magnetic_permeability = 1_q * codata2022::vacuum_magnetic_permeability;
     inline constexpr auto characteristic_impedance_of_vacuum =
-      detail::one_of<isq::impedance[codata2022::characteristic_impedance_of_vacuum]>;
-    inline constexpr auto electron_mass = detail::one_of<isq::mass[codata2022::electron_mass]>;
-    inline constexpr auto proton_mass = detail::one_of<isq::mass[codata2022::proton_mass]>;
-    inline constexpr auto neutron_mass = detail::one_of<isq::mass[codata2022::neutron_mass]>;
-    inline constexpr auto atomic_mass_constant = detail::one_of<isq::mass[codata2022::atomic_mass_constant]>;
-    inline constexpr auto bohr_radius = detail::one_of<isq::radius[codata2022::bohr_radius]>;
-    inline constexpr auto vacuum_electric_permittivity = detail::one_of<codata2022::vacuum_electric_permittivity>;
+      1_q * isq::impedance[codata2022::characteristic_impedance_of_vacuum];
+    inline constexpr auto electron_mass = 1_q * isq::mass[codata2022::electron_mass];
+    inline constexpr auto proton_mass = 1_q * isq::mass[codata2022::proton_mass];
+    inline constexpr auto neutron_mass = 1_q * isq::mass[codata2022::neutron_mass];
+    inline constexpr auto atomic_mass_constant = 1_q * isq::mass[codata2022::atomic_mass_constant];
+    inline constexpr auto bohr_radius = 1_q * isq::radius[codata2022::bohr_radius];
+    inline constexpr auto vacuum_electric_permittivity = 1_q * codata2022::vacuum_electric_permittivity;
   } // namespace constants
 
 } // namespace ins
@@ -31206,10 +30463,7 @@ namespace ins
     template <class P>
     consteval dimension part_dim()
     {
-      if constexpr (quantity_like<P>)
-        return dimension_of(P::reference.unit());
-      else
-        return dim_one;
+      return dimension_of(number_traits<P>::unit);
     }
     template <class Tuple>
     consteval auto dims_of()
@@ -31452,6 +30706,15 @@ namespace ins
         return std::expected<std::remove_cvref_t<V>, error>{std::forward<V>(v)};
     }
 
+    // The first error among a tuple of expecteds, error{} when each holds a value.
+    template <class... E>
+    constexpr error first_error(const std::tuple<E...>& t)
+    {
+      error e{};
+      std::apply([&](const E&... x) { (void)((x || (e = x.error(), false)) && ...); }, t);
+      return e;
+    }
+
     // x / s for one part s (a number, or a quantity of any blade): each part divided.
     // When a quotient can fail (s's grid holds 0), the result is an expected, with the first part's error.
     template <class X, class S>
@@ -31465,8 +30728,7 @@ namespace ins
         {
           const auto q{std::tuple{as_expected(std::get<K>(p) / s)...}};
           using R = decltype(mv_sum(multivector<>{}, as_part(*std::get<K>(q))...));
-          error e{};
-          if (((!std::get<K>(q) && (e = std::get<K>(q).error(), true)) || ...))
+          if (const error e{first_error(q)}; e != error{})
             return std::expected<R, error>{std::unexpect, e};
           return std::expected<R, error>{mv_sum(multivector<>{}, as_part(*std::get<K>(q))...)};
         }
@@ -31519,9 +30781,9 @@ namespace ins
     {
       return each_part(
         x,
-        [](const auto& p)
+        []<class P>(const P& p)
         {
-          if constexpr (Sign(grade_of(part_dim<std::remove_cvref_t<decltype(p)>>())) > 0)
+          if constexpr (Sign(grade_of(part_dim<P>())) > 0)
             return p;
           else
             return as_part(-p);
@@ -31610,17 +30872,6 @@ namespace ins
           return j;
       return std::nullopt;
     }
-    // The number type of a part.
-    template <class T>
-    struct part_number
-    {
-      using type = T;
-    };
-    template <quantity_like Q>
-    struct part_number<Q>
-    {
-      using type = typename Q::rep;
-    };
     // Whether part T is made from its source in PX (or from 0), with policies.
     template <class T, class PX, class... Pol>
     consteval bool part_from()
@@ -31629,7 +30880,7 @@ namespace ins
       if constexpr (from)
         return std::constructible_from<T, const std::tuple_element_t<*from, PX>&, const Pol&...>;
       else
-        return std::constructible_from<typename part_number<T>::type, decltype(0_q), const Pol&...>;
+        return std::constructible_from<typename number_traits<T>::number, decltype(0_q), const Pol&...>;
     }
     template <class T, class PX>
     consteval bool part_from_implicitly()
@@ -31638,7 +30889,7 @@ namespace ins
       if constexpr (from)
         return std::convertible_to<const std::tuple_element_t<*from, PX>&, T>;
       else
-        return std::convertible_to<decltype(0_q), typename part_number<T>::type>;
+        return std::convertible_to<decltype(0_q), typename number_traits<T>::number>;
     }
 
     // The blade atoms and polynomial variables of a unit, unscaled: e₁ e₂ of m e₁ e₂, x² of m x².
@@ -31678,14 +30929,6 @@ namespace ins
       return (magnitude_of(u) / magnitude_of(physical_atoms(u))).Ratio;
     }
     template <class P>
-    consteval unit_value unit_of_part()
-    {
-      if constexpr (quantity_like<P>)
-        return P::reference.unit();
-      else
-        return unit_value{};
-    }
-    template <class P>
     constexpr const auto& number_of_part(const P& p)
     {
       if constexpr (quantity_like<P>)
@@ -31698,7 +30941,7 @@ namespace ins
     template <dimension B, grid_number F, class P>
     constexpr auto move_to_blade(const P& p)
     {
-      static constexpr unit_value u = unit_of_part<P>();
+      static constexpr unit_value u = number_traits<P>::unit;
       constexpr unit_value        r = []
       {
         unit_value t{physical_atoms(u)};
@@ -31800,8 +31043,8 @@ namespace ins
     constexpr explicit(!embeds_implicitly<X>()) multivector(const X& x) : P{embed(x)} {}
 
     // The same with a one-shot policy for each part's store: {x, clamp}.
-    template <multivector_like X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>) && (embeds<X, Pol>())
+    template <multivector_like X, ins::detail::one_shot_policy Pol>
+      requires(embeds<X, Pol>())
     constexpr multivector(const X& x, const Pol& pol) : P{embed(x, pol)} {}
 
     [[nodiscard]] constexpr const parts_type& parts() const noexcept { return P; }
@@ -31972,9 +31215,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        if constexpr (detail::grade_of(detail::part_dim<std::remove_cvref_t<decltype(p)>>()) == K)
+        if constexpr (detail::grade_of(detail::part_dim<P>()) == K)
           return p;
         else
           return multivector<>{};
@@ -31988,9 +31231,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        if constexpr (detail::blade_equal(detail::part_dim<std::remove_cvref_t<decltype(p)>>(), dimension_of(U)))
+        if constexpr (detail::blade_equal(detail::part_dim<P>(), dimension_of(U)))
           return detail::move_to_blade<dim_one, grid_number{1} / magnitude_of(U).Ratio>(p);
         else
           return multivector<>{};
@@ -32068,9 +31311,9 @@ namespace ins
     {
       return each_part(
         y,
-        [](const auto& p)
+        []<class P>(const P& p)
         {
-          constexpr int g{grade_of(part_dim<std::remove_cvref_t<decltype(p)>>())};
+          constexpr int g{grade_of(part_dim<P>())};
           if constexpr (std::ranges::any_of(dims_of<parts_t<X>>(), [](const dimension& d) { return grade_of(d) == g; }))
             return p;
           else
@@ -32133,9 +31376,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        constexpr dimension a{detail::part_dim<std::remove_cvref_t<decltype(p)>>()};
+        constexpr dimension a{detail::part_dim<P>()};
         static_assert(detail::blade_within(a, dimension_of(I)), "units: complement - a part outside I's blade");
         constexpr dimension rest{detail::blade_rest(dimension_of(I), a)};
         return detail::move_to_blade<rest, magnitude_of(I).Ratio * grid_number{detail::blade_sign(a, rest)}>(p);
@@ -32148,9 +31391,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        constexpr dimension b{detail::part_dim<std::remove_cvref_t<decltype(p)>>()};
+        constexpr dimension b{detail::part_dim<P>()};
         static_assert(detail::blade_within(b, dimension_of(I)), "units: uncomplement - a part outside I's blade");
         constexpr dimension a{detail::blade_rest(dimension_of(I), b)};
         return detail::move_to_blade<
@@ -32241,6 +31484,12 @@ namespace ins::detail
 
   // ---- What each unit says, for a quantity (unit R.unit()) or a point (and its origin O) ----
 
+  // The bits of a ratio's larger part (numerator or denominator).
+  consteval int ratio_bits(const grid_number& r)
+  {
+    return std::max(grid_bits(grid_numerator(r)), grid_bits(grid_denominator(r)));
+  }
+
   struct text_atom
   {
     const unit_def*  U{};
@@ -32327,10 +31576,6 @@ namespace ins::detail
 
     // The width of the exact factor: the powers of the units (each with a prefix up to 10^30), the scale, the
     // target's magnitude and a point's shift.
-    static consteval int ratio_bits(const grid_number& r)
-    {
-      return std::max(grid_bits(grid_numerator(r)), grid_bits(grid_denominator(r)));
-    }
     static consteval int factor_bits()
     {
       int a{0};
@@ -32526,16 +31771,16 @@ namespace ins::detail
       for (std::size_t k = 0; k < u.Size; ++k)
       {
         const text_term&        t{u.Terms[k]};
-        const wide_rational<KF> a{exact_of_grid<KF>(atoms[t.Atom].Ratio) * power_of_ten(t.Prefix)};
+        const wide_rational<KF> a{exact_of<KF>(atoms[t.Atom].Ratio) * power_of_ten(t.Prefix)};
         for (int n = 0; n < (t.Exp < 0 ? -t.Exp : t.Exp); ++n)
           c.Factor = t.Exp < 0 ? c.Factor / a : c.Factor * a;
       }
-      c.Factor = reduced(c.Factor / exact_of_grid<KF>(target_mag.Ratio));
+      c.Factor = reduced(c.Factor / exact_of<KF>(target_mag.Ratio));
       if constexpr (Point)
       {
         if (single ? !atoms[u.Terms[0].Atom].OriginOk : !implicit_origin_ok)
           return std::unexpected{error::incompatible_unit};
-        c.Shift = exact_of_grid<KF>(single ? atoms[u.Terms[0].Atom].Shift : implicit_shift);
+        c.Shift = exact_of<KF>(single ? atoms[u.Terms[0].Atom].Shift : implicit_shift);
       }
       return c;
     }
@@ -32629,12 +31874,8 @@ namespace ins::detail
     constexpr grid_number shift{text_target<Q>::point
                                   ? (offset_of(origin_of_unit(U)) - offset_of(text_target<Q>::origin)) / to.Ratio
                                   : grid_number{0}};
-    constexpr std::size_t KF{limbs_for_bits(2 * std::max({grid_bits(grid_numerator(factor)),
-                                                          grid_bits(grid_denominator(factor)),
-                                                          grid_bits(grid_numerator(shift)),
-                                                          grid_bits(grid_denominator(shift))})
-                                            + 8)};
-    return store_quantity_text<Q, F, Exact, KF>(number, exact_of_grid<KF>(factor), exact_of_grid<KF>(shift));
+    constexpr std::size_t KF{limbs_for_bits(2 * std::max(ratio_bits(factor), ratio_bits(shift)) + 8)};
+    return store_quantity_text<Q, F, Exact, KF>(number, exact_of<KF>(factor), exact_of<KF>(shift));
   }
 } // namespace ins::detail
 
@@ -32857,10 +32098,10 @@ namespace ins
     else
     {
       std::string s;
-      const auto append = [&](const auto& p)
+      const auto append = [&]<class T>(const T& p)
       {
         std::string t;
-        if constexpr (quantity_like<std::remove_cvref_t<decltype(p)>>)
+        if constexpr (quantity_like<T>)
           t = ins::to_string(p, enc);
         else
           t = ins::to_string(p);
@@ -33100,7 +32341,8 @@ namespace ins::math::detail::engine
       {
         constexpr int v[5][2] = {{-1, 1}, {-1, 2}, {0, 1}, {1, 2}, {1, 1}};
         // asin: -½, -⅙, 0, ⅙, ½ half turns; acos: 1, ⅔, ½, ⅓, 0.
-        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}}, {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
+        constexpr int h[2][5][2] = {{{-1, 2}, {-1, 6}, {0, 1}, {1, 6}, {1, 2}},
+                                    {{1, 1}, {2, 3}, {1, 2}, {1, 3}, {0, 1}}};
         for (int k = 0; k < 5; ++k)
           if (is(X, v[k][0], v[k][1]))
             return std::pair{h[Fn == arc_fn::acos][k][0], h[Fn == arc_fn::acos][k][1]};
@@ -33147,7 +32389,8 @@ namespace ins::math::detail::engine
       const J    y{(J{a.Value} * J{D} << T) / (J{N} * static_cast<J>(pi_q<T>))}; // at a's scale
       using I = fixed_t<W + 2 * Amp + 40>;
       const double e{static_cast<double>(a.Error) * ::ins::detail::ldexp(1.0, Amp) + 3};
-      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale, e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
+      return approx<limbs_of<I>>{static_cast<I>(y), a.Scale,
+                                 e < 0x1p62 ? static_cast<std::uint64_t>(e) : ~std::uint64_t{0}};
     }
   };
 
@@ -33209,16 +32452,7 @@ namespace ins::math::detail::engine
       const double unit_value{::ins::detail::ldexp(1.0, S)};
       const I      t  {div_q(nu.Value, de.Value, S)};
       const double at {(an + en) / (ad - ed)};
-      double       err{((en + at * ed) / (ad - ed) * unit_value + 2) * (1 + 0x1p-40) + 1};
-      int          sh{0};
-      while (!(err < 0x1p62))
-      {
-        err *= 0.5;
-        ++sh;
-      }
-      if (sh == 0)
-        return approx<K>{t, S, static_cast<std::uint64_t>(err)};
-      return approx<K>{round_shift(t, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+      return approx_within(t, S, ((en + at * ed) / (ad - ed) * unit_value + 2) * (1 + 0x1p-40) + 1);
     }
   };
 } // namespace ins::math::detail::engine
@@ -33246,13 +32480,13 @@ namespace ins
     consteval reference root_reference(const reference& a, int n, const unit_value& u)
     {
       if (is_generic(a))
-        return reference{&kind_def::none, false, {}, u};
+        return reference::generic(u);
       const recipe f{detail::has(a.kind()) ? recipe_of(a.kind_of() ? kind_root(a.kind()) : a.kind()) : a.derived()};
       recipe       r{};
       for (std::int8_t i = 0; i < f.Size; ++i)
       {
         if (f.F[i].Exp % n != 0)
-          return reference{&kind_def::none, false, {}, u};
+          return reference::generic(u);
         recipe_add(r, f.F[i].Kind, f.F[i].Exp / n);
       }
       if (r.Size == 1 && r.F[0].Exp == 1)
@@ -33339,7 +32573,7 @@ namespace ins
       namespace fpk    = ins::math::detail::fp;
       using S = pi_scaled<magnitude_of(R.unit()).Ratio, V>;
       using K = fpk::trig_k<engine::fp_target<Out, engine::fp_sin>>;
-      constexpr double   c2{3.141592653589793238462643383279502884 / (2.0 * static_cast<double>(S::b))};
+      constexpr double   c2{fpk::pi_double / (2.0 * static_cast<double>(S::b))};
       const std::int64_t two{2 * S::units(x) * S::a};
       std::int64_t       k{two / S::b}, rem{two - k * S::b};
       if (2 * rem > S::b)
@@ -33360,25 +32594,37 @@ namespace ins
     }
 #endif
 
+    // A π unit's rational factor Ratio = ±n/d as the π cores take it: n and d in one limb when Ratio is a 64-bit
+    // rational, else in as many as they need (ħ = h/2π in J·s), and its sign.
+    template <grid_number Ratio>
+    struct pi_factor
+    {
+      using grid_int = ins::detail::grid_int;
+      static constexpr grid_int    signed_n{ins::detail::grid_numerator(Ratio)};
+      static constexpr bool        negative{signed_n.negative()};
+      static constexpr grid_int    n{negative ? -signed_n : signed_n};
+      static constexpr grid_int    d{ins::detail::grid_denominator(Ratio)};
+      static constexpr std::size_t KF{ins::detail::fits_rational(Ratio)
+                                        ? 1
+                                        : ins::detail::limbs_for_bits(std::max(n.bit_width(), d.bit_width()) + 1)};
+      // A core of this factor on q's number.
+      template <class Core, class QR>
+      static constexpr Core core(const QR& q)
+      {
+        using factor = typename Core::factor;
+        return Core{ins::math::detail::engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(n),
+                    static_cast<factor>(d), negative};
+      }
+    };
+
     // sin or cos of a π-scaled angle: one rounding onto Out.
-    // The factor n/d in one limb when it is a 64-bit rational, else in as many as it needs.
     template <insidable Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig_exact(const QR& q)
     {
-      constexpr ins::reference R{QR::reference};
-      using V = typename QR::rep;
       namespace engine = ins::math::detail::engine;
-      using ins::detail::grid_int;
-      constexpr auto        f {magnitude_of(R.unit()).Ratio};
-      constexpr grid_int    n {ins::detail::grid_numerator(f)};
-      constexpr grid_int    d {ins::detail::grid_denominator(f)};
-      constexpr bool        ng{n.negative()};
-      constexpr std::size_t KF{
-        ins::detail::fits_rational(f) ? 1 : ins::detail::limbs_for_bits(std::max(n.bit_width(), d.bit_width()) + 1)};
-      using core   = engine::pi_trig_core<engine::input_limbs<V>, Cos, KF>;
-      using factor = typename core::factor;
-      return engine::evaluate<Out, engine::start_bits<Out>>(core{
-        engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(ng ? -n : n), static_cast<factor>(d), ng});
+      using P          = pi_factor<magnitude_of(QR::reference.unit()).Ratio>;
+      using core       = engine::pi_trig_core<engine::input_limbs<typename QR::rep>, Cos, P::KF>;
+      return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
     template <insidable Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig(const QR& q)
@@ -33497,8 +32743,7 @@ namespace ins
                                                                 : -top / grid_number{2}};
       constexpr grid_number hi{P::fn == engine::arc_fn::atan2 || P::fn == engine::arc_fn::acos ? top
                                                                                                 : top / grid_number{2}};
-      constexpr policy_flag p{policy_of<NO>};
-      constexpr bool fits{!is_checked(p) || has_any_flag(p, clamp | wrap) || (lower_of<NO> <= lo && hi <= upper_of<NO>)};
+      constexpr bool fits{stores_any_value<NO> || (lower_of<NO> <= lo && hi <= upper_of<NO>)};
 #ifndef INSIDE_MATH_NO_FP
       // The double tier where C holds every angle and the inputs read as doubles (asin, acos, atan: exactly).
       if constexpr (fits && engine::fp_output<NO>
@@ -33506,8 +32751,8 @@ namespace ins
                                                        : (engine::fp_exact_input<In> && ...)))
         if !consteval
         {
-          constexpr double c{static_cast<double>(P::d)
-                             / (static_cast<double>(P::n) * 3.141592653589793238462643383279502884)};
+          namespace fpk = ins::math::detail::fp;
+          constexpr double c{static_cast<double>(P::d) / (static_cast<double>(P::n) * fpk::pi_double)};
           NO               out;
           if (!engine::integer_only() && pi_arc_double<P::fn>(c, out, x...)) [[likely]]
             return quantity_access::make<C>(out);
@@ -33541,7 +32786,8 @@ namespace ins
       static consteval scan_result scan()
       {
         const grid_number lo{lower_of<V>}, hi{upper_of<V>}, n{notch_of<V>}, half{grid_number{1} / grid_number{2}};
-        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}}, m1{floor_of(hi * Ratio - half) + grid_number{1}};
+        const grid_number m0{floor_of(lo * Ratio - half) - grid_number{1}};
+        const grid_number m1{floor_of(hi * Ratio - half) + grid_number{1}};
         if (grid_number{1000000} < m1 - m0)
           ins::detail::constexpr_error<"units: tan of an angle with a factor of pi - the grid spans too many turns">();
         grid_number best{-1};
@@ -33568,10 +32814,12 @@ namespace ins
       }
       static constexpr scan_result s{scan()};
       static constexpr bool        pole{s.Pole};
-      static constexpr grid_number bound{pole ? grid_number{0} : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
+      static constexpr grid_number bound{pole ? grid_number{0}
+                                              : grid_number{1} / (grid_number{2} * s.Distance * Ratio)};
       static constexpr int         kmax{
         pole ? 0
-             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width() + 2};
+             : ins::detail::grid_numerator(ins::detail::grid_round<ins::detail::round_mode::ceil>(bound)).bit_width()
+                 + 2};
     };
 
     // tan of an angle with a factor of π (°, a turn), rounded once onto Out: Out where its range holds every value tan
@@ -33587,9 +32835,7 @@ namespace ins
       static_assert(ins::detail::fits_rational(f), "units: tan of an angle with a factor of pi - a 64-bit factor");
       using T = pi_tan_facts<f, V>;
       static_assert(!T::pole, "units: tan of an angle whose grid holds a pole (an odd multiple of 90°)");
-      constexpr policy_flag p{policy_of<Out>};
-      constexpr bool fits{!is_checked(p) || has_any_flag(p, clamp | wrap)
-                          || (lower_of<Out> <= -T::bound && T::bound <= upper_of<Out>)};
+      constexpr bool fits{stores_any_value<Out> || (lower_of<Out> <= -T::bound && T::bound <= upper_of<Out>)};
       constexpr grid_int n{ins::detail::grid_numerator(f)}, d{ins::detail::grid_denominator(f)};
       const engine::pi_tan_core<engine::input_limbs<V>, T::kmax> core{
         engine::exact_input(ins::detail::value_of(q)), static_cast<std::uint64_t>(n), static_cast<std::uint64_t>(d),
@@ -33599,28 +32845,17 @@ namespace ins
       else
         return engine::evaluate_checked<Out, engine::start_bits<Out>>(core);
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // x·(n/d)·π^±1 rounded once onto Out, exactly (the engine).
     template <magnitude F, insidable Out, quantity_like QR>
     constexpr Out pi_cast_exact(const QR& q)
     {
-      using V = typename QR::rep;
       namespace engine = ins::math::detail::engine;
-      // The factor n/d in one limb when it is a 64-bit rational, else in as many as it needs (ħ = h/2π in J·s).
-      using ins::detail::grid_int;
-      constexpr grid_int    n {ins::detail::grid_numerator(F.Ratio)};
-      constexpr grid_int    d {ins::detail::grid_denominator(F.Ratio)};
-      constexpr bool        ng{n.negative()};
-      constexpr int         NB{n.bit_width()};
-      constexpr std::size_t KF{
-        ins::detail::fits_rational(F.Ratio) ? 1 : ins::detail::limbs_for_bits(std::max(NB, d.bit_width()) + 1)};
-      using core   = engine::pi_scale_core<engine::input_limbs<V>, engine::in_mag<V> + NB + 4, F.Pi, KF>;
-      using factor = typename core::factor;
-      return engine::evaluate<Out, engine::start_bits<Out>>(core{
-        engine::exact_input(ins::detail::value_of(q)), static_cast<factor>(ng ? -n : n), static_cast<factor>(d), ng});
+      using V          = typename QR::rep;
+      using P          = pi_factor<F.Ratio>;
+      using core       = engine::pi_scale_core<engine::input_limbs<V>, engine::in_mag<V> + P::n.bit_width() + 4, F.Pi,
+                                               P::KF>;
+      return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
   } // namespace detail
 
@@ -33648,7 +32883,7 @@ namespace ins
     if constexpr (S::ints && engine::fp_output<Out>)
       if !consteval
       {
-        constexpr double pi{3.141592653589793238462643383279502884};
+        constexpr double pi{ins::math::detail::fp::pi_double};
         constexpr double c {f.Pi == 1 ? pi / static_cast<double>(S::b) : 1.0 / (pi * static_cast<double>(S::b))};
         const double     y {static_cast<double>(S::units(ins::detail::value_of(q)) * S::a) * c};
         Out              out;
@@ -33697,56 +32932,39 @@ namespace ins
     };
     template <class F>
     inline constexpr math_rule rule_of = math_rule::none;
-    template <>
-    inline constexpr math_rule rule_of<m::abs_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::floor_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::ceil_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::round_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::trunc_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::sqrt_fn> = math_rule::root2;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::cbrt_fn> = math_rule::root3;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::sin_fn> = math_rule::trig;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::cos_fn> = math_rule::trig;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::tan_fn> = math_rule::tan;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::asin_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::acos_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::atan_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::atan2_fn> = math_rule::arc2;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::hypot_fn> = math_rule::common;
-    template <>
-    inline constexpr math_rule rule_of<m::gcd_fn> = math_rule::common;
-    template <>
-    inline constexpr math_rule rule_of<m::lcm_fn> = math_rule::common;
-#define INSIDE_UNITS_NUMBER_RULE(fn) \
-  template <>                        \
-  inline constexpr math_rule rule_of<m::entry::fn##_fn> = math_rule::number;
-    INSIDE_UNITS_NUMBER_RULE(exp)
-    INSIDE_UNITS_NUMBER_RULE(exp2)
-    INSIDE_UNITS_NUMBER_RULE(log)
-    INSIDE_UNITS_NUMBER_RULE(log2)
-    INSIDE_UNITS_NUMBER_RULE(log10)
-    INSIDE_UNITS_NUMBER_RULE(sinh)
-    INSIDE_UNITS_NUMBER_RULE(cosh)
-    INSIDE_UNITS_NUMBER_RULE(tanh)
-    INSIDE_UNITS_NUMBER_RULE(asinh)
-    INSIDE_UNITS_NUMBER_RULE(acosh)
-    INSIDE_UNITS_NUMBER_RULE(atanh)
-    INSIDE_UNITS_NUMBER_RULE(pow)
-#undef INSIDE_UNITS_NUMBER_RULE
+#define INSIDE_UNITS_RULE(F, rule)                         \
+  template <>                                              \
+  inline constexpr math_rule rule_of<F> = math_rule::rule;
+    INSIDE_UNITS_RULE(m::abs_fn, same)
+    INSIDE_UNITS_RULE(m::floor_fn, same)
+    INSIDE_UNITS_RULE(m::ceil_fn, same)
+    INSIDE_UNITS_RULE(m::round_fn, same)
+    INSIDE_UNITS_RULE(m::trunc_fn, same)
+    INSIDE_UNITS_RULE(m::entry::sqrt_fn, root2)
+    INSIDE_UNITS_RULE(m::entry::cbrt_fn, root3)
+    INSIDE_UNITS_RULE(m::entry::sin_fn, trig)
+    INSIDE_UNITS_RULE(m::entry::cos_fn, trig)
+    INSIDE_UNITS_RULE(m::entry::tan_fn, tan)
+    INSIDE_UNITS_RULE(m::entry::asin_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::acos_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::atan_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::atan2_fn, arc2)
+    INSIDE_UNITS_RULE(m::entry::hypot_fn, common)
+    INSIDE_UNITS_RULE(m::gcd_fn, common)
+    INSIDE_UNITS_RULE(m::lcm_fn, common)
+    INSIDE_UNITS_RULE(m::entry::exp_fn, number)
+    INSIDE_UNITS_RULE(m::entry::exp2_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log2_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log10_fn, number)
+    INSIDE_UNITS_RULE(m::entry::sinh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::cosh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::tanh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::asinh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::acosh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::atanh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::pow_fn, number)
+#undef INSIDE_UNITS_RULE
     template <auto B>
     inline constexpr math_rule rule_of<m::entry::pow_base_fn<B>> = math_rule::number;
 
@@ -33971,7 +33189,7 @@ namespace ins::math::detail
         constexpr ins::reference R{Args...[0]::reference};
         if constexpr (ins::detail::radians_v<R>)
           return named(ins::detail::value_of(x...[0]));
-        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected where NO can miss
+        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected if NO misses
           return ins::detail::pi_tan<NO>(x...[0]);
         else // (a degree input: the pi-scaled engine, into NO as named)
           return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
@@ -33999,22 +33217,16 @@ namespace ins::math::detail
 namespace ins::math
 {
   // atan2, hypot, gcd and lcm of two quantities that do not add (another dimension or kind, no common unit).
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void atan2(const QA&, const QB&) = delete (
-    "units: atan2 takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void hypot(const QA&, const QB&) = delete (
-    "units: hypot takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void gcd(const QA&, const QB&) = delete (
-    "units: gcd takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void lcm(const QA&, const QB&) = delete (
-    "units: lcm takes two quantities that add - one dimension and kind, a common unit");
+#define INSIDE_UNITS_COMMON_DELETED(fn)                                                                       \
+  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>                                       \
+    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())                                      \
+  void fn(const QA&, const QB&) = delete ("units: " #fn " takes two quantities that add - one dimension and " \
+                                          "kind, a common unit");
+  INSIDE_UNITS_COMMON_DELETED(atan2)
+  INSIDE_UNITS_COMMON_DELETED(hypot)
+  INSIDE_UNITS_COMMON_DELETED(gcd)
+  INSIDE_UNITS_COMMON_DELETED(lcm)
+#undef INSIDE_UNITS_COMMON_DELETED
 } // namespace ins::math
 
 // exp of multivectors (units/detail/geoalg_exp.hpp).
@@ -34058,7 +33270,7 @@ namespace ins::detail::gaexp
   using ::ins::detail::wide_sint;
 
   template <class P>
-  using num_t = typename part_number<P>::type;
+  using num_t = typename number_traits<P>::number;
 
   // f.template operator()<P>() for P = 0 … N-1.
   template <std::size_t N, class Fn>
@@ -34074,7 +33286,7 @@ namespace ins::detail::gaexp
   template <class P>
   consteval int part_sign()
   {
-    constexpr grid_number f{blade_factor(unit_of_part<P>())};
+    constexpr grid_number f{blade_factor(number_traits<P>::unit)};
     static_assert(f == grid_number{1} || f == grid_number{-1},
                   "math::exp: a part's unit scales its blade (a prefix, a scaled unit) - use the blade's own unit");
     return f == grid_number{1} ? 1 : -1;
@@ -34083,16 +33295,12 @@ namespace ins::detail::gaexp
   template <class P>
   consteval bool plain_part() // dimensionless (rad allowed) and free of π
   {
-    return same_outside_blade(part_dim<P>(), dim_one) && magnitude_of(unit_of_part<P>()).Pi == 0;
+    return same_outside_blade(part_dim<P>(), dim_one) && magnitude_of(number_traits<P>::unit).Pi == 0;
   }
 
   // |v| ≤ bound for every value of a part's number, as a double.
   template <class N>
-  inline constexpr double max_abs = []
-  {
-    const double lo{static_cast<double>(lower_of<N>)}, hi{static_cast<double>(upper_of<N>)};
-    return std::max(lo < 0 ? -lo : lo, hi < 0 ? -hi : hi);
-  }();
+  inline constexpr double max_abs = static_cast<double>(abs_bound<N>);
 
   // An upper bound of e^x for 0 ≤ x ≤ 709, at compile time: x halved k times to at most ½,
   // e^x there by its Taylor sum (positive terms: within 21U, widened by 2^-40),
@@ -34125,21 +33333,16 @@ namespace ins::detail::gaexp
     using DP = parts_t<Domain>;
     static constexpr std::size_t ND    = std::tuple_size_v<DP>;
     static constexpr auto        ddims = dims_of<DP>();
-    // The scalar part, the part with no blade, when there is one: its index in DP.
-    static constexpr bool has_scalar = []
+    // The scalar part, the part with no blade, when there is one: its index in DP (ND for none).
+    static constexpr std::size_t scalar_at = []
     {
-      for (std::size_t i = 0; i < ND; ++i)
-        if (!has_blade(ddims[i]))
-          return true;
-      return false;
+      std::size_t i{0};
+      while (i < ND && has_blade(ddims[i]))
+        ++i;
+      return i;
     }();
-    static constexpr std::size_t scalar_index = []
-    {
-      for (std::size_t i = 0; i < ND; ++i)
-        if (!has_blade(ddims[i]))
-          return i;
-      return std::size_t{0};
-    }();
+    static constexpr bool        has_scalar   = scalar_at < ND;
+    static constexpr std::size_t scalar_index = has_scalar ? scalar_at : 0;
     // The parts of y: their indices in DP.
     static constexpr std::size_t N    = ND - (has_scalar ? 1 : 0);
     static constexpr auto        yidx = []
@@ -34172,20 +33375,9 @@ namespace ins::detail::gaexp
         }
       return true;
     }();
-    static constexpr bool has_neg = [] // a part squaring to -1: z can be > 0 (trig)
-    {
-      for (auto s : sq)
-        if (s < 0)
-          return true;
-      return false;
-    }();
-    static constexpr bool has_pos = [] // a part squaring to +1: z can be < 0 (hyperbolic)
-    {
-      for (auto s : sq)
-        if (s > 0)
-          return true;
-      return false;
-    }();
+    // A part squaring to -1 (z can be > 0: trig), and one squaring to +1 (z can be < 0: hyperbolic).
+    static constexpr bool has_neg = std::ranges::any_of(sq, [](signed char s) { return s < 0; });
+    static constexpr bool has_pos = std::ranges::any_of(sq, [](signed char s) { return s > 0; });
     // λ = √|z| bounds: over the parts squaring to -1 (z > 0), to +1 (z < 0).
     template <int Sign>
     static consteval double lam_bound()
@@ -34218,13 +33410,7 @@ namespace ins::detail::gaexp
         return exp_upper(0.0);
     }();
     static constexpr double ch      = has_pos ? (exp_upper(lam_pos) + 1) * 0.5 * (1 + 0x1p-50) : 1.0;
-    static constexpr bool   all_neg = []
-    {
-      for (auto s : sq)
-        if (s >= 0)
-          return false;
-      return true;
-    }();
+    static constexpr bool   all_neg = std::ranges::all_of(sq, [](signed char s) { return s < 0; });
     // Every square -1 and e^a ≤ 1: each part of the result is at most 1 exactly (|cos λ| ≤ 1, |sin λ·yⱼ/λ| ≤ 1),
     // where ea and ch above stay a hair over.
     static constexpr bool unit_bound = []
@@ -34333,8 +33519,7 @@ namespace ins::detail::gaexp
   consteval bool part_fits()
   {
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    constexpr policy_flag p{policy_of<O>};
-    if constexpr (F::src[Q].Kind == part_source::zero || !is_checked(p) || has_any_flag(p, clamp | wrap))
+    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
     {
@@ -34363,21 +33548,11 @@ namespace ins::detail::gaexp
     const grid_number lim{grid_round<round_mode::ceil>(grid_number{part_bound_of<F, Q>() * (1 + 0x1p-30)} / n) * n};
     return grid{interval{lower_of<O> < -lim ? lower_of<O> : -lim, lim < upper_of<O> ? upper_of<O> : lim}, n};
   }
-  // Part P on the number N: a quantity keeps its reference.
-  template <class P, class N>
-  struct with_number
-  {
-    using type = N;
-  };
-  template <quantity_like P, class N>
-  struct with_number<P, N>
-  {
-    using type = with_rep_t<P, N>;
-  };
+  // C's part Q on its twin's number (a quantity keeps its reference).
   template <class F, std::size_t Q>
   using twin_part =
-    typename with_number<std::tuple_element_t<Q, typename F::CP>,
-                         id<key{twin_grid<F, Q>(), policy_of<num_t<std::tuple_element_t<Q, typename F::CP>>>}>>::type;
+    typename number_traits<std::tuple_element_t<Q, typename F::CP>>::template with<
+      id<key{twin_grid<F, Q>(), policy_of<num_t<std::tuple_element_t<Q, typename F::CP>>>}>>;
   template <class Domain, class CoDomain>
   consteval auto twin_of()
   {
@@ -34402,12 +33577,26 @@ namespace ins::detail::gaexp
     return [&]<std::size_t... Q>(std::index_sequence<Q...>) -> std::expected<CoDomain, error>
     {
       const auto n{std::tuple{num_t<std::tuple_element_t<Q, CP>>::try_make(number_of_part(std::get<Q>(tp)))...}};
-      error e{};
-      const bool ok{((std::get<Q>(n) || (e = std::get<Q>(n).error(), false)) && ...)};
-      if (!ok)
+      if (const error e{first_error(n)}; e != error{})
         return std::unexpected(e);
       return CoDomain{part_of_number<std::tuple_element_t<Q, CP>>(*std::get<Q>(n))...};
     }(std::make_index_sequence<std::tuple_size_v<CP>>{});
+  }
+
+  // z = Σ -sqⱼ·yⱼ², exactly (the exp and log cores).
+  template <std::size_t EZ, std::size_t E, std::size_t N>
+  constexpr wide_rational<EZ> z_of(const std::array<wide_rational<E>, N>& y, const std::array<signed char, N>& sq)
+  {
+    using ZI = wide_sint<EZ>;
+    ZI num{0}, den{1};
+    for (std::size_t j = 0; j < N; ++j)
+    {
+      const ZI n{y[j].Num}, d{y[j].Den};
+      const ZI n2{n * n}, d2{d * d};
+      num = num * d2 + ZI{-sq[j]} * n2 * den;
+      den = den * d2;
+    }
+    return {num, den};
   }
 
   // The integer path: one part of the result at precision W.
@@ -34435,19 +33624,7 @@ namespace ins::detail::gaexp
     static constexpr int deep_extra = std::max(eng::deep_scaled(MagA, 1443), 4 * eng::fraction_bits<E>);
 
     // z = Σ -sqⱼ·yⱼ², exactly.
-    constexpr wide_rational<EZ> z_exact() const noexcept
-    {
-      using ZI = wide_sint<EZ>;
-      ZI num{0}, den{1};
-      for (std::size_t j = 0; j < N; ++j)
-      {
-        const ZI n{Y[j].Num}, d{Y[j].Den};
-        const ZI n2{n * n}, d2{d * d};
-        num = num * d2 + ZI{-Sq[j]} * n2 * den;
-        den = den * d2;
-      }
-      return {num, den};
-    }
+    constexpr wide_rational<EZ> z_exact() const noexcept { return z_of<EZ>(Y, Sq); }
 
     // The rational results: a part whose coefficient is 0, and every part when a = 0 and z = 0 (1 and y).
     // Elsewhere e^a·C and e^a·S·yⱼ are transcendental (Lindemann–Weierstrass: e^(a ± i√z) and 1 are linearly
@@ -34561,16 +33738,7 @@ namespace ins::detail::gaexp
       }
       if (Sign < 0)
         v = -v;
-      err *= 1.01;
-      int sh{0};
-      while (!(err < 0x1p60))
-      {
-        err *= 0.5;
-        ++sh;
-      }
-      if (sh == 0)
-        return eng::approx<K>{v, S, static_cast<std::uint64_t>(err) + 1};
-      return eng::approx<K>{eng::round_shift(v, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+      return eng::approx_within<60>(v, S, err * 1.01 + 1);
     }
   };
 
@@ -34986,6 +34154,17 @@ namespace ins::detail::gaexp
     return number_of_part(std::get<F::scalar_index>(px));
   }
 
+  // An integer-path core's inputs from x's parts: A the scalar part (0 without one), Y y's parts against their blades.
+  template <class F, std::size_t E, class Core>
+  constexpr void fill_inputs(Core& c, const typename F::DP& px)
+  {
+    if constexpr (F::has_scalar)
+      c.A = exact_widened<E>(anum<F>(px), 1);
+    else
+      c.A = wide_rational<E>{wide_sint<E>{0}, wide_sint<E>{1}};
+    for_index<F::N>([&]<std::size_t J>() { c.Y[J] = exact_widened<E>(ynum<F, J>(px), F::dsign[J]); });
+  }
+
   // CoDomain's part numbers so far and which of them are decided.
   template <class F>
   struct state
@@ -35324,11 +34503,7 @@ namespace ins::detail::gaexp
     constexpr int H{F::has_pos ? static_cast<int>(F::lam_pos * 1.4427) + 3 : 2};
     using core = ga_exp_core<E, N, F::sq, HasA, MagA, MagY, MagL, KE, H>;
     core c{};
-    if constexpr (HasA)
-      c.A = exact_widened<E>(anum<F>(px), 1);
-    else
-      c.A = wide_rational<E>{wide_sint<E>{0}, wide_sint<E>{1}};
-    for_index<N>([&]<std::size_t J>() { c.Y[J] = exact_widened<E>(ynum<F, J>(px), F::dsign[J]); });
+    fill_inputs<F, E>(c, px);
     for_index<F::NC>(
       [&]<std::size_t Q>()
       {
@@ -35490,10 +34665,7 @@ namespace ins::detail::gaexp
   {
     return body<Domain, CoDomain, true>(x);
   }
-} // namespace ins::detail::gaexp
 
-namespace ins::detail::gaexp
-{
   // The output of exp over Domain: the scalar part, then each blade of y in Domain's unit,
   // on the number N (the deduced output's, or one named).
   template <class Domain, template <std::size_t> class N>
@@ -35617,20 +34789,6 @@ namespace ins::math::detail
   };
 } // namespace ins::math::detail
 
-namespace ins::math
-{
-  // Two parts of the argument that commute: no closed form.
-#define INSIDE_WHY_not_closed \
-  "math::exp: no closed form - two parts of the argument commute (e12 and e34 in 4-D), so its square is no scalar"
-  template <auto... Spec, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void exp(const D&) = delete (INSIDE_WHY_not_closed);
-  template <class C, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void exp(const D&) = delete (INSIDE_WHY_not_closed);
-#undef INSIDE_WHY_not_closed
-} // namespace ins::math
-
 // log of multivectors (units/detail/geoalg_log.hpp).
 
 // ======================================================================
@@ -35730,18 +34888,7 @@ namespace ins::detail::gaexp
     int                             Sign;
 
     // z = Σ -sqⱼ·yⱼ², and s² + z, exactly.
-    constexpr wide_rational<EZ> z_exact() const noexcept
-    {
-      using ZI = wide_sint<EZ>;
-      ZI num{0}, den{1};
-      for (std::size_t j = 0; j < N; ++j)
-      {
-        const ZI n{Y[j].Num}, d{Y[j].Den};
-        num = num * d * d + ZI{-Sq[j]} * n * n * den;
-        den = den * d * d;
-      }
-      return {num, den};
-    }
+    constexpr wide_rational<EZ> z_exact() const noexcept { return z_of<EZ>(Y, Sq); }
     constexpr wide_rational<EQ> q_exact() const noexcept
     {
       using QI = wide_sint<EQ>;
@@ -35790,7 +34937,10 @@ namespace ins::detail::gaexp
         const I p{static_cast<I>(eng::pi_q<T>)};
         return approx<K>{Sign < 0 ? -p : p, T, 1};
       }
-      const auto times_b = [&](const I& f, std::uint64_t df, int Sc) { return times_part(f, df, Sc, Y[Part], Sign, Mb); };
+      const auto times_b = [&](const I& f, std::uint64_t df, int Sc)
+      {
+        return times_part(f, df, Sc, Y[Part], Sign, Mb);
+      };
       const I s{eng::to_q<T, K>(A)}; // within ½ unit
       if (!z.Num.negative())         // z > 0: f = atan2(√z, s)/√z
       {
@@ -35915,7 +35065,7 @@ namespace ins::detail::gaexp
   struct log_facts : domain_facts<Domain>
   {
     using B = domain_facts<Domain>;
-    using B::N, B::sq, B::has_scalar, B::scalar_index, B::yidx;
+    using B::N, B::sq, B::has_scalar, B::scalar_index, B::yidx, B::has_neg, B::has_pos, B::all_neg;
     using typename B::DP;
     template <std::size_t J>
     using ypart = typename B::template ypart<J>;
@@ -35953,61 +35103,50 @@ namespace ins::detail::gaexp
     static constexpr int Rq = 2 * Rs + Rz;
     static constexpr int G{Mb + Rs + Rz + Rq + 2 * Ms + 24};
 
-    static constexpr bool any_neg = []
-    {
-      for (auto s : sq)
-        if (s < 0)
-          return true;
-      return false;
-    }();
-    static constexpr bool any_pos = []
-    {
-      for (auto s : sq)
-        if (s > 0)
-          return true;
-      return false;
-    }();
     // log(−r) = log r + π i: one blade, squaring to −1.
     static constexpr bool principal = N == 1 && sq[0] < 0;
+    // z = 0 with y ≠ 0 is possible: a null part, or squares of both signs.
+    static constexpr bool zero_square = !has_neg || has_pos || std::ranges::find(sq, 0) != sq.end();
 
-    template <class V>
-    static consteval grid_number max_abs_g()
-    {
-      return -lower_of<V> < upper_of<V> ? upper_of<V> : -lower_of<V>;
-    }
-
-    // The domain from the types: s > 0 and s² above every positive part of y·y (then s² + z > 0 and s > √−z);
-    // or every square −1 and a part of y never 0 (z > 0); or one blade squaring to −1 and either part never 0.
     template <class V>
     static consteval bool never_zero()
     {
       return grid_number{0} < lower_of<V> || upper_of<V> < grid_number{0};
     }
+    static constexpr bool y_never_zero = []<std::size_t... J>(std::index_sequence<J...>)
+    {
+      return (false || ... || never_zero<num_t<ypart<J>>>());
+    }(std::make_index_sequence<N>{});
+    // Σ max|yⱼ|² over the parts that square to +1: −z is at most it.
+    static constexpr grid_number pos_squares = []<std::size_t... J>(std::index_sequence<J...>)
+    {
+      grid_number pos{0};
+      ((sq[J] > 0 ? (pos = pos + abs_bound<num_t<ypart<J>>> * abs_bound<num_t<ypart<J>>>, 0) : 0), ...);
+      return pos;
+    }(std::make_index_sequence<N>{});
+    // s² + Σ yⱼ² is at most max_q.
+    static constexpr double max_q = []<std::size_t... J>(std::index_sequence<J...>)
+    {
+      double q{0};
+      if constexpr (has_scalar)
+      {
+        constexpr double s{max_abs<num_t<std::tuple_element_t<scalar_index, DP>>>};
+        q = s * s;
+      }
+      ((q += max_abs<num_t<ypart<J>>> * max_abs<num_t<ypart<J>>>), ...);
+      return q;
+    }(std::make_index_sequence<N>{});
+
+    // The domain from the types: s > 0 and s² above every positive part of y·y (then s² + z > 0 and s > √−z);
+    // or every square −1 and a part of y never 0 (z > 0); or one blade squaring to −1 and either part never 0.
     static constexpr bool domain_proven = []
     {
-      bool s_pos{false};
       if constexpr (has_scalar)
       {
         using S = num_t<std::tuple_element_t<scalar_index, DP>>;
-        if (grid_number{0} < lower_of<S>)
-        {
-          grid_number pos{0};
-          [&]<std::size_t... J>(std::index_sequence<J...>)
-          {
-            ((sq[J] > 0 ? (pos = pos + max_abs_g<num_t<ypart<J>>>() * max_abs_g<num_t<ypart<J>>>(), 0) : 0), ...);
-          }(std::make_index_sequence<N>{});
-          s_pos = pos < lower_of<S> * lower_of<S>;
-        }
+        if (grid_number{0} < lower_of<S> && pos_squares < lower_of<S> * lower_of<S>)
+          return true;
       }
-      if (s_pos)
-        return true;
-      const bool y_never_zero = []<std::size_t... J>(std::index_sequence<J...>)
-      {
-        return (false || ... || never_zero<num_t<ypart<J>>>());
-      }(std::make_index_sequence<N>{});
-      bool all_neg{true};
-      for (auto s : sq)
-        all_neg = all_neg && s < 0;
       if (all_neg && y_never_zero)
         return true;
       if constexpr (principal && has_scalar)
@@ -36018,16 +35157,9 @@ namespace ins::detail::gaexp
     // (z > 0: |yⱼ|·θ/√z ≤ θ ≤ π), ½·log((s + λ)²/q) (z < 0), and |yⱼ|/|s| (z = 0).
     static constexpr double scalar_bound = []
     {
-      double q{0};
-      if constexpr (has_scalar)
-        q += max_abs<num_t<std::tuple_element_t<scalar_index, DP>>> * max_abs<num_t<std::tuple_element_t<scalar_index, DP>>>;
-      [&]<std::size_t... J>(std::index_sequence<J...>)
-      {
-        ((q += max_abs<num_t<ypart<J>>> * max_abs<num_t<ypart<J>>>), ...);
-      }(std::make_index_sequence<N>{});
       // q at least 2^-Rq; at least s² where no square is positive (z ≥ 0) and s is never 0.
       double lo{Rq * 0.6931471805599453};
-      if constexpr (has_scalar && !any_pos)
+      if constexpr (has_scalar && !has_pos)
       {
         using Sn = num_t<std::tuple_element_t<scalar_index, DP>>;
         if constexpr (never_zero<Sn>())
@@ -36037,19 +35169,14 @@ namespace ins::detail::gaexp
           lo = m >= 1 ? 0.0 : -2 * __builtin_log(m) * (1 + 0x1p-30);
         }
       }
-      const double hi{q > 1 ? __builtin_log(q) : 0.0};
+      const double hi{max_q > 1 ? __builtin_log(max_q) : 0.0};
       return 0.5 * (hi > lo ? hi : lo) * (1 + 0x1p-20) + 0x1p-20;
     }();
     static constexpr double part_bound = []
     {
-      double m{principal ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
-      if (any_neg)
-        m = 3.1415926535897932 * (1 + 0x1p-20);
-      if (any_pos)
+      double m{principal || has_neg ? 3.1415926535897932 * (1 + 0x1p-20) : 0.0};
+      if (has_pos)
         m = std::max(m, 0.5 * (2 * Ms + 2 + Rq) * 0.6931471805599453 * (1 + 0x1p-20) + 0x1p-20);
-      bool zero_square{!any_neg || any_pos}; // z = 0 with y ≠ 0: a null part, or squares of both signs
-      for (auto s : sq)
-        zero_square = zero_square || s == 0;
       if (zero_square)
         m = std::max(m, ::ins::detail::ldexp(1.0, Mb + Rs));
       return m;
@@ -36057,54 +35184,22 @@ namespace ins::detail::gaexp
 
     // √x: the scalar part w/2 ≤ √max(m, s) ≤ (s² + Σ yⱼ²)^¼; a blade part |yⱼ|/w ≤ √m too (z > 0: yⱼ²/w² ≤ (m − s)/2;
     // z < 0: ≤ √λ ≤ √s), √r for the principal value, and |yⱼ|/(2√s) ≤ 2^Mb·2^(Rs/2) where z = 0 with y ≠ 0.
-    static constexpr double sqrt_scalar_bound = []
-    {
-      double q{0};
-      if constexpr (has_scalar)
-        q += max_abs<num_t<std::tuple_element_t<scalar_index, DP>>> * max_abs<num_t<std::tuple_element_t<scalar_index, DP>>>;
-      [&]<std::size_t... J>(std::index_sequence<J...>)
-      {
-        ((q += max_abs<num_t<ypart<J>>> * max_abs<num_t<ypart<J>>>), ...);
-      }(std::make_index_sequence<N>{});
-      return __builtin_sqrt(__builtin_sqrt(q)) * (1 + 0x1p-20) + 0x1p-20;
-    }();
-    static constexpr double sqrt_part_bound = []
-    {
-      bool zero_square{!any_neg || any_pos};
-      for (auto s : sq)
-        zero_square = zero_square || s == 0;
-      return zero_square ? std::max(sqrt_scalar_bound, ::ins::detail::ldexp(1.0, Mb + Rs / 2 + 1)) : sqrt_scalar_bound;
-    }();
+    static constexpr double sqrt_scalar_bound = __builtin_sqrt(__builtin_sqrt(max_q)) * (1 + 0x1p-20) + 0x1p-20;
+    static constexpr double sqrt_part_bound =
+      zero_square ? std::max(sqrt_scalar_bound, ::ins::detail::ldexp(1.0, Mb + Rs / 2 + 1)) : sqrt_scalar_bound;
     // √x's domain from the types: every square −1, and one blade (the principal value), s ≥ 0, or y never 0;
     // or s > 0 with s² at least every positive part of y·y.
     static constexpr bool sqrt_domain_proven = []
     {
-      bool all_neg{true};
-      for (auto s : sq)
-        all_neg = all_neg && s < 0;
       if constexpr (has_scalar)
       {
         using S = num_t<std::tuple_element_t<scalar_index, DP>>;
         if (all_neg && grid_number{0} <= lower_of<S>)
           return true;
-        if (grid_number{0} < lower_of<S>)
-        {
-          grid_number pos{0};
-          [&]<std::size_t... J>(std::index_sequence<J...>)
-          {
-            ((sq[J] > 0 ? (pos = pos + max_abs_g<num_t<ypart<J>>>() * max_abs_g<num_t<ypart<J>>>(), 0) : 0), ...);
-          }(std::make_index_sequence<N>{});
-          if (pos <= lower_of<S> * lower_of<S>)
-            return true;
-        }
+        if (grid_number{0} < lower_of<S> && pos_squares <= lower_of<S> * lower_of<S>)
+          return true;
       }
-      if (all_neg && principal)
-        return true;
-      const bool y_never_zero = []<std::size_t... J>(std::index_sequence<J...>)
-      {
-        return (false || ... || never_zero<num_t<ypart<J>>>());
-      }(std::make_index_sequence<N>{});
-      return all_neg && y_never_zero;
+      return all_neg && (principal || y_never_zero);
     }();
   };
 
@@ -36147,8 +35242,7 @@ namespace ins::detail::gaexp
     using F = facts<Domain, CoDomain>;
     using L = log_facts<Domain>;
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    constexpr policy_flag p{policy_of<O>};
-    if constexpr (F::src[Q].Kind == part_source::zero || !is_checked(p) || has_any_flag(p, clamp | wrap))
+    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
     {
@@ -36167,7 +35261,8 @@ namespace ins::detail::gaexp
     using DP = typename F::DP;
     using CP = typename F::CP;
     constexpr std::size_t N{F::N};
-    static_assert(F::covers, "math::log, math::sqrt: CoDomain must hold the scalar part and every blade of the argument");
+    static_assert(F::covers,
+                  "math::log, math::sqrt: CoDomain must hold the scalar part and every blade of the argument");
     []<std::size_t... I>(std::index_sequence<I...>)
     {
       static_assert((plain_part<std::tuple_element_t<I, DP>>() && ...),
@@ -36190,11 +35285,7 @@ namespace ins::detail::gaexp
 
     const DP& px = parts_view(x);
     core      c{};
-    if constexpr (F::has_scalar)
-      c.A = exact_widened<E>(anum<F>(px), 1);
-    else
-      c.A = wide_rational<E>{wide_sint<E>{0}, wide_sint<E>{1}};
-    for_index<N>([&]<std::size_t J>() { c.Y[J] = exact_widened<E>(ynum<F, J>(px), F::dsign[J]); });
+    fill_inputs<F, E>(c, px);
 
     using result = std::conditional_t<plain, CoDomain, std::expected<CoDomain, error>>;
     if constexpr (!domain_proven_of<Fn, L>)
@@ -36239,9 +35330,7 @@ namespace ins::detail::gaexp
         return CoDomain{part_of_number<std::tuple_element_t<Q, CP>>(*std::get<Q>(parts))...};
       else
       {
-        error      e{};
-        const bool ok{((std::get<Q>(parts) || (e = std::get<Q>(parts).error(), false)) && ...)};
-        if (!ok)
+        if (const error e{first_error(parts)}; e != error{})
           return std::unexpected(e);
         return CoDomain{part_of_number<std::tuple_element_t<Q, CP>>(*std::get<Q>(parts))...};
       }
@@ -36296,23 +35385,22 @@ namespace ins::math::detail
 
 namespace ins::math
 {
-  // Two parts of the argument that commute: no closed form.
+  // exp, log and sqrt (both call forms) when two parts of the argument commute: no closed form.
+#define INSIDE_UNITS_NOT_CLOSED(fn)                                              \
+  template <auto... Spec, class D>                                               \
+    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>()) \
+  void fn(const D&) = delete (INSIDE_WHY_not_closed(#fn));                       \
+  template <class C, class D>                                                    \
+    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>()) \
+  void fn(const D&) = delete (INSIDE_WHY_not_closed(#fn));
 #define INSIDE_WHY_not_closed(fn)                                                                              \
   "math::" fn ": no closed form - two parts of the argument commute (e12 and e34 in 4-D), so its square is no " \
   "scalar"
-  template <auto... Spec, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void log(const D&) = delete (INSIDE_WHY_not_closed("log"));
-  template <class C, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void log(const D&) = delete (INSIDE_WHY_not_closed("log"));
-  template <auto... Spec, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void sqrt(const D&) = delete (INSIDE_WHY_not_closed("sqrt"));
-  template <class C, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void sqrt(const D&) = delete (INSIDE_WHY_not_closed("sqrt"));
+  INSIDE_UNITS_NOT_CLOSED(exp)
+  INSIDE_UNITS_NOT_CLOSED(log)
+  INSIDE_UNITS_NOT_CLOSED(sqrt)
 #undef INSIDE_WHY_not_closed
+#undef INSIDE_UNITS_NOT_CLOSED
 } // namespace ins::math
 
 
@@ -36530,12 +35618,11 @@ namespace ins
     {
       return each_part(
         p,
-        [](const auto& q)
+        []<class Q>(const Q& q)
         {
-          using Q = std::remove_cvref_t<decltype(q)>;
           static constexpr unit_value u = []
           {
-            unit_value t{unit_of_part<Q>()};
+            unit_value t{number_traits<Q>::unit};
             unit_add(t, unit_atom{variable_of<X>()->Vector, 0, static_cast<std::int8_t>(E)});
             return t;
           }();
@@ -36548,9 +35635,9 @@ namespace ins
     {
       return each_part(
         p,
-        [](const auto& q)
+        []<class Q>(const Q& q)
         {
-          if constexpr (power_of<X, std::remove_cvref_t<decltype(q)>>() == K)
+          if constexpr (power_of<X, Q>() == K)
             return times_power<X, -K>(q);
           else
             return multivector<>{};
@@ -36562,9 +35649,9 @@ namespace ins
     {
       return each_part(
         p,
-        [](const auto& q)
+        []<class Q>(const Q& q)
         {
-          if constexpr (power_of<X, std::remove_cvref_t<decltype(q)>>() < K)
+          if constexpr (power_of<X, Q>() < K)
             return q;
           else
             return multivector<>{};
@@ -36643,9 +35730,9 @@ namespace ins
   {
     return detail::each_part(
       p,
-      [](const auto& q)
+      []<class Q>(const Q& q)
       {
-        constexpr int k{detail::power_of<X, std::remove_cvref_t<decltype(q)>>()};
+        constexpr int k{detail::power_of<X, Q>()};
         if constexpr (k == 0)
           return multivector<>{};
         else
@@ -36659,9 +35746,9 @@ namespace ins
   {
     return detail::each_part(
       p,
-      [](const auto& q)
+      []<class Q>(const Q& q)
       {
-        constexpr int k{detail::power_of<X, std::remove_cvref_t<decltype(q)>>()};
+        constexpr int k{detail::power_of<X, Q>()};
         if constexpr (k == -1)
         {
           static_assert(false, "units: antiderivative - the antiderivative of x⁻¹ is a logarithm, no polynomial");

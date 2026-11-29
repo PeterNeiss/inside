@@ -72,34 +72,16 @@ public:
   }();
   static constexpr int digits10 = digits * 30103 / 100000; // ⌊digits·log10 2⌋
 
-private:
-  // The value v of B (on its grid).
-  // Past 64 bits through the exact store: no 64-bit rational holds a big grid's limits.
-  static constexpr B at(const ins::grid_number& v) noexcept
-  {
-    namespace d = ::ins::detail;
-    if constexpr (d::wide_valued<B>)
-    {
-      B          b{};
-      ins::error ec{};
-      d::assign_exact<d::rational>(b, d::exact_of_grid<d::exact_limbs<B>>(v), ins::make_policy<P>(ec),
-                                   ins::detail::no_action{});
-      return b;
-    }
-    else
-      return d::stored<B>(d::to_rational(v));
-  }
-
-public:
-  static constexpr B min() noexcept { return at(G.Lower); }
-  static constexpr B max() noexcept { return at(G.Upper); }
-  static constexpr B lowest() noexcept { return at(G.Lower); }
+  // (Each a value of B's grid, stored while compiling by B's grid-number constructor, of any size.)
+  static constexpr B min() noexcept { return B{G.Lower}; }
+  static constexpr B max() noexcept { return B{G.Upper}; }
+  static constexpr B lowest() noexcept { return B{G.Lower}; }
   // An exact type has no rounding error: epsilon and round_error are 0, as for the integer types.
   // They exist where 0 is a value of the grid; on any other grid generic code gets a compile error, not a stand-in.
   static constexpr B epsilon() noexcept
     requires(G.representable(::ins::grid_number{0}))
   {
-    return at(::ins::grid_number{0});
+    return B{::ins::grid_number{0}};
   }
   static constexpr B round_error() noexcept
     requires(G.representable(::ins::grid_number{0}))

@@ -98,9 +98,7 @@ namespace ins
     using holder = detail::member_holder<K, Q>;
     using holder::Value; // the quantity from the origin
 
-    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(),
-                  "units: this unit carries a sign (e2 * e1 is -(e1 * e2)) - write the unit in another order and "
-                  "negate the number");
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), INSIDE_UNITS_WHY_SIGN);
 
   public:
     using quantity_type = Q;
@@ -209,12 +207,14 @@ namespace ins
     }
   };
 
-  // A point with its type: "21.5 [-40..125] 1/10 [deg_C] @ice_point"_q is 21.5 ℃, the number in the type's unit
-  // counted from its origin, stored while compiling as P{point, unit} stores it.
+  // A value with its quantity or point type: "42 [1..100) [km/h]"_q is 42 km/h of type id<"[1..99] [km/h]">,
+  // "21.5 [-40..125] 1/10 [deg_C] @ice_point"_q is 21.5 ℃: the number in the type's unit (counted from its origin),
+  // stored while compiling as Q{point, unit} stores it; "42 [km/h]"_q is the point 42 km/h.
+  // (Without a unit, the literal is an inside's: inside/detail/core.hpp.)
   inline namespace literals
   {
     template <detail::value_text T>
-      requires detail::origin_key<T.Key>
+      requires(detail::unit_key<T.Key> || detail::origin_key<T.Key>)
     consteval auto operator""_q()
     {
       return id<T.Key>{ins::detail::point_v<T.Value>, reference_t<detail::key_reference<T.Key>>{}};
@@ -223,9 +223,6 @@ namespace ins
 
   // value_cast on a point: its quantity from the origin cast, the origin kept.
   // (The point of a cast quantity, or an expected one: the cast's error passed on.)
-  namespace detail
-  {
-  } // namespace detail
   template <insidable Rep2, point_like P>
     requires requires(const typename P::quantity_type& q) { value_cast<Rep2>(q); }
   [[nodiscard]] constexpr auto value_cast(const P& p)
@@ -264,11 +261,9 @@ namespace ins
     return id<point_key<R, O, V>>{q};
   }
   template <quantity_like QR, origin_ref O>
-  [[nodiscard]] constexpr auto operator+(const QR& q, origin_t<O>)
+  [[nodiscard]] constexpr auto operator+(const QR& q, origin_t<O> o)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return id<point_key<R, O, V>>{q};
+    return o + q;
   }
 
   // point ± quantity: a point at the same origin,
@@ -315,27 +310,18 @@ namespace ins
     constexpr origin_ref O{P::origin};
     return detail::make_point<O>(p.quantity_from_origin() - detail::in_point_unit<R.unit()>(q));
   }
-  template <point_like P, point_like P2>
-    requires requires(const P& a, const P2& b) { a.quantity_from_origin() - b.quantity_from(origin_t<P::origin>{}); }
-  [[nodiscard]] constexpr auto operator-(const P& a, const P2& b)
-  {
-    constexpr origin_ref O{P::origin};
-    return a.quantity_from_origin() - b.quantity_from(origin_t<O>{});
+  // Two points: the second counted from the first's origin.
+#define INSIDE_UNITS_POINT_OP(op)                                                                                      \
+  template <point_like P, point_like P2>                                                                               \
+    requires requires(const P& a, const P2& b) { a.quantity_from_origin() op b.quantity_from(origin_t<P::origin>{}); } \
+  [[nodiscard]] constexpr auto operator op(const P& a, const P2& b)                                                    \
+  {                                                                                                                    \
+    return a.quantity_from_origin() op b.quantity_from(origin_t<P::origin>{});                                         \
   }
-  template <point_like P, point_like P2>
-    requires requires(const P& a, const P2& b) { a.quantity_from_origin() == b.quantity_from(origin_t<P::origin>{}); }
-  [[nodiscard]] constexpr bool operator==(const P& a, const P2& b)
-  {
-    constexpr origin_ref O{P::origin};
-    return a.quantity_from_origin() == b.quantity_from(origin_t<O>{});
-  }
-  template <point_like P, point_like P2>
-    requires requires(const P& a, const P2& b) { a.quantity_from_origin() <=> b.quantity_from(origin_t<P::origin>{}); }
-  [[nodiscard]] constexpr auto operator<=>(const P& a, const P2& b)
-  {
-    constexpr origin_ref O{P::origin};
-    return a.quantity_from_origin() <=> b.quantity_from(origin_t<O>{});
-  }
+  INSIDE_UNITS_POINT_OP(-)
+  INSIDE_UNITS_POINT_OP(==)
+  INSIDE_UNITS_POINT_OP(<=>)
+#undef INSIDE_UNITS_POINT_OP
 } // namespace ins
 
 #endif // INSIDE_UNITS_DETAIL_POINT_HPP

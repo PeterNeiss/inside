@@ -219,18 +219,20 @@ namespace ins::math::detail::engine
 
   inline constexpr double two53 = 0x1p53;
 
-  // Value indices of Out of at most 2^62 in magnitude, and a notch whose p and q are doubles exactly.
+  // A notch whose p and q are doubles exactly.
+  template <insidable X>
+  inline constexpr bool small_notch = notch_p<X> < two53 && notch_q<X> < two53;
+
+  // Outputs past the double tier's whose value indices are at most 2^62 in magnitude, on a small notch.
   template <insidable Out>
   inline constexpr bool dd_output = []
   {
-    if constexpr (!notched<Out> || wide_valued<Out> || out_bits<Out> + mag_bits<Out> <= fp_only_bits)
+    if constexpr (!notched<Out> || wide_valued<Out> || out_bits<Out> + mag_bits<Out> <= fp_only_bits
+                  || !small_notch<Out>)
       return false;
     else
     {
-      if (!(notch_p<Out> < two53 && notch_q<Out> < two53))
-        return false;
-      const grid_int lim{grid_int{1} << 62};
-      const grid_int lo{slot_base<Out>}, hi{slot_base<Out> + grid_of<Out>.step_count()};
+      const grid_int lim{grid_int{1} << 62}, lo{slot_base<Out>}, hi{lo + grid_of<Out>.step_count()};
       return !(lo < -lim) && !(lim < hi);
     }
   }();
@@ -238,9 +240,8 @@ namespace ins::math::detail::engine
   // Inputs the tier reads exactly (doubles) or within 2^-100
   // (index·p/q, or a rational raw's numerator over its denominator).
   template <insidable In>
-  inline constexpr bool dd_input =
-    !wide_valued<In> && !point_storage<In>
-    && (fp_exact_input<In> || rational_storage<In> || (small_index<In> && notch_p<In> < two53 && notch_q<In> < two53));
+  inline constexpr bool dd_input = !wide_valued<In> && !point_storage<In>
+                                && (fp_exact_input<In> || rational_storage<In> || (small_index<In> && small_notch<In>));
 
   template <insidable Out, insidable... Ins>
   inline constexpr bool dd_tier = fp_tier_available && dd_output<Out> && (dd_input<Ins> && ...);

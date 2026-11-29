@@ -79,10 +79,7 @@ namespace ins
     template <class P>
     consteval dimension part_dim()
     {
-      if constexpr (quantity_like<P>)
-        return dimension_of(P::reference.unit());
-      else
-        return dim_one;
+      return dimension_of(number_traits<P>::unit);
     }
     template <class Tuple>
     consteval auto dims_of()
@@ -325,6 +322,15 @@ namespace ins
         return std::expected<std::remove_cvref_t<V>, error>{std::forward<V>(v)};
     }
 
+    // The first error among a tuple of expecteds, error{} when each holds a value.
+    template <class... E>
+    constexpr error first_error(const std::tuple<E...>& t)
+    {
+      error e{};
+      std::apply([&](const E&... x) { (void)((x || (e = x.error(), false)) && ...); }, t);
+      return e;
+    }
+
     // x / s for one part s (a number, or a quantity of any blade): each part divided.
     // When a quotient can fail (s's grid holds 0), the result is an expected, with the first part's error.
     template <class X, class S>
@@ -338,8 +344,7 @@ namespace ins
         {
           const auto q{std::tuple{as_expected(std::get<K>(p) / s)...}};
           using R = decltype(mv_sum(multivector<>{}, as_part(*std::get<K>(q))...));
-          error e{};
-          if (((!std::get<K>(q) && (e = std::get<K>(q).error(), true)) || ...))
+          if (const error e{first_error(q)}; e != error{})
             return std::expected<R, error>{std::unexpect, e};
           return std::expected<R, error>{mv_sum(multivector<>{}, as_part(*std::get<K>(q))...)};
         }
@@ -392,9 +397,9 @@ namespace ins
     {
       return each_part(
         x,
-        [](const auto& p)
+        []<class P>(const P& p)
         {
-          if constexpr (Sign(grade_of(part_dim<std::remove_cvref_t<decltype(p)>>())) > 0)
+          if constexpr (Sign(grade_of(part_dim<P>())) > 0)
             return p;
           else
             return as_part(-p);
@@ -483,17 +488,6 @@ namespace ins
           return j;
       return std::nullopt;
     }
-    // The number type of a part.
-    template <class T>
-    struct part_number
-    {
-      using type = T;
-    };
-    template <quantity_like Q>
-    struct part_number<Q>
-    {
-      using type = typename Q::rep;
-    };
     // Whether part T is made from its source in PX (or from 0), with policies.
     template <class T, class PX, class... Pol>
     consteval bool part_from()
@@ -502,7 +496,7 @@ namespace ins
       if constexpr (from)
         return std::constructible_from<T, const std::tuple_element_t<*from, PX>&, const Pol&...>;
       else
-        return std::constructible_from<typename part_number<T>::type, decltype(0_q), const Pol&...>;
+        return std::constructible_from<typename number_traits<T>::number, decltype(0_q), const Pol&...>;
     }
     template <class T, class PX>
     consteval bool part_from_implicitly()
@@ -511,7 +505,7 @@ namespace ins
       if constexpr (from)
         return std::convertible_to<const std::tuple_element_t<*from, PX>&, T>;
       else
-        return std::convertible_to<decltype(0_q), typename part_number<T>::type>;
+        return std::convertible_to<decltype(0_q), typename number_traits<T>::number>;
     }
 
     // The blade atoms and polynomial variables of a unit, unscaled: e₁ e₂ of m e₁ e₂, x² of m x².
@@ -551,14 +545,6 @@ namespace ins
       return (magnitude_of(u) / magnitude_of(physical_atoms(u))).Ratio;
     }
     template <class P>
-    consteval unit_value unit_of_part()
-    {
-      if constexpr (quantity_like<P>)
-        return P::reference.unit();
-      else
-        return unit_value{};
-    }
-    template <class P>
     constexpr const auto& number_of_part(const P& p)
     {
       if constexpr (quantity_like<P>)
@@ -571,7 +557,7 @@ namespace ins
     template <dimension B, grid_number F, class P>
     constexpr auto move_to_blade(const P& p)
     {
-      static constexpr unit_value u = unit_of_part<P>();
+      static constexpr unit_value u = number_traits<P>::unit;
       constexpr unit_value        r = []
       {
         unit_value t{physical_atoms(u)};
@@ -673,8 +659,8 @@ namespace ins
     constexpr explicit(!embeds_implicitly<X>()) multivector(const X& x) : P{embed(x)} {}
 
     // The same with a one-shot policy for each part's store: {x, clamp}.
-    template <multivector_like X, class Pol>
-      requires(ins::detail::flag_like<Pol> || ins::detail::policy_like<Pol>) && (embeds<X, Pol>())
+    template <multivector_like X, ins::detail::one_shot_policy Pol>
+      requires(embeds<X, Pol>())
     constexpr multivector(const X& x, const Pol& pol) : P{embed(x, pol)} {}
 
     [[nodiscard]] constexpr const parts_type& parts() const noexcept { return P; }
@@ -845,9 +831,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        if constexpr (detail::grade_of(detail::part_dim<std::remove_cvref_t<decltype(p)>>()) == K)
+        if constexpr (detail::grade_of(detail::part_dim<P>()) == K)
           return p;
         else
           return multivector<>{};
@@ -861,9 +847,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        if constexpr (detail::blade_equal(detail::part_dim<std::remove_cvref_t<decltype(p)>>(), dimension_of(U)))
+        if constexpr (detail::blade_equal(detail::part_dim<P>(), dimension_of(U)))
           return detail::move_to_blade<dim_one, grid_number{1} / magnitude_of(U).Ratio>(p);
         else
           return multivector<>{};
@@ -941,9 +927,9 @@ namespace ins
     {
       return each_part(
         y,
-        [](const auto& p)
+        []<class P>(const P& p)
         {
-          constexpr int g{grade_of(part_dim<std::remove_cvref_t<decltype(p)>>())};
+          constexpr int g{grade_of(part_dim<P>())};
           if constexpr (std::ranges::any_of(dims_of<parts_t<X>>(), [](const dimension& d) { return grade_of(d) == g; }))
             return p;
           else
@@ -1006,9 +992,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        constexpr dimension a{detail::part_dim<std::remove_cvref_t<decltype(p)>>()};
+        constexpr dimension a{detail::part_dim<P>()};
         static_assert(detail::blade_within(a, dimension_of(I)), "units: complement - a part outside I's blade");
         constexpr dimension rest{detail::blade_rest(dimension_of(I), a)};
         return detail::move_to_blade<rest, magnitude_of(I).Ratio * grid_number{detail::blade_sign(a, rest)}>(p);
@@ -1021,9 +1007,9 @@ namespace ins
   {
     return detail::each_part(
       x,
-      [](const auto& p)
+      []<class P>(const P& p)
       {
-        constexpr dimension b{detail::part_dim<std::remove_cvref_t<decltype(p)>>()};
+        constexpr dimension b{detail::part_dim<P>()};
         static_assert(detail::blade_within(b, dimension_of(I)), "units: uncomplement - a part outside I's blade");
         constexpr dimension a{detail::blade_rest(dimension_of(I), b)};
         return detail::move_to_blade<

@@ -75,12 +75,11 @@ namespace ins
     {
       return each_part(
         p,
-        [](const auto& q)
+        []<class Q>(const Q& q)
         {
-          using Q = std::remove_cvref_t<decltype(q)>;
           static constexpr unit_value u = []
           {
-            unit_value t{unit_of_part<Q>()};
+            unit_value t{number_traits<Q>::unit};
             unit_add(t, unit_atom{variable_of<X>()->Vector, 0, static_cast<std::int8_t>(E)});
             return t;
           }();
@@ -93,9 +92,9 @@ namespace ins
     {
       return each_part(
         p,
-        [](const auto& q)
+        []<class Q>(const Q& q)
         {
-          if constexpr (power_of<X, std::remove_cvref_t<decltype(q)>>() == K)
+          if constexpr (power_of<X, Q>() == K)
             return times_power<X, -K>(q);
           else
             return multivector<>{};
@@ -107,9 +106,9 @@ namespace ins
     {
       return each_part(
         p,
-        [](const auto& q)
+        []<class Q>(const Q& q)
         {
-          if constexpr (power_of<X, std::remove_cvref_t<decltype(q)>>() < K)
+          if constexpr (power_of<X, Q>() < K)
             return q;
           else
             return multivector<>{};
@@ -188,9 +187,9 @@ namespace ins
   {
     return detail::each_part(
       p,
-      [](const auto& q)
+      []<class Q>(const Q& q)
       {
-        constexpr int k{detail::power_of<X, std::remove_cvref_t<decltype(q)>>()};
+        constexpr int k{detail::power_of<X, Q>()};
         if constexpr (k == 0)
           return multivector<>{};
         else
@@ -204,9 +203,9 @@ namespace ins
   {
     return detail::each_part(
       p,
-      [](const auto& q)
+      []<class Q>(const Q& q)
       {
-        constexpr int k{detail::power_of<X, std::remove_cvref_t<decltype(q)>>()};
+        constexpr int k{detail::power_of<X, Q>()};
         if constexpr (k == -1)
         {
           static_assert(false, "units: antiderivative - the antiderivative of x⁻¹ is a logarithm, no polynomial");

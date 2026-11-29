@@ -40,7 +40,7 @@ namespace ins::detail::gaexp
   using ::ins::detail::wide_sint;
 
   template <class P>
-  using num_t = typename part_number<P>::type;
+  using num_t = typename number_traits<P>::number;
 
   // f.template operator()<P>() for P = 0 … N-1.
   template <std::size_t N, class Fn>
@@ -56,7 +56,7 @@ namespace ins::detail::gaexp
   template <class P>
   consteval int part_sign()
   {
-    constexpr grid_number f{blade_factor(unit_of_part<P>())};
+    constexpr grid_number f{blade_factor(number_traits<P>::unit)};
     static_assert(f == grid_number{1} || f == grid_number{-1},
                   "math::exp: a part's unit scales its blade (a prefix, a scaled unit) - use the blade's own unit");
     return f == grid_number{1} ? 1 : -1;
@@ -65,16 +65,12 @@ namespace ins::detail::gaexp
   template <class P>
   consteval bool plain_part() // dimensionless (rad allowed) and free of π
   {
-    return same_outside_blade(part_dim<P>(), dim_one) && magnitude_of(unit_of_part<P>()).Pi == 0;
+    return same_outside_blade(part_dim<P>(), dim_one) && magnitude_of(number_traits<P>::unit).Pi == 0;
   }
 
   // |v| ≤ bound for every value of a part's number, as a double.
   template <class N>
-  inline constexpr double max_abs = []
-  {
-    const double lo{static_cast<double>(lower_of<N>)}, hi{static_cast<double>(upper_of<N>)};
-    return std::max(lo < 0 ? -lo : lo, hi < 0 ? -hi : hi);
-  }();
+  inline constexpr double max_abs = static_cast<double>(abs_bound<N>);
 
   // An upper bound of e^x for 0 ≤ x ≤ 709, at compile time: x halved k times to at most ½,
   // e^x there by its Taylor sum (positive terms: within 21U, widened by 2^-40),
@@ -107,21 +103,16 @@ namespace ins::detail::gaexp
     using DP = parts_t<Domain>;
     static constexpr std::size_t ND    = std::tuple_size_v<DP>;
     static constexpr auto        ddims = dims_of<DP>();
-    // The scalar part, the part with no blade, when there is one: its index in DP.
-    static constexpr bool has_scalar = []
+    // The scalar part, the part with no blade, when there is one: its index in DP (ND for none).
+    static constexpr std::size_t scalar_at = []
     {
-      for (std::size_t i = 0; i < ND; ++i)
-        if (!has_blade(ddims[i]))
-          return true;
-      return false;
+      std::size_t i{0};
+      while (i < ND && has_blade(ddims[i]))
+        ++i;
+      return i;
     }();
-    static constexpr std::size_t scalar_index = []
-    {
-      for (std::size_t i = 0; i < ND; ++i)
-        if (!has_blade(ddims[i]))
-          return i;
-      return std::size_t{0};
-    }();
+    static constexpr bool        has_scalar   = scalar_at < ND;
+    static constexpr std::size_t scalar_index = has_scalar ? scalar_at : 0;
     // The parts of y: their indices in DP.
     static constexpr std::size_t N    = ND - (has_scalar ? 1 : 0);
     static constexpr auto        yidx = []
@@ -154,20 +145,9 @@ namespace ins::detail::gaexp
         }
       return true;
     }();
-    static constexpr bool has_neg = [] // a part squaring to -1: z can be > 0 (trig)
-    {
-      for (auto s : sq)
-        if (s < 0)
-          return true;
-      return false;
-    }();
-    static constexpr bool has_pos = [] // a part squaring to +1: z can be < 0 (hyperbolic)
-    {
-      for (auto s : sq)
-        if (s > 0)
-          return true;
-      return false;
-    }();
+    // A part squaring to -1 (z can be > 0: trig), and one squaring to +1 (z can be < 0: hyperbolic).
+    static constexpr bool has_neg = std::ranges::any_of(sq, [](signed char s) { return s < 0; });
+    static constexpr bool has_pos = std::ranges::any_of(sq, [](signed char s) { return s > 0; });
     // λ = √|z| bounds: over the parts squaring to -1 (z > 0), to +1 (z < 0).
     template <int Sign>
     static consteval double lam_bound()
@@ -200,13 +180,7 @@ namespace ins::detail::gaexp
         return exp_upper(0.0);
     }();
     static constexpr double ch      = has_pos ? (exp_upper(lam_pos) + 1) * 0.5 * (1 + 0x1p-50) : 1.0;
-    static constexpr bool   all_neg = []
-    {
-      for (auto s : sq)
-        if (s >= 0)
-          return false;
-      return true;
-    }();
+    static constexpr bool   all_neg = std::ranges::all_of(sq, [](signed char s) { return s < 0; });
     // Every square -1 and e^a ≤ 1: each part of the result is at most 1 exactly (|cos λ| ≤ 1, |sin λ·yⱼ/λ| ≤ 1),
     // where ea and ch above stay a hair over.
     static constexpr bool unit_bound = []
@@ -315,8 +289,7 @@ namespace ins::detail::gaexp
   consteval bool part_fits()
   {
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    constexpr policy_flag p{policy_of<O>};
-    if constexpr (F::src[Q].Kind == part_source::zero || !is_checked(p) || has_any_flag(p, clamp | wrap))
+    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
     {
@@ -345,21 +318,11 @@ namespace ins::detail::gaexp
     const grid_number lim{grid_round<round_mode::ceil>(grid_number{part_bound_of<F, Q>() * (1 + 0x1p-30)} / n) * n};
     return grid{interval{lower_of<O> < -lim ? lower_of<O> : -lim, lim < upper_of<O> ? upper_of<O> : lim}, n};
   }
-  // Part P on the number N: a quantity keeps its reference.
-  template <class P, class N>
-  struct with_number
-  {
-    using type = N;
-  };
-  template <quantity_like P, class N>
-  struct with_number<P, N>
-  {
-    using type = with_rep_t<P, N>;
-  };
+  // C's part Q on its twin's number (a quantity keeps its reference).
   template <class F, std::size_t Q>
   using twin_part =
-    typename with_number<std::tuple_element_t<Q, typename F::CP>,
-                         id<key{twin_grid<F, Q>(), policy_of<num_t<std::tuple_element_t<Q, typename F::CP>>>}>>::type;
+    typename number_traits<std::tuple_element_t<Q, typename F::CP>>::template with<
+      id<key{twin_grid<F, Q>(), policy_of<num_t<std::tuple_element_t<Q, typename F::CP>>>}>>;
   template <class Domain, class CoDomain>
   consteval auto twin_of()
   {
@@ -384,12 +347,26 @@ namespace ins::detail::gaexp
     return [&]<std::size_t... Q>(std::index_sequence<Q...>) -> std::expected<CoDomain, error>
     {
       const auto n{std::tuple{num_t<std::tuple_element_t<Q, CP>>::try_make(number_of_part(std::get<Q>(tp)))...}};
-      error e{};
-      const bool ok{((std::get<Q>(n) || (e = std::get<Q>(n).error(), false)) && ...)};
-      if (!ok)
+      if (const error e{first_error(n)}; e != error{})
         return std::unexpected(e);
       return CoDomain{part_of_number<std::tuple_element_t<Q, CP>>(*std::get<Q>(n))...};
     }(std::make_index_sequence<std::tuple_size_v<CP>>{});
+  }
+
+  // z = Σ -sqⱼ·yⱼ², exactly (the exp and log cores).
+  template <std::size_t EZ, std::size_t E, std::size_t N>
+  constexpr wide_rational<EZ> z_of(const std::array<wide_rational<E>, N>& y, const std::array<signed char, N>& sq)
+  {
+    using ZI = wide_sint<EZ>;
+    ZI num{0}, den{1};
+    for (std::size_t j = 0; j < N; ++j)
+    {
+      const ZI n{y[j].Num}, d{y[j].Den};
+      const ZI n2{n * n}, d2{d * d};
+      num = num * d2 + ZI{-sq[j]} * n2 * den;
+      den = den * d2;
+    }
+    return {num, den};
   }
 
   // The integer path: one part of the result at precision W.
@@ -417,19 +394,7 @@ namespace ins::detail::gaexp
     static constexpr int deep_extra = std::max(eng::deep_scaled(MagA, 1443), 4 * eng::fraction_bits<E>);
 
     // z = Σ -sqⱼ·yⱼ², exactly.
-    constexpr wide_rational<EZ> z_exact() const noexcept
-    {
-      using ZI = wide_sint<EZ>;
-      ZI num{0}, den{1};
-      for (std::size_t j = 0; j < N; ++j)
-      {
-        const ZI n{Y[j].Num}, d{Y[j].Den};
-        const ZI n2{n * n}, d2{d * d};
-        num = num * d2 + ZI{-Sq[j]} * n2 * den;
-        den = den * d2;
-      }
-      return {num, den};
-    }
+    constexpr wide_rational<EZ> z_exact() const noexcept { return z_of<EZ>(Y, Sq); }
 
     // The rational results: a part whose coefficient is 0, and every part when a = 0 and z = 0 (1 and y).
     // Elsewhere e^a·C and e^a·S·yⱼ are transcendental (Lindemann–Weierstrass: e^(a ± i√z) and 1 are linearly
@@ -543,16 +508,7 @@ namespace ins::detail::gaexp
       }
       if (Sign < 0)
         v = -v;
-      err *= 1.01;
-      int sh{0};
-      while (!(err < 0x1p60))
-      {
-        err *= 0.5;
-        ++sh;
-      }
-      if (sh == 0)
-        return eng::approx<K>{v, S, static_cast<std::uint64_t>(err) + 1};
-      return eng::approx<K>{eng::round_shift(v, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+      return eng::approx_within<60>(v, S, err * 1.01 + 1);
     }
   };
 
@@ -968,6 +924,17 @@ namespace ins::detail::gaexp
     return number_of_part(std::get<F::scalar_index>(px));
   }
 
+  // An integer-path core's inputs from x's parts: A the scalar part (0 without one), Y y's parts against their blades.
+  template <class F, std::size_t E, class Core>
+  constexpr void fill_inputs(Core& c, const typename F::DP& px)
+  {
+    if constexpr (F::has_scalar)
+      c.A = exact_widened<E>(anum<F>(px), 1);
+    else
+      c.A = wide_rational<E>{wide_sint<E>{0}, wide_sint<E>{1}};
+    for_index<F::N>([&]<std::size_t J>() { c.Y[J] = exact_widened<E>(ynum<F, J>(px), F::dsign[J]); });
+  }
+
   // CoDomain's part numbers so far and which of them are decided.
   template <class F>
   struct state
@@ -1306,11 +1273,7 @@ namespace ins::detail::gaexp
     constexpr int H{F::has_pos ? static_cast<int>(F::lam_pos * 1.4427) + 3 : 2};
     using core = ga_exp_core<E, N, F::sq, HasA, MagA, MagY, MagL, KE, H>;
     core c{};
-    if constexpr (HasA)
-      c.A = exact_widened<E>(anum<F>(px), 1);
-    else
-      c.A = wide_rational<E>{wide_sint<E>{0}, wide_sint<E>{1}};
-    for_index<N>([&]<std::size_t J>() { c.Y[J] = exact_widened<E>(ynum<F, J>(px), F::dsign[J]); });
+    fill_inputs<F, E>(c, px);
     for_index<F::NC>(
       [&]<std::size_t Q>()
       {
@@ -1472,10 +1435,7 @@ namespace ins::detail::gaexp
   {
     return body<Domain, CoDomain, true>(x);
   }
-} // namespace ins::detail::gaexp
 
-namespace ins::detail::gaexp
-{
   // The output of exp over Domain: the scalar part, then each blade of y in Domain's unit,
   // on the number N (the deduced output's, or one named).
   template <class Domain, template <std::size_t> class N>
@@ -1598,19 +1558,5 @@ namespace ins::math::detail
     }
   };
 } // namespace ins::math::detail
-
-namespace ins::math
-{
-  // Two parts of the argument that commute: no closed form.
-#define INSIDE_WHY_not_closed \
-  "math::exp: no closed form - two parts of the argument commute (e12 and e34 in 4-D), so its square is no scalar"
-  template <auto... Spec, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void exp(const D&) = delete (INSIDE_WHY_not_closed);
-  template <class C, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void exp(const D&) = delete (INSIDE_WHY_not_closed);
-#undef INSIDE_WHY_not_closed
-} // namespace ins::math
 
 #endif // INSIDE_UNITS_DETAIL_GEOALG_EXP_HPP

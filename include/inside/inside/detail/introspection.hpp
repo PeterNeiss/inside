@@ -75,10 +75,7 @@ namespace ins
     // B's policy without a cursor's mark: the policy its values and its results carry.
     template <class B>
     inline constexpr policy_flag value_policy = policy_of<B> & ~cursor_marker;
-  } // namespace detail
 
-  namespace detail
-  {
     // The policy of an arithmetic result (and of the common type): the one both operands share,
     // where a default-policy point (0_q, std::cw<0>) is neutral, so (a + 0_q) / 2_q rounds as a / 2_q does.
     // Different policies give the default. A cursor's marker never carries over.
@@ -115,6 +112,14 @@ namespace ins
 
   namespace detail
   {
+    // B stores any value without a range failure: its policy is unchecked, clamps or wraps.
+    template <insidable B>
+    inline constexpr bool stores_any_value = !is_checked(policy_of<B>) || has_any_flag(policy_of<B>, clamp | wrap);
+
+    // The largest magnitude of B's values: max(|Lower|, |Upper|).
+    template <insidable B>
+    inline constexpr grid_number abs_bound = abs(lower_of<B>) < abs(upper_of<B>) ? abs(upper_of<B>) : abs(lower_of<B>);
+
     // The same as 64-bit rationals, for the paths that work in 64 bits (the integer fast paths, the math engines).
     // A grid number past 64 bits fails the build here, never truncates.
     template <insidable B>
@@ -173,9 +178,6 @@ namespace ins
       else
         return v;
     }
-
-    // The zero test of a rational divisor: rational stores zero as {0, 1}, so Num == 0 catches it.
-    [[nodiscard]] constexpr bool is_canonical_zero(const rational& v) { return v.Num == 0; }
 
     // From the grid, not B::raw_type: the storage traits are read inside B's own definition, where B is incomplete.
     template <insidable B>

@@ -14,8 +14,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator> // std::size
-#include <limits>
-#include <numeric> // std::gcd
 #include <string_view>
 
 // The text of an id: ins::id<"[0..10) 1/4 clamp"> is a grid and a policy.
@@ -161,25 +159,6 @@ namespace ins::detail
       }
     }
   };
-
-  // gcd(1, lo, hi), the notch grid{lo, hi} derives: 1 / the lcm of the limits' denominators.
-  // In 64 bits while they fit, else as grid numbers.
-  constexpr grid_number derived_notch(const grid_number& lo, const grid_number& hi)
-  {
-    if (lo.fits_rational() && hi.fits_rational())
-    {
-      const auto den = [](const grid_number& x) { return x.Den == 0 ? std::uint64_t{1} : abs_den(x.Den); };
-      const std::uint64_t a{den(lo)}, b{den(hi)}, q{a / std::gcd(a, b)};
-      if (b <= std::uint64_t{std::numeric_limits<std::int64_t>::max()} / q)
-      {
-        grid_number n;
-        n.Num = 1;
-        n.Den = static_cast<std::int64_t>(q * b);
-        return n;
-      }
-    }
-    return gcd(gcd(grid_number{1}, lo), hi);
-  }
 
   // The words of the flags, in the order the canonical text writes them, and their bits.
   struct id_flag
@@ -527,11 +506,16 @@ namespace ins::detail
           break;
       if (end == text.size())
         return stop(r.At, "']' to close the unit");
-      std::size_t ub{first}, ue{end}; // (by index: a sanitized build rejects pointer arithmetic across views)
-      while (ub < ue && text[ub] == ' ')
-        ++ub;
-      while (ue > ub && text[ue - 1] == ' ')
-        --ue;
+      // [b, e) without the spaces around it (by index: a sanitized build rejects pointer arithmetic across views).
+      const auto trim = [&](std::size_t& b, std::size_t& e)
+      {
+        while (b < e && text[b] == ' ')
+          ++b;
+        while (e > b && text[e - 1] == ' ')
+          --e;
+      };
+      std::size_t ub{first}, ue{end};
+      trim(ub, ue);
       if (ub == ue)
         return stop(first, "a unit");
       s.Unit   = text.substr(ub, ue - ub);
@@ -548,10 +532,7 @@ namespace ins::detail
         if (ke == text.size())
           return stop(r.At, "'}' to close the kind");
         std::size_t b{kb}, e{ke};
-        while (b < e && text[b] == ' ')
-          ++b;
-        while (e > b && text[e - 1] == ' ')
-          --e;
+        trim(b, e);
         if (b == e)
           return stop(kb, "a kind (none, any, or kinds: height, length*duration)");
         s.Kind   = text.substr(b, e - b);

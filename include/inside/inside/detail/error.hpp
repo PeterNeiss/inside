@@ -83,8 +83,10 @@ namespace ins
     {
       error Code;
       constexpr explicit inside_error(error c) : std::runtime_error(error_message(c)), Code(c) {}
+      // The text from an iterator pair: std::string's const char* constructors null-test the pointer,
+      // which GCC 16 under ASan cannot do on a template argument's address (fail_hard's Msg).
       constexpr inside_error(error c, const char* what)
-        : std::runtime_error(what ? what : error_message(c)), Code(c) {}
+        : std::runtime_error(std::string(what, what + std::char_traits<char>::length(what))), Code(c) {}
     };
   } // namespace detail
 #endif
@@ -142,6 +144,8 @@ namespace ins
       if consteval
       {
 #if INSIDE_HAS_EXCEPTIONS
+        if (what == nullptr)
+          throw inside_error(code);
         throw inside_error(code, what);
 #else
         (void)what;
@@ -150,22 +154,6 @@ namespace ins
       }
       g_error_handler.load(std::memory_order_acquire)(code, what ? what : error_message(code));
       __builtin_trap(); // the handler must not return; trap if it did
-    }
-
-    // The compile-time text of a failed checked store: what happened, and the fix.
-    constexpr const char* store_failure_message(error e) noexcept
-    {
-      switch (e)
-      {
-        case error::overflow:
-          return "inside: a checked store in a constant expression is outside the grid's interval - widen the "
-                 "interval, or store with clamp or wrap";
-        case error::rounding_error:
-          return "inside: a checked store in a constant expression is not on the grid's notch - write the value "
-                 "exactly (3.49_q, \"1/3\"_q), or store with a rounding policy";
-        default:
-          return error_message(e);
-      }
     }
 
     // A compile-time-only diagnostic:
@@ -184,19 +172,6 @@ namespace ins
     [[noreturn]] [[gnu::cold]] [[gnu::noinline]] inline void constexpr_error()
     {
       raise(error::overflow, Msg.Data);
-    }
-
-    // A checked store that fails in a constant expression:
-    // what happened, and the fix (store_failure_message's text, without exceptions).
-    constexpr void store_constexpr_error(error code)
-    {
-      if (code == error::overflow)
-        constexpr_error<"inside: a checked store in a constant expression is outside the grid's interval - widen "
-                        "the interval, or store with clamp or wrap">();
-      if (code == error::rounding_error)
-        constexpr_error<"inside: a checked store in a constant expression is not on the grid's notch - write the "
-                        "value exactly (3.49_q, \"1/3\"_q), or store with a rounding policy">();
-      constexpr_error_of(code);
     }
 
     constexpr void constexpr_error_of(error code)
@@ -227,16 +202,35 @@ namespace ins
 
     // A checked path's hard failure:
     // Msg as the compile-time diagnostic during constant evaluation, else raised with the code.
+    // It throws without raise's null test: GCC 16 under ASan cannot compare a template argument's address.
     template <fixed_string Msg>
     [[noreturn]] constexpr void fail_hard(error code)
     {
-#if !INSIDE_HAS_EXCEPTIONS
       if consteval
       {
+#if INSIDE_HAS_EXCEPTIONS
+        throw inside_error(code, Msg.Data);
+#else
         constexpr_error<Msg>();
-      }
 #endif
+      }
       raise(code, Msg.Data);
+    }
+
+    // A checked store that fails in a constant expression: what happened, and the fix.
+    inline constexpr fixed_string store_outside_text{
+      "inside: a checked store in a constant expression is outside the grid's interval - widen the interval, or "
+      "store with clamp or wrap"};
+    inline constexpr fixed_string store_off_notch_text{
+      "inside: a checked store in a constant expression is not on the grid's notch - write the value exactly "
+      "(3.49_q, \"1/3\"_q), or store with a rounding policy"};
+    [[noreturn]] constexpr void store_failure(error code)
+    {
+      if (code == error::overflow)
+        fail_hard<store_outside_text>(code);
+      if (code == error::rounding_error)
+        fail_hard<store_off_notch_text>(code);
+      raise(code);
     }
   } // namespace detail
 } // namespace ins

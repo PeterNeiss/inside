@@ -33,7 +33,7 @@ namespace ins::math::detail
 {
   using namespace ins::detail;
 
-  // Output specs: a notch (a rational or a grid number: per<K>, 0.5_r, 1e-30_g) and policy flags,
+  // Output specs: a notch (a grid number or a rational: per<K>, 1e-30_g) and policy flags,
   // as template arguments of the call.
   struct out_spec
   {
@@ -86,7 +86,7 @@ namespace ins::math::detail
     if (!s.HasNotch && s.Flags == 0)
       return r;
     const policy_flag f{override_flags(r, s.Flags)};
-    return (s.Flags & (mode_bits | snap)) != 0 ? f : with_default_rounding(f);
+    return has_flag(s.Flags, snap) ? f : with_default_rounding(f); // (every mode carries snap)
   }
   template <insidable R, out_spec S>
   using with_spec_flags_t = id<key{grid_of<R>, spec_flags(policy_of<R>, S)}>;
@@ -223,7 +223,7 @@ namespace ins::math::detail
   template <class F, class O, class... In>
   consteval bool named_fits()
   {
-    if constexpr (!is_checked(policy_of<O>) || has_any_flag(policy_of<O>, clamp | wrap) || !in_domain<F, In...>())
+    if constexpr (stores_any_value<O> || !in_domain<F, In...>())
       return true;
     else if constexpr (!range_bounded<F, In...>)
       return false;

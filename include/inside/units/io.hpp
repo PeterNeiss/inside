@@ -229,10 +229,10 @@ namespace ins
     else
     {
       std::string s;
-      const auto append = [&](const auto& p)
+      const auto append = [&]<class T>(const T& p)
       {
         std::string t;
-        if constexpr (quantity_like<std::remove_cvref_t<decltype(p)>>)
+        if constexpr (quantity_like<T>)
           t = ins::to_string(p, enc);
         else
           t = ins::to_string(p);

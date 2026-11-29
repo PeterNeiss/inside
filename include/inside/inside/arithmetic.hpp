@@ -137,7 +137,7 @@ namespace ins
     {
       if constexpr (sizeof...(Args) == 0)
         return none;
-      else if constexpr (policy_like<std::remove_cvref_t<Args...[0]>> || flag_like<Args...[0]>)
+      else if constexpr (one_shot_policy<Args...[0]>)
         return policy_of<Args...[0]>;
       else if constexpr (std::same_as<Args...[0], error&>)
         return checked;
@@ -298,10 +298,7 @@ namespace ins
         policy.report(r.Code);
       return r.Value;
     }
-  } // namespace detail
 
-  namespace detail
-  {
     // mul<Out> / div<Out> between anchored integer-raw lattices within int64:
     // Out's value index J = round(Ja·Jb·Cp / Cq) for a product, round(Ja·Cp / (Jb·Cq)) for a quotient,
     // with C = Notch_A·Notch_B / Notch_Out or Notch_A / (Notch_B·Notch_Out) reduced at compile time:
@@ -400,8 +397,6 @@ namespace ins
     }
     // A count of units U onto Out (sum's total): Out's value index is count·Cp/Cq, C = U/Notch_Out,
     // while the product fits int64.
-    template <insidable Out>
-    inline constexpr grid_number units_to_out = notch_of<Out>;
     template <insidable Out, grid_number U>
     inline constexpr bool units_onto = []
     {
@@ -632,10 +627,7 @@ namespace ins
       return m == 0 ? std::int64_t{1} << 30
                     : static_cast<std::int64_t>(std::min<std::uint64_t>(limit / m, std::uint64_t{1} << 30));
     }();
-  } // namespace detail
 
-  namespace detail
-  {
     // A sum of fractions p/q with q ≤ D is a whole number of 1/lcm(1, …, D):
     // continuous elements add exactly as numerators over that denominator.
     // Its bits are capped (D up to about 2800);
@@ -828,8 +820,7 @@ namespace ins
         using W = detail::wide_sint<K>;
         const detail::wide_rational<K> v{static_cast<W>(total) * static_cast<W>(detail::grid_numerator(U)),
                                          static_cast<W>(detail::grid_denominator(U))};
-        detail::no_action              no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
       else if constexpr (detail::point_storage<B>)
       {
@@ -839,10 +830,9 @@ namespace ins
           ++n;
         constexpr std::size_t K{detail::limbs_for_bits(detail::exact_value_bits<B> + 66)};
         using W = detail::wide_sint<K>;
-        const detail::wide_rational<K> v{detail::exact_of_grid<K>(lower_of<B>)
+        const detail::wide_rational<K> v{detail::exact_of<K>(lower_of<B>)
                                          * detail::wide_rational<K>{W{n}, W{1}}};
-        detail::no_action no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
       else
       {
@@ -871,8 +861,7 @@ namespace ins
           total += static_cast<I>(e.Num) * static_cast<I>(qr.Quotient);
         }
         const detail::wide_rational<K> v{total, static_cast<I>(L)};
-        detail::no_action              no_op;
-        detail::assign_exact<detail::rational>(out, v, policy, no_op);
+        detail::assign_exact<detail::rational>(out, v, policy, detail::no_action{});
       }
     }
   } // namespace detail
@@ -995,38 +984,36 @@ namespace ins
     {
       using type = Same;
     };
+
+    // The smaller (Max false) or the larger operand, typed by the values they can take:
+    // the winner always fits, so it is stored without a run-time check (a tie keeps a).
+    // An operand whose range never reaches the other's is decided at compile time
+    // (its store into R would be ill-formed: the ranges are disjoint).
+    template <bool Max, insidable Lhs, insidable Rhs>
+    constexpr auto extreme(Lhs a, Rhs b) -> typename extreme_type<Lhs, Rhs, Max>::type
+    {
+      using R = typename extreme_type<Lhs, Rhs, Max>::type;
+      const auto b_wins = [&] { return Max ? a < b : b < a; };
+      if constexpr (std::is_same_v<Lhs, Rhs>)
+        return b_wins() ? b : a;
+      else if constexpr (Max ? upper_of<Rhs> <= lower_of<Lhs> : upper_of<Lhs> <= lower_of<Rhs>) // a always wins
+        return R{a, unsafe};
+      else if constexpr (Max ? upper_of<Lhs> < lower_of<Rhs> : upper_of<Rhs> < lower_of<Lhs>) // b always wins
+        return R{b, unsafe};
+      else
+        return b_wins() ? R{b, unsafe} : R{a, unsafe};
+    }
   } // namespace detail
 
-  // The smaller and the larger operand, typed by the values they can take:
-  // the winner always fits, so it is stored without a run-time check.
-  // An operand whose range never reaches the other's is decided at compile time
-  // (its store into R would be ill-formed: the ranges are disjoint).
   template <insidable Lhs, insidable Rhs>
-  [[nodiscard]] constexpr auto min(Lhs a, Rhs b) -> typename detail::extreme_type<Lhs, Rhs, false>::type
+  [[nodiscard]] constexpr auto min(Lhs a, Rhs b)
   {
-    using R = typename detail::extreme_type<Lhs, Rhs, false>::type;
-    if constexpr (std::is_same_v<Lhs, Rhs>)
-      return (b < a) ? b : a;
-    else if constexpr (upper_of<Lhs> <= lower_of<Rhs>) // a always wins (a tie keeps a)
-      return R{a, unsafe};
-    else if constexpr (upper_of<Rhs> < lower_of<Lhs>) // b always wins
-      return R{b, unsafe};
-    else
-      return (b < a) ? R{b, unsafe} : R{a, unsafe};
+    return detail::extreme<false>(a, b);
   }
-
   template <insidable Lhs, insidable Rhs>
-  [[nodiscard]] constexpr auto max(Lhs a, Rhs b) -> typename detail::extreme_type<Lhs, Rhs, true>::type
+  [[nodiscard]] constexpr auto max(Lhs a, Rhs b)
   {
-    using R = typename detail::extreme_type<Lhs, Rhs, true>::type;
-    if constexpr (std::is_same_v<Lhs, Rhs>)
-      return (a < b) ? b : a;
-    else if constexpr (upper_of<Rhs> <= lower_of<Lhs>) // a always wins (a tie keeps a)
-      return R{a, unsafe};
-    else if constexpr (upper_of<Lhs> < lower_of<Rhs>) // b always wins
-      return R{b, unsafe};
-    else
-      return (a < b) ? R{b, unsafe} : R{a, unsafe};
+    return detail::extreme<true>(a, b);
   }
 
   // The exact average, on the refined sum grid.
@@ -1060,17 +1047,7 @@ namespace ins
 
     // An operand's value as the lift operators combine it: an expected's value, a wrapper's point.
     template <class T>
-    struct operand_of
-    {
-      using type = unwrap_t<T>;
-    };
-    template <constant_number C>
-    struct operand_of<C>
-    {
-      using type = point_of_t<C>;
-    };
-    template <class T>
-    using operand_t = typename operand_of<std::remove_cvref_t<T>>::type;
+    using operand_t = unwrap_t<std::remove_cvref_t<decltype(operand(std::declval<const T&>()))>>;
   } // namespace detail
 
   // A compound assignment takes a std::cw<V> as its point too: x += std::cw<1>.
@@ -1204,14 +1181,11 @@ namespace ins
   // an expected<rational, error> without a grid.
   // Deleted, with the spelling that keeps the grid;
   // so are the compound assignments (inside/detail/core.hpp, policy_ref.hpp).
-#define INSIDE_RATIONAL_MSG                                                                           \
-  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
-  "or store the rational into an inside first"
 #define INSIDE_NO_RATIONAL(op)                                         \
   template <insidable B, std::same_as<detail::rational> Q>             \
-  void operator op(B const&, Q const&) = delete (INSIDE_RATIONAL_MSG); \
+  void operator op(B const&, Q const&) = delete (INSIDE_WHY_rational); \
   template <std::same_as<detail::rational> Q, insidable B>             \
-  void operator op(Q const&, B const&) = delete (INSIDE_RATIONAL_MSG);
+  void operator op(Q const&, B const&) = delete (INSIDE_WHY_rational);
 
   INSIDE_NO_RATIONAL(+)
   INSIDE_NO_RATIONAL(-)
@@ -1219,7 +1193,6 @@ namespace ins
   INSIDE_NO_RATIONAL(/)
   INSIDE_NO_RATIONAL(%)
 #undef INSIDE_NO_RATIONAL
-#undef INSIDE_RATIONAL_MSG
 
 } // namespace ins
 

@@ -476,9 +476,9 @@ and origin; a kind by its name, dimension, recipe, kind boundary and parent
 chain. A kind or origin reference inside these values is a plain pointer that
 is never null: none is the named object `kind_def::none` or `origin_def::none`, told by its
 empty name, because some compilers do not fold `&obj == nullptr` in constant
-expressions. A reference to one named unit and its own kind holds that unit
-alone (`ref_form`'s `unit_atom`), any other its parts (`ref_parts`), so the
-common quantity types spell short; the constructors make the one form.
+expressions. A reference is its kind, unit, whether the kind is the unit's
+own, and the kinds of a product; a quantity's type spells it as the text of
+its key, so the reference itself prints only where it is a template argument.
 
 **A conversion is a rescale.** `conversion_factor<From, To>` is the ratio of
 the two magnitudes. `detail::rescale<M>(v)` multiplies an inside by the

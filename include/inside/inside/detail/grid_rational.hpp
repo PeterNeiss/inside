@@ -81,11 +81,7 @@ namespace ins
     constexpr grid_number(const detail::rational& r)
       : grid_number(detail::big_rational{detail::big_int::of_limb(r.Num, r.Den < 0),
                                          detail::big_int{detail::abs_den(r.Den)}}) {}
-    // Anything else that converts to the 64-bit rational (an inside: -1.2_q) takes that one conversion,
-    // so it can be a grid limit.
-    template <class T>
-      requires(std::is_class_v<T> && !std::same_as<T, detail::rational> && !std::same_as<T, grid_number>
-               && !std::same_as<T, detail::big_rational> && std::convertible_to<const T&, detail::rational>)
+    template <detail::rational_convertible T>
     constexpr grid_number(const T& v) : grid_number(detail::rational(v)) {}
     constexpr grid_number(std::floating_point auto d) : grid_number(detail::big_rational{d}) {} // exact
     constexpr grid_number(const detail::big_rational& b)
@@ -242,46 +238,11 @@ namespace ins
     {
       return (a <=> b) == 0;
     }
-    template <detail::big_operand T>
-    friend consteval grid_number operator+(const grid_number& a, const T& b)
-    {
-      return a + grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator+(const T& a, const grid_number& b)
-    {
-      return grid_number{a} + b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator-(const grid_number& a, const T& b)
-    {
-      return a - grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator-(const T& a, const grid_number& b)
-    {
-      return grid_number{a} - b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator*(const grid_number& a, const T& b)
-    {
-      return a * grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator*(const T& a, const grid_number& b)
-    {
-      return grid_number{a} * b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator/(const grid_number& a, const T& b)
-    {
-      return a / grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator/(const T& a, const grid_number& b)
-    {
-      return grid_number{a} / b;
-    }
+    INSIDE_MIXED_ARITH(grid_number, +)
+    INSIDE_MIXED_ARITH(grid_number, -)
+    INSIDE_MIXED_ARITH(grid_number, *)
+    INSIDE_MIXED_ARITH(grid_number, /)
+#undef INSIDE_MIXED_ARITH
   };
 } // namespace ins
 
@@ -395,7 +356,7 @@ namespace ins::detail
   }
 
   // parse_grid_literal: the exact literal (scan_exact), of any size.
-  // The _g literal, and _q (its point); _r parses the same grammar into the 64-bit rational.
+  // The _g literal, and _q (its point); parse_number reads the same grammar into the 64-bit rational.
   template <char... Chars>
   consteval grid_number parse_grid_literal()
   {
@@ -412,10 +373,7 @@ namespace ins::detail
       constexpr_error<"_g/_q literal: digits, a point and an exponent only">();
     return out;
   }
-} // namespace ins::detail
 
-namespace ins::detail
-{
   // The checked builder of per<D> below, so a static_assert here fires at the user's spelling.
   // D is an integer of at least 1, a builtin or a grid number of any size:
   // 1/D as the 64-bit rational where it fits one, else a grid number.
@@ -450,7 +408,6 @@ namespace ins
   // 64 bits).
   // Any other exact ratio is the point "N/D"_q (inside/detail/core.hpp):
   // a limit like -1.2_q for -1.2, or another step like ("360/4096"_q).
-  // (The _r literal, an exact decimal or hex value, 0.1_r exactly 1/10, is in inside/detail/number_text.hpp.)
   // Integer steps are plain integers ({{0, 100}, 5}); grid::validate rejects a negative notch however it is spelled.
   template <auto D>
   inline constexpr auto per = detail::make_per<D>();

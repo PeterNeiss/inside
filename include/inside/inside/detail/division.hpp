@@ -51,12 +51,16 @@ namespace ins::detail
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool integer_wide_ops = integer_ops<L, R, F> && !integer_native_ops<L, R, F>;
 
+  // A divisor grid other than the point 0, which has no quotient and no remainder.
+  template <insidable R>
+  inline constexpr bool nonzero_divisor_grid = lower_of<R> != 0 || upper_of<R> != 0;
+
   // Whether l / r, l % r and divmod have a result under the flags F,
   // as the constraints of div, mod, divmod and their operators:
   // the quotient grid exists (no zero divisor grid), and the remainder needs integer-valued grids.
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool div_defined = (integer_native_ops<L, R, F> || integer_wide_ops<L, R, F>)
-                                        ? lower_of<R> != 0 || upper_of<R> != 0
+                                        ? nonzero_divisor_grid<R>
                                         : grid_quotient_fits(grid_of<L>, grid_of<R>);
 
   // The remainder on notched grids that are not both integer:
@@ -73,12 +77,11 @@ namespace ins::detail
   // A zero divisor grid has no remainder grid: |r| < |b| holds no value.
   template <insidable L, insidable R, policy_flag F>
   inline constexpr bool mod_defined =
-    (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && (lower_of<R> != 0 || upper_of<R> != 0);
+    (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && nonzero_divisor_grid<R>;
 
   template <insidable L, insidable R, policy_flag F>
-  inline constexpr bool divmod_defined = integer_ops<L, R, F | snap>
-                                           ? div_defined<L, R, F | snap>
-                                           : lattice_mod_ops<L, R> && (lower_of<R> != 0 || upper_of<R> != 0);
+  inline constexpr bool divmod_defined = integer_ops<L, R, F | snap> ? div_defined<L, R, F | snap>
+                                                                     : lattice_mod_ops<L, R> && nonzero_divisor_grid<R>;
 
   // The native div and mod paths (they need snap) take their mode from the combined flags by rounding_of
   // (policy_flag.hpp), the one precedence every rounding path shares; snap alone truncates toward zero.
@@ -336,8 +339,8 @@ namespace ins::detail
       }
     }();
 
-    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c| (grid operator/),
-    // so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
+    // x / detail::point_v<c> (c != 0) off the native paths: the result keeps x's lattice scaled by 1/|c|
+    // (grid operator/), so it is x's offset (op_result.hpp), or past 64 bits the exact quotient on that lattice.
     // Exact and in range by construction: it cannot fail.
     static constexpr bool point_divisor =
       !native_div && !notch_div && point_grid<R> && lower_of<R> != 0 && notched<result>;
@@ -695,9 +698,7 @@ namespace ins::detail
       // (Generic: its body is formed only where a zero divisor is possible.)
       auto fail = [&](auto code) -> return_t
       {
-        if constexpr (uses_error_ref<std::remove_cvref_t<decltype(policy)>>)
-          policy.report(code);
-        return std::unexpected{code};
+        return report_or_unexpected<result>(policy, code);
       };
       if constexpr (modulo<L, R, FS>::lattice_native && integer_lattice<quotient> && values_fit_int64<quotient>)
       {

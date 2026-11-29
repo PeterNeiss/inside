@@ -260,6 +260,22 @@ namespace ins::math::detail::engine
     static constexpr approx unresolved(int S) noexcept { return {wide_sint<K>{0}, S, ~std::uint64_t{0}}; }
   };
 
+  // v at scale S within err units (a double of any size): past 2^Bits units v moves to a coarser scale until the
+  // bound fits (halving a double is exact; the shift rounds within ½, so 2 more units).
+  template <int Bits = 62, std::size_t K>
+  constexpr approx<K> approx_within(const wide_sint<K>& v, int S, double err) noexcept
+  {
+    int sh{0};
+    while (!(err < ::ins::detail::ldexp(1.0, Bits)))
+    {
+      err *= 0.5;
+      ++sh;
+    }
+    if (sh == 0)
+      return {v, S, static_cast<std::uint64_t>(err)};
+    return {round_shift(v, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+  }
+
   // decide: the slot offset of an approx on Out's grid under Out's rounding mode,
   // when both ends of its error interval round to the same slot.
   template <insidable Out>
