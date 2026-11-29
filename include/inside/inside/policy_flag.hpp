@@ -6,7 +6,6 @@
 
 #include <inside/inside/detail/rounding.hpp>
 
-#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -247,38 +246,6 @@ namespace ins
     inline constexpr policy_flag implied_flags<on_wrap_t<F>> = wrap;
     template <typename F>
     inline constexpr policy_flag implied_flags<on_error_t<F>> = checked;
-
-    // Pack helpers: let policy_ref and assignment accept Actions... packs.
-    // The `is_*_action` traits are passed as template-template parameters.
-
-    // True if any element of the pack matches the trait.
-    template <template <typename> class Trait, typename... As>
-    inline constexpr bool has_action = (Trait<std::remove_cvref_t<As>>::value || ... || false);
-
-    // pick_action<Trait>(actions...) returns a reference to the first pack element matching the trait;
-    // the callers ask only when has_action says one does.
-    // Conflict diagnostics elsewhere ensure at most one match.
-    template <template <typename> class Trait, typename... As>
-    constexpr auto& pick_action(As&... as)
-    {
-      constexpr std::size_t i = [] // the first match
-      {
-        std::size_t k{0};
-        (void)((Trait<std::remove_cvref_t<As>>::value || (++k, false)) || ...);
-        return k;
-      }();
-      static_assert(i < sizeof...(As));
-      return as...[i];
-    }
-
-    // Same, but operating on a tuple.
-    template <template <typename> class Trait, typename Tuple>
-    constexpr auto& pick_action_in(Tuple& t)
-    {
-      auto& [... as] = t;
-      return pick_action<Trait>(as...);
-    }
-
   } // namespace detail
 } // namespace ins
 

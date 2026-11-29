@@ -52,25 +52,28 @@ namespace ins::detail
     std::vector<const origin_def*> Origins;
 
     // Each tag once: an atom, kind or origin equal by content to one there is skipped.
+    // (Loops written out: a comparison through a function object costs the catalog's walk a call each.)
     consteval void add(unit_atom a)
     {
       a.Exp = 1;
-      add_new(Units, a, [](const unit_atom& x, const unit_atom& y) { return x == y; });
+      for (const unit_atom& v : Units)
+        if (v.Prefix == a.Prefix && same(v.U, a.U))
+          return;
+      Units.push_back(a);
     }
-    consteval void add(const kind_def* k) { add_new(Kinds, k, [](kind_ref x, kind_ref y) { return same(x, y); }); }
+    consteval void add(const kind_def* k)
+    {
+      for (const kind_def* v : Kinds)
+        if (same(v, k))
+          return;
+      Kinds.push_back(k);
+    }
     consteval void add(const origin_def* o)
     {
-      add_new(Origins, o, [](origin_ref x, origin_ref y) { return same(x, y); });
-    }
-
-  private:
-    template <class T, class Same>
-    static consteval void add_new(std::vector<T>& v, const T& x, Same equal)
-    {
-      for (const T& y : v)
-        if (equal(y, x))
+      for (const origin_def* v : Origins)
+        if (same(v, o))
           return;
-      v.push_back(x);
+      Origins.push_back(o);
     }
   };
 

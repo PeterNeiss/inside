@@ -577,8 +577,8 @@ namespace ins::detail
   // Whether the offset index q + r/den (0 ≤ r < den) rounds up onto L's lattice by mode m:
   // the tie and sign rules in value space (negative: the value's sign), ties to even by the value index's parity.
   template <insidable L, std::integral Q>
-  [[nodiscard]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q, std::uint64_t r,
-                                                 std::uint64_t den) noexcept
+  [[nodiscard]] [[gnu::always_inline]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q,
+                                                                        std::uint64_t r, std::uint64_t den) noexcept
   {
     return rounds_up(m, negative, classify_remainder(m, r, den), ((q & 1) != 0) != lower_index_odd<L>);
   }

@@ -28,7 +28,6 @@
 #include <optional>
 #include <ranges>
 #include <string_view>
-#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -4553,38 +4552,6 @@ namespace ins
     inline constexpr policy_flag implied_flags<on_wrap_t<F>> = wrap;
     template <typename F>
     inline constexpr policy_flag implied_flags<on_error_t<F>> = checked;
-
-    // Pack helpers: let policy_ref and assignment accept Actions... packs.
-    // The `is_*_action` traits are passed as template-template parameters.
-
-    // True if any element of the pack matches the trait.
-    template <template <typename> class Trait, typename... As>
-    inline constexpr bool has_action = (Trait<std::remove_cvref_t<As>>::value || ... || false);
-
-    // pick_action<Trait>(actions...) returns a reference to the first pack element matching the trait;
-    // the callers ask only when has_action says one does.
-    // Conflict diagnostics elsewhere ensure at most one match.
-    template <template <typename> class Trait, typename... As>
-    constexpr auto& pick_action(As&... as)
-    {
-      constexpr std::size_t i = [] // the first match
-      {
-        std::size_t k{0};
-        (void)((Trait<std::remove_cvref_t<As>>::value || (++k, false)) || ...);
-        return k;
-      }();
-      static_assert(i < sizeof...(As));
-      return as...[i];
-    }
-
-    // Same, but operating on a tuple.
-    template <template <typename> class Trait, typename Tuple>
-    constexpr auto& pick_action_in(Tuple& t)
-    {
-      auto& [... as] = t;
-      return pick_action<Trait>(as...);
-    }
-
   } // namespace detail
 } // namespace ins
 
@@ -7001,8 +6968,8 @@ namespace ins::detail
   // Whether the offset index q + r/den (0 ≤ r < den) rounds up onto L's lattice by mode m:
   // the tie and sign rules in value space (negative: the value's sign), ties to even by the value index's parity.
   template <insidable L, std::integral Q>
-  [[nodiscard]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q, std::uint64_t r,
-                                                 std::uint64_t den) noexcept
+  [[nodiscard]] [[gnu::always_inline]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q,
+                                                                        std::uint64_t r, std::uint64_t den) noexcept
   {
     return rounds_up(m, negative, classify_remainder(m, r, den), ((q & 1) != 0) != lower_index_odd<L>);
   }
@@ -10367,45 +10334,28 @@ namespace ins::detail
 
 // policy_ref and policy_buffer, the proxies that b.with<F>(), b.on_error(ec) and on_*() return
 // (inside/detail/core.hpp): an inside (by reference, or owned for a temporary) with a call_policy<…>
-// and a tuple of on_* actions.
-// Stores and compound ops go through them, which routes each action to the right callback at the right stage.
+// and at most one on_* action A (no_action for with<F>() and on_error(ec)).
+// Stores and compound ops go through them, which routes the action to its callback at the right stage.
 namespace ins
 {
-  // policy_ref is variadic in actions
-  // (it stores std::tuple<As...>: an on_* hook gives one, a policy override none),
-  // and picks the matching action per call path, so assignment keeps its single-A signature.
   namespace detail
   {
-    // The one assignment-time action among actions (at most one such tag is present), or no_action.
-    template <typename... As>
-    constexpr decltype(auto) assignment_action(std::tuple<As...>& actions)
-    {
-      if constexpr (has_action<is_clamp_action, As...>)
-        return pick_action_in<is_clamp_action>(actions);
-      else if constexpr (has_action<is_wrap_action, As...>)
-        return pick_action_in<is_wrap_action>(actions);
-      else if constexpr (has_action<is_error_action, As...>)
-        return pick_action_in<is_error_action>(actions);
-      else
-        return no_action{};
-    }
-
-    // The shared assignment dispatch: src stored into dst under the policy and that action.
+    // The shared assignment dispatch: src stored into dst under the policy and the action.
     // It backs policy_ref (dst is the wrapped inside) and policy_buffer (dst is a fresh target),
     // so the store logic lives in one place.
-    template <insidable Dst, numeric C, typename P, typename... As>
-    constexpr Dst& dispatch_assign(Dst& dst, const C& src, P& policy, std::tuple<As...>& actions)
+    template <insidable Dst, numeric C, typename P, typename A>
+    constexpr Dst& dispatch_assign(Dst& dst, const C& src, P& policy, A& action)
     {
-      return assignment<Dst, C>::assign(dst, src, policy, assignment_action(actions));
+      return assignment<Dst, C>::assign(dst, src, policy, action);
     }
 
     // The same into a fresh Target, the value read-out of policy_ref and policy_buffer.
     // A failed store (error&, on_error) leaves it at its default value (0, or Lower), not garbage.
-    template <insidable Target, numeric C, typename P, typename... As>
-    constexpr Target dispatch_new(const C& src, P& policy, std::tuple<As...>& actions)
+    template <insidable Target, numeric C, typename P, typename A>
+    constexpr Target dispatch_new(const C& src, P& policy, A& action)
     {
       Target r{};
-      dispatch_assign(r, src, policy, actions);
+      dispatch_assign(r, src, policy, action);
       return r;
     }
 
@@ -10416,9 +10366,9 @@ namespace ins
     // with policy_ref's constrained conversion, so it stays SFINAE-friendly.
     // A proxy store of a C into B is proven by the grids under the proxy's flags, or has a channel:
     // an error& policy or an on_error hook.
-    template <insidable B, typename C, typename P, typename... As>
+    template <insidable B, typename C, typename P, typename A>
     inline constexpr bool proxy_store_ok =
-      store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_errc<P> || has_action<is_error_action, As...>;
+      store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_errc<P> || error_action<A>;
 
     // A builtin integer that stands for a number: no bool, no character type.
     // An index converts to one (core.hpp), and a compound assignment takes one.
@@ -10485,48 +10435,45 @@ namespace ins
       }
     };
 
-    template <insidable B, typename P, typename... As>
+    template <insidable B, typename P, typename A = no_action>
     struct policy_buffer
     {
-      B                                       Owned;
-      P                                       Policy;
-      [[no_unique_address]] std::tuple<As...> Actions;
+      B                       Owned;
+      P                       Policy;
+      [[no_unique_address]] A Action;
 
       template <insidable Target>
-        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, As...>
+        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
       constexpr operator Target()
       {
-        return dispatch_new<Target>(Owned, Policy, Actions);
+        return dispatch_new<Target>(Owned, Policy, Action);
       }
     };
 
-    template <insidable B, typename P, typename... As>
+    template <insidable B, typename P, typename A = no_action>
     struct policy_ref
     {
-      // (At most one action: each on_* hook makes a ref with its own.)
       B& Ref;
       P  Policy;
-      // [[no_unique_address]] matters: each captureless action lambda is an empty type,
-      // which the tuple would pad to a byte without it.
-      // With it, a policy_ref<B, P> with no actions is as large as policy_ref<B, P, no_action>.
-      [[no_unique_address]] std::tuple<As...> Actions;
+      // [[no_unique_address]]: a captureless action lambda, and no_action, take no room.
+      [[no_unique_address]] A Action;
 
       // Stores go through dispatch_assign under this ref's Policy and actions:
       // into Ref for operator=, into a fresh target for the conversion below,
       // so a one-shot rounding can be read out as a value ((a * b).with<round_toward_zero>()).
       template <numeric C>
-        requires proxy_store_ok<B, C, P, As...>
+        requires proxy_store_ok<B, C, P, A>
       constexpr B& operator=(const C& other)
       {
-        return dispatch_assign(Ref, other, Policy, Actions);
+        return dispatch_assign(Ref, other, Policy, Action);
       }
       // A constant the grids cannot prove: checked while compiling (above).
       constexpr B& operator=(const constant_value<B, policy_of<B> | plain_t<P>::Flags>& c)
       {
-        return c.visit([&](const auto& v) -> B& { return dispatch_assign(Ref, v, Policy, Actions); });
+        return c.visit([&](const auto& v) -> B& { return dispatch_assign(Ref, v, Policy, Action); });
       }
       template <insidable C>
-        requires(!proxy_store_ok<B, C, P, As...>)
+        requires(!proxy_store_ok<B, C, P, A>)
       B& operator=(const C&) = delete (INSIDE_WHY_proxy_unproven);
 
       // The value read-out: a one-shot policy ref converts to any inside the assignment could satisfy,
@@ -10534,10 +10481,10 @@ namespace ins
       // So `Target t = (a * b).with<round_toward_zero>();` and `return (a * b).with<round_toward_zero>();` compile.
       // Constrained, so the proxy stays SFINAE-friendly (no over-broad convertibility).
       template <insidable Target>
-        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, As...>
+        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
       constexpr operator Target()
       {
-        return dispatch_new<Target>(Ref, Policy, Actions);
+        return dispatch_new<Target>(Ref, Policy, Action);
       }
 
       // A std::expected is never stored implicitly, through a proxy either:
@@ -10551,12 +10498,12 @@ namespace ins
       // The value an op's result holds (an expected's value type) assigns back.
       template <typename R>
       static constexpr bool stores_back = inside_assignable<B, detail::unwrap_t<R>, policy_of<B> | policy_of<P>>
-                                       && proxy_store_ok<B, detail::unwrap_t<R>, P, As...>;
+                                       && proxy_store_ok<B, detail::unwrap_t<R>, P, A>;
       // A divisor whose grid holds 0 needs a channel for the zero, or unsafe.
       template <insidable C>
-      static constexpr bool divisor_ok =
-        reports_into_errc<P> || has_action<is_error_action, As...>
-        || !is_checked(policy_of<B> | plain_t<P>::Flags | policy_of<C>) || !grid_of<C>.representable(grid_number{0});
+      static constexpr bool divisor_ok = reports_into_errc<P> || error_action<A>
+                                      || !is_checked(policy_of<B> | plain_t<P>::Flags | policy_of<C>)
+                                      || !grid_of<C>.representable(grid_number{0});
 
     public:
       // The compound ops with an inside: the inside's arithmetic, then dispatch_assign,
@@ -10591,23 +10538,23 @@ namespace ins
 #undef INSIDE_REF_COMPOUND
 
       // A builtin integer steps as the inside on its type's range (above).
-      template <step_integer A>
-        requires requires(policy_ref& r, const lifted_t<A>& v) { r += v; }
-      constexpr B& operator+=(A a)
+      template <step_integer N>
+        requires requires(policy_ref& r, const lifted_t<N>& v) { r += v; }
+      constexpr B& operator+=(N n)
       {
-        return *this += lift_integer(a);
+        return *this += lift_integer(n);
       }
-      template <step_integer A>
-        requires requires(policy_ref& r, const lifted_t<A>& v) { r -= v; }
-      constexpr B& operator-=(A a)
+      template <step_integer N>
+        requires requires(policy_ref& r, const lifted_t<N>& v) { r -= v; }
+      constexpr B& operator-=(N n)
       {
-        return *this -= lift_integer(a);
+        return *this -= lift_integer(n);
       }
-      template <step_integer A>
-        requires requires(policy_ref& r, const lifted_t<A>& v) { r *= v; }
-      constexpr B& operator*=(A a)
+      template <step_integer N>
+        requires requires(policy_ref& r, const lifted_t<N>& v) { r *= v; }
+      constexpr B& operator*=(N n)
       {
-        return *this *= lift_integer(a);
+        return *this *= lift_integer(n);
       }
 
       // A rational has no grid: as on the inside itself, a compound assignment takes an inside
@@ -10631,8 +10578,8 @@ namespace ins
       // (but unsafe skips a zero divisor).
       constexpr void report_error(error code, const char* what)
       {
-        if constexpr (has_action<is_error_action, As...>)
-          pick_action_in<is_error_action>(Actions).Fn(Ref, code, what);
+        if constexpr (error_action<A>)
+          Action.Fn(Ref, code, what);
         else if (code != error::division_by_zero || is_checked(policy_of<B> | plain_t<P>::Flags))
           Policy.report(code);
       }
@@ -10643,9 +10590,9 @@ namespace ins
       constexpr B& finalize_arith(R&& result)
       {
         if constexpr (expected_like<R>)
-          return dispatch_assign(Ref, *result, Policy, Actions);
+          return dispatch_assign(Ref, *result, Policy, Action);
         else
-          return dispatch_assign(Ref, std::forward<R>(result), Policy, Actions);
+          return dispatch_assign(Ref, std::forward<R>(result), Policy, Action);
       }
     };
 #undef INSIDE_WHY_proxy_unproven
@@ -26820,25 +26767,28 @@ namespace ins::detail
     std::vector<const origin_def*> Origins;
 
     // Each tag once: an atom, kind or origin equal by content to one there is skipped.
+    // (Loops written out: a comparison through a function object costs the catalog's walk a call each.)
     consteval void add(unit_atom a)
     {
       a.Exp = 1;
-      add_new(Units, a, [](const unit_atom& x, const unit_atom& y) { return x == y; });
+      for (const unit_atom& v : Units)
+        if (v.Prefix == a.Prefix && same(v.U, a.U))
+          return;
+      Units.push_back(a);
     }
-    consteval void add(const kind_def* k) { add_new(Kinds, k, [](kind_ref x, kind_ref y) { return same(x, y); }); }
+    consteval void add(const kind_def* k)
+    {
+      for (const kind_def* v : Kinds)
+        if (same(v, k))
+          return;
+      Kinds.push_back(k);
+    }
     consteval void add(const origin_def* o)
     {
-      add_new(Origins, o, [](origin_ref x, origin_ref y) { return same(x, y); });
-    }
-
-  private:
-    template <class T, class Same>
-    static consteval void add_new(std::vector<T>& v, const T& x, Same equal)
-    {
-      for (const T& y : v)
-        if (equal(y, x))
+      for (const origin_def* v : Origins)
+        if (same(v, o))
           return;
-      v.push_back(x);
+      Origins.push_back(o);
     }
   };
 
