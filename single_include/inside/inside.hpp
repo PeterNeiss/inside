@@ -17869,6 +17869,21 @@ namespace ins::math::detail::engine
     return {horner<series::cos, S, false>(mul_q(r, r, S)), 4 * dr + 12};
   }
 
+  // Σ ±x^(2k+1)/(2k+1) at scale T from p = x and x² (Sign +1: atanh's series, −1: atan's alternating one),
+  // until a term vanishes.
+  template <int Sign, class I>
+  constexpr I odd_series(I p, const I& x2, int T) noexcept
+  {
+    I sum{0};
+    for (int k = 0; !p.is_zero(); ++k)
+    {
+      const I term{div_small(p, static_cast<std::uint64_t>(2 * k + 1))};
+      sum = (Sign < 0 && k % 2 != 0) ? sum - term : sum + term;
+      p   = mul_q(p, x2, T);
+    }
+    return sum;
+  }
+
   // log(j/32) and 32/j for j = 22 … 46 at scale S (within 1 and ½ unit).
   inline constexpr int log_tab_lo = 22, log_tab_hi = 46;
 
@@ -17886,15 +17901,9 @@ namespace ins::math::detail::engine
     for (int j = log_tab_lo; j <= log_tab_hi; ++j)
     {
       // log(j/32) = 2·atanh(z), z = (j − 32)/(j + 32), |z| ≤ 0.19.
-      const I z {div_small(I{j - 32} << T, static_cast<std::uint64_t>(j + 32))};
-      const I z2{mul_q(z, z, T)};
-      I       p {z}, sum{0};
-      for (int k = 0; !p.is_zero(); ++k)
-      {
-        sum += div_small(p, static_cast<std::uint64_t>(2 * k + 1));
-        p = mul_q(p, z2, T);
-      }
-      auto& e{t[static_cast<std::size_t>(j - log_tab_lo)]};
+      const I z  {div_small(I{j - 32} << T, static_cast<std::uint64_t>(j + 32))};
+      const I sum{odd_series<+1>(z, mul_q(z, z, T), T)};
+      auto&   e  {t[static_cast<std::size_t>(j - log_tab_lo)]};
       e.Log = static_cast<fixed_t<S + 2>>(round_shift(sum << 1, T - S));
       e.Inv = static_cast<fixed_t<S + 8>>(round_shift(div_small(I{32} << T, static_cast<std::uint64_t>(j)), T - S));
     }
@@ -17969,14 +17978,7 @@ namespace ins::math::detail::engine
       for (int i = 0; i < 3; ++i)
         t = div_q(t, one + sqrt_q(one + mul_q(t, t, T), T), T);
       // |t| ≤ tan(π/32) < 0.1; a plain alternating series.
-      const I t2{mul_q(t, t, T)};
-      I       p {t}, sum{0};
-      for (int k = 0; !p.is_zero(); ++k)
-      {
-        const I term{div_small(p, static_cast<std::uint64_t>(2 * k + 1))};
-        sum = (k % 2 == 0) ? sum + term : sum - term;
-        p   = mul_q(p, t2, T);
-      }
+      const I sum{odd_series<-1>(t, mul_q(t, t, T), T)};
       a[static_cast<std::size_t>(j)] = static_cast<fixed_t<S + 2>>(round_shift(sum << 3, T - S));
     }
     return a;
@@ -26473,6 +26475,7 @@ namespace ins
 
 
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <meta>
@@ -26737,6 +26740,136 @@ namespace ins::detail
       i = number(i + 1);
     return i;
   }
+
+  // ---- The syntax of a unit's text, which unit_key.hpp's reader (while compiling) and unit_text.hpp's (at run
+  // time) share ----
+  //   unit    := plain | '[' scale [separator plain] ']'
+  //   plain   := factors ['/' (term | '(' factors ')')] | '1/' (term | '(' factors ')')
+  //   factors := term {separator term},   term := symbol [exponent]
+  //   scale   := number [π [exponent]] | π [exponent]   (π, pi, or *pi after a number)
+  // The syntax only: each reader looks its symbols up (the catalog, a unit set) and reads the scale's number.
+  // Expected is what the text lacks where it stops, empty when it reads.
+
+  // A plain unit's terms: each symbol, its exponent as written, and Sign −1 in the denominator.
+  struct unit_term
+  {
+    std::string_view Symbol;
+    int              Exp;
+    int              Sign;
+  };
+  struct plain_unit_syntax
+  {
+    std::array<unit_term, max_text_exponents> Terms{}; // each |Exp| ≥ 1, their sum at most max_text_exponents
+    std::size_t                               Size{0};
+    std::string_view                          Expected{};
+  };
+  constexpr plain_unit_syntax read_plain_syntax(std::string_view t)
+  {
+    plain_unit_syntax p;
+    std::size_t       i{0};
+    int               total{0};
+    const auto        fail = [&](std::string_view expected)
+    {
+      p.Expected = expected;
+      return false;
+    };
+    const auto term = [&](int sign)
+    {
+      const std::size_t end{symbol_end(t, i)};
+      if (end == i)
+        return fail("a unit's symbol");
+      const std::string_view symbol{t.substr(i, end - i)};
+      i = end;
+      const int e{read_text_exponent(t, i)};
+      total += e < 0 ? -e : e;
+      if (e == 0 || e > max_text_exponent || e < -max_text_exponent || total > max_text_exponents)
+        return fail("an exponent of at most 9, 12 over the unit");
+      p.Terms[p.Size++] = {symbol, e, sign};
+      return true;
+    };
+    const auto factors = [&](int sign)
+    {
+      if (!term(sign))
+        return false;
+      while (i < t.size())
+      {
+        const std::size_t s{text_separator(t, i)};
+        if (s == 0)
+          break;
+        i += s;
+        if (!term(sign))
+          return false;
+      }
+      return true;
+    };
+    const auto read = [&]
+    {
+      const bool numerator{!t.starts_with("1/")};
+      if (numerator && !factors(1))
+        return false;
+      if (!numerator || (i < t.size() && t[i] == '/'))
+      {
+        i += numerator ? 1 : 2;
+        if (i < t.size() && t[i] == '(')
+        {
+          ++i;
+          if (!factors(-1))
+            return false;
+          if (i >= t.size() || t[i] != ')')
+            return fail("')' to close the denominator");
+          ++i;
+        }
+        else if (!term(-1))
+          return false;
+      }
+      return i == t.size() || fail("the end of the unit, '*' or '/'");
+    };
+    read();
+    return p;
+  }
+
+  // A scaled unit's inner text: the scale's number (empty for none) and power of π, then the unit after a separator.
+  struct unit_scale_syntax
+  {
+    std::string_view Number{};
+    int              Pi{0};
+    bool             HasUnit{false};
+    std::string_view Unit{};
+    std::string_view Expected{};
+  };
+  constexpr unit_scale_syntax read_scale_syntax(std::string_view t)
+  {
+    unit_scale_syntax      c;
+    const auto             fail = [&](std::string_view expected)
+    {
+      c.Expected = expected;
+      return c;
+    };
+    std::size_t            i{number_text_end(t)};
+    const std::string_view rest{t.substr(i)};
+    const std::size_t      pi{rest.starts_with("π") || rest.starts_with("pi") ? std::size_t{2}
+                              : i > 0 && rest.starts_with("*pi")             ? std::size_t{3}
+                                                                              : std::size_t{0}};
+    c.Number = t.substr(0, i);
+    if (pi != 0)
+    {
+      i += pi;
+      c.Pi = read_text_exponent(t, i);
+      if (c.Pi == 0)
+        return fail("an exponent of pi");
+    }
+    else if (i == 0)
+      return fail("a scale: a number, pi, or both");
+    if (i < t.size())
+    {
+      const std::size_t sep{text_separator(t, i)};
+      if (sep == 0)
+        return fail("'*' and the unit");
+      c.HasUnit = true;
+      c.Unit    = t.substr(i + sep);
+    }
+    return c;
+  }
 } // namespace ins::detail
 
 
@@ -26912,104 +27045,45 @@ namespace ins::detail
       return !ambiguous && unique_match(others().Units, others().Units.size(), a, ambiguous, names);
     }
 
-    // factors ['/' (symbol | '(' factors ')')], or 1/…
+    // A plain unit (unit_grammar.hpp's syntax), each symbol a visible unit's.
     consteval bool read_plain(std::string_view t, unit_value& u)
     {
-      std::size_t i{0};
-      int         total{0};
-      const auto  term = [&](int sign)
+      const plain_unit_syntax p{read_plain_syntax(t)};
+      if (!p.Expected.empty())
+        return fail(p.Expected);
+      for (std::size_t k = 0; k < p.Size; ++k)
       {
-        const std::size_t end{symbol_end(t, i)};
-        if (end == i)
-          return fail("a unit's symbol");
         unit_atom a{};
         bool      ambiguous{false};
-        if (!match_symbol(t.substr(i, end - i), a, ambiguous))
+        if (!match_symbol(p.Terms[k].Symbol, a, ambiguous))
           return fail(ambiguous ? "a symbol one visible unit has (several have this one)"
                                 : "a unit visible here: its symbol, or a prefixed unit's that a tag names (the "
                                   "catalog's km, ms, us; your own: inline constexpr auto kftm = si::kilo(ftm))");
-        i = end;
-        const int e{read_text_exponent(t, i)};
-        total += e < 0 ? -e : e;
-        if (e == 0 || e > max_text_exponent || e < -max_text_exponent || total > max_text_exponents)
-          return fail("an exponent of at most 9, 12 over the unit");
-        a.Exp = static_cast<std::int8_t>(e);
         if (u.size() == static_cast<std::int8_t>(max_unit_atoms))
           return fail("at most 6 units in a product");
-        u = unit_mul(u, unit_value{a}, sign);
-        return true;
-      };
-      const auto factors = [&](int sign)
-      {
-        if (!term(sign))
-          return false;
-        while (i < t.size())
-        {
-          const std::size_t s{text_separator(t, i)};
-          if (s == 0)
-            break;
-          i += s;
-          if (!term(sign))
-            return false;
-        }
-        return true;
-      };
-      const bool numerator{!t.starts_with("1/")};
-      if (numerator && !factors(1))
-        return false;
-      if (!numerator || (i < t.size() && t[i] == '/'))
-      {
-        i += numerator ? 1 : 2;
-        if (i < t.size() && t[i] == '(')
-        {
-          ++i;
-          if (!factors(-1))
-            return false;
-          if (i >= t.size() || t[i] != ')')
-            return fail("')' to close the denominator");
-          ++i;
-        }
-        else if (!term(-1))
-          return false;
+        a.Exp = static_cast<std::int8_t>(p.Terms[k].Exp);
+        u     = unit_mul(u, unit_value{a}, p.Terms[k].Sign);
       }
-      return i == t.size() || fail("the end of the unit, '*' or '/'");
+      return true;
     }
 
     // [N/D π^k·unit]: a scale (a number, π with an exponent, or both: 2*pi, pi^-1), then the unit.
     consteval bool read_scaled(std::string_view s, unit_value& u)
     {
-      const std::size_t i{number_text_end(s)};
-      grid_number       ratio{1};
-      if (i > 0)
+      const unit_scale_syntax c{read_scale_syntax(s)};
+      if (!c.Expected.empty())
+        return fail(c.Expected);
+      grid_number ratio{1};
+      if (!c.Number.empty())
       {
-        id_reader        r{s.substr(0, i)};
+        id_reader        r{c.Number};
         std::string_view expected;
-        if (!r.number(ratio, expected) || r.At != i || !(ratio > 0))
+        if (!r.number(ratio, expected) || r.At != c.Number.size() || !(ratio > 0))
           return fail("a scale above 0");
       }
-      std::size_t            at{i};
-      const std::string_view rest{s.substr(i)};
-      const std::size_t      pi{rest.starts_with("π") || rest.starts_with("pi") ? std::size_t{2}
-                                : i > 0 && rest.starts_with("*pi")             ? std::size_t{3}
-                                                                                : std::size_t{0}};
-      std::int8_t pi_exp{0};
-      if (pi != 0)
-      {
-        at += pi;
-        const int e{read_text_exponent(s, at)};
-        if (e == 0)
-          return fail("an exponent of pi");
-        pi_exp = static_cast<std::int8_t>(e);
-      }
-      else if (i == 0)
-        return fail("a scale: a number, pi, or both");
-      if (at < s.size())
-      {
-        const std::size_t sep{text_separator(s, at)};
-        if (sep == 0 || !read_plain(s.substr(at + sep), u))
-          return Expected.empty() ? fail("'*' and the unit") : false;
-      }
-      u.Scale = magnitude{ratio, pi_exp} * u.Scale;
+      if (c.HasUnit && !read_plain(c.Unit, u))
+        return false;
+      u.Scale = magnitude{ratio, static_cast<std::int8_t>(c.Pi)} * u.Scale;
       return true;
     }
 
@@ -31400,41 +31474,7 @@ namespace ins::detail
       return {};
     }
 
-    // [N/D π^k·unit]: a scale (a number, π with an exponent, or both: 2π, ASCII 2*pi, pi^-1), then a separator and
-    // the unit (the separator a space in older text). Where the unit starts (the end for none); npos when the scale
-    // does not read.
-    static constexpr std::size_t read_scale(std::string_view s, read_unit_text& u)
-    {
-      std::size_t i{number_text_end(s)};
-      if (i > 0)
-      {
-        const auto w{parse_exact<text_scale_limbs>(s.data(), s.data() + i)};
-        if (!w || !(wide_rational<text_scale_limbs>{0, 1} < *w))
-          return std::string_view::npos;
-        u.Scale = *w;
-      }
-      const std::string_view rest{s.substr(i)};
-      const std::size_t      pi{rest.starts_with("π") || rest.starts_with("pi") ? std::size_t{2}
-                                : i > 0 && rest.starts_with("*pi")             ? std::size_t{3}
-                                                                                : std::size_t{0}};
-      if (pi != 0)
-      {
-        i += pi;
-        const int e{read_text_exponent(s, i)};
-        if (e == 0)
-          return std::string_view::npos;
-        u.ScalePi = static_cast<std::int8_t>(e);
-      }
-      else if (i == 0)
-        return std::string_view::npos;
-      u.Scaled = true;
-      if (i == s.size())
-        return i;
-      const std::size_t sep{text_separator(s, i)};
-      return sep == 0 ? std::string_view::npos : i + sep;
-    }
-
-    // factors ['/' (symbol | '(' factors ')')], or 1/…, with a whole symbol tried first.
+    // A plain unit (unit_grammar.hpp's syntax), with a whole symbol tried first.
     static constexpr bool read_plain(std::string_view t, read_unit_text& u)
     {
       if (const symbol_match m{match_exact(t)}; m.Atom != std::string_view::npos)
@@ -31442,72 +31482,46 @@ namespace ins::detail
         u.Terms[u.Size++] = {m.Atom, m.Prefix, 1};
         return true;
       }
-      std::size_t i{0};
-      int         total{0};
-      const auto  term = [&](int sign)
-      {
-        const std::size_t end{symbol_end(t, i)};
-        if (end == i || u.Size == max_unit_atoms)
-          return false;
-        const symbol_match m{match_exact(t.substr(i, end - i))};
-        if (m.Atom == std::string_view::npos)
-          return false;
-        i = end;
-        const int e{read_text_exponent(t, i)};
-        total += e < 0 ? -e : e;
-        if (e == 0 || e > max_text_exponent || e < -max_text_exponent || total > max_text_exponents)
-          return false;
-        u.Terms[u.Size++] = {m.Atom, m.Prefix, static_cast<std::int8_t>(sign * e)};
-        return true;
-      };
-      const auto factors = [&](int sign)
-      {
-        if (!term(sign))
-          return false;
-        while (i < t.size())
-        {
-          const std::size_t s{text_separator(t, i)};
-          if (s == 0)
-            break;
-          i += s;
-          if (!term(sign))
-            return false;
-        }
-        return true;
-      };
-      const bool numerator{!t.starts_with("1/")};
-      if (numerator && !factors(1))
+      const plain_unit_syntax p{read_plain_syntax(t)};
+      if (!p.Expected.empty())
         return false;
-      if (!numerator || (i < t.size() && t[i] == '/'))
+      for (std::size_t k = 0; k < p.Size; ++k)
       {
-        i += numerator ? 1 : 2;
-        if (i < t.size() && t[i] == '(')
-        {
-          ++i;
-          if (!factors(-1) || i >= t.size() || t[i] != ')')
-            return false;
-          ++i;
-        }
-        else if (!term(-1))
+        const symbol_match m{match_exact(p.Terms[k].Symbol)};
+        if (m.Atom == std::string_view::npos || u.Size == max_unit_atoms)
           return false;
+        u.Terms[u.Size++] = {m.Atom, m.Prefix, static_cast<std::int8_t>(p.Terms[k].Sign * p.Terms[k].Exp)};
       }
-      return i == t.size();
+      return true;
     }
 
+    // A unit, or [N/D π^k·unit]: a scale (a number, π with an exponent, or both: 2π, ASCII 2*pi, pi^-1), then a
+    // separator and the unit (the separator a space in older text).
     static constexpr std::expected<read_unit_text, error> read_unit(std::string_view t)
     {
-      read_unit_text u;
+      read_unit_text   u;
+      std::string_view plain{t};
       if (t.starts_with('['))
       {
         if (!t.ends_with(']'))
           return std::unexpected{error::unknown_unit};
-        const std::string_view inner{t.substr(1, t.size() - 2)};
-        const std::size_t      unit{read_scale(inner, u)};
-        if (unit == std::string_view::npos || (unit < inner.size() && !read_plain(inner.substr(unit), u)))
+        const unit_scale_syntax c{read_scale_syntax(t.substr(1, t.size() - 2))};
+        if (!c.Expected.empty())
           return std::unexpected{error::unknown_unit};
-        return u;
+        if (!c.Number.empty())
+        {
+          const auto w{parse_exact<text_scale_limbs>(c.Number.data(), c.Number.data() + c.Number.size())};
+          if (!w || !(wide_rational<text_scale_limbs>{0, 1} < *w))
+            return std::unexpected{error::unknown_unit};
+          u.Scale = *w;
+        }
+        u.ScalePi = static_cast<std::int8_t>(c.Pi);
+        u.Scaled  = true;
+        if (!c.HasUnit)
+          return u;
+        plain = c.Unit;
       }
-      if (!read_plain(t, u))
+      if (!read_plain(plain, u))
         return std::unexpected{error::unknown_unit};
       return u;
     }
@@ -31993,11 +32007,10 @@ struct std::formatter<P> : std::formatter<typename P::quantity_type>
 
 namespace ins::math::detail::engine
 {
-  // x·(n/d)·π^P for P = ±1: π from pi_q at T = S + B bits, B covering |x·n/d|, so its error adds at most one unit;
-  // the division truncates one more.
+  // The π cores' input x·(n/d)·π, with t = ±x·n/d half turns (a unit with a factor of π: °, a turn).
   // The factor is 64-bit (KF = 1), or KF limbs for a factor past 64 bits (ħ = h/2π in J·s).
-  template <std::size_t E, int Bits, int P, std::size_t KF = 1>
-  struct pi_scale_core
+  template <std::size_t E, std::size_t KF = 1>
+  struct pi_angle
   {
     using factor = std::conditional_t<KF == 1, std::uint64_t, ins::detail::wide_uint<KF>>;
     wide_rational<E> X;
@@ -32005,7 +32018,43 @@ namespace ins::math::detail::engine
     factor           D;
     bool             Negative;
 
-    constexpr maybe_exact<E> exact() const { return is_zero(X) ? maybe_exact<E>{X} : std::nullopt; }
+    // ±x·n, t's numerator over x's denominator times d.
+    template <class J>
+    constexpr J numerator() const
+    {
+      const J num{J{X.Num} * J{N}};
+      return Negative ? -num : num;
+    }
+    // Mul·t mod Mod in [0, Mod), when Mul·t is an integer.
+    template <int Mul, int Mod>
+    constexpr std::optional<int> multiple_mod() const
+    {
+      using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + KF) + 8)>;
+      const J m{numerator<J>() * J{Mul}}, den{J{X.Den} * J{D}};
+      if (!(m % den).is_zero())
+        return std::nullopt;
+      J r{(m / den) % J{Mod}};
+      if (r.negative())
+        r += J{Mod};
+      return static_cast<int>(r.Word[0]);
+    }
+    // t reduced exactly by k = round(2t) quarter turns: k, and r = π·(2t − k)/2 (|r| ≤ π/4) at scale S within 1 unit,
+    // from π at P bits.
+    template <class J, class I, int S, int P>
+    constexpr std::pair<J, I> reduced() const
+    {
+      const J two_num{J{2} * numerator<J>()}, den{J{X.Den} * J{D}};
+      const J k{nearest_div(two_num, den)};
+      return {k, static_cast<I>(nearest_div((two_num - k * den) * static_cast<J>(pi_q<P>), den << (P - S + 1)))};
+    }
+  };
+
+  // x·(n/d)·π^P for P = ±1: π from pi_q at T = S + B bits, B covering |x·n/d|, so its error adds at most one unit;
+  // the division truncates one more.
+  template <std::size_t E, int Bits, int P, std::size_t KF = 1>
+  struct pi_scale_core : pi_angle<E, KF>
+  {
+    constexpr maybe_exact<E> exact() const { return is_zero(this->X) ? maybe_exact<E>{this->X} : std::nullopt; }
 
     template <int W>
     constexpr auto run() const
@@ -32016,15 +32065,15 @@ namespace ins::math::detail::engine
       using J = wide_sint<KJ>;
       using I = fixed_t<Bits + S + 4>;
       const J pi_fixed{static_cast<J>(pi_q<T>)};
-      const J num     {J{X.Num} * J{N}};
-      const J den     {J{X.Den} * J{D}};
+      const J num     {J{this->X.Num} * J{this->N}};
+      const J den     {J{this->X.Den} * J{this->D}};
       J       y;
       if constexpr (P > 0)
         y = (num * pi_fixed) / (den << (T - S));
       else
         y = (num << (S + T)) / (den * pi_fixed);
       const I v{static_cast<I>(y)};
-      return approx<limbs_of<I>>{Negative ? -v : v, S, 2};
+      return approx<limbs_of<I>>{this->Negative ? -v : v, S, 2};
     }
   };
 
@@ -32032,34 +32081,17 @@ namespace ins::math::detail::engine
   // t = x·n/d half turns is reduced exactly by k = round(2t) quarter turns, so only r = π·(t − k/2), |r| ≤ π/4,
   // is approximated. Exact where Niven's theorem allows a rational value: 0, ±1/2, ±1.
   template <std::size_t E, bool Cos, std::size_t KF = 1>
-  struct pi_trig_core
+  struct pi_trig_core : pi_angle<E, KF>
   {
-    using factor = std::conditional_t<KF == 1, std::uint64_t, ins::detail::wide_uint<KF>>;
-    wide_rational<E> X;
-    factor           N; // the rational factor n/d
-    factor           D;
-    bool             Negative;
-
-    template <class J>
-    constexpr J numerator() const
-    {
-      const J num{J{X.Num} * J{N}};
-      return Negative ? -num : num;
-    }
-
     constexpr maybe_exact<E> exact() const
     {
-      using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + KF) + 8)>;
-      const J six{numerator<J>() * J{6}}, den{J{X.Den} * J{D}};
-      if (!(six % den).is_zero())
+      const auto m{this->template multiple_mod<6, 12>()}; // 6t mod 12: the angle in multiples of 30°
+      if (!m)
         return std::nullopt;
-      J m{(six / den) % J{12}}; // 6t mod 12: the angle in multiples of 30°
-      if (m.negative())
-        m += J{12};
       // 2·sin and 2·cos at m·30°; 3 marks an irrational value (√3/2).
       constexpr signed char twice_sin[12] = {0, 1, 3, 2, 3, 1, 0, -1, 3, -2, 3, -1};
       constexpr signed char twice_cos[12] = {2, 3, 1, 0, -1, 3, -2, 3, -1, 0, 1, 3};
-      const int             v             = (Cos ? twice_cos : twice_sin)[m.Word[0]];
+      const int             v             = (Cos ? twice_cos : twice_sin)[*m];
       if (v == 3)
         return std::nullopt;
       return wide_rational<E>{wide_sint<E>{v}, wide_sint<E>{2}};
@@ -32073,10 +32105,7 @@ namespace ins::math::detail::engine
       using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + KF) + P + 16)>;
       using I = fixed_t<S + 2>;
       constexpr std::size_t K{limbs_of<I>};
-      const J               two_num{J{2} * numerator<J>()}, den{J{X.Den} * J{D}};
-      const J               k{nearest_div(two_num, den)}; // quarter turns
-      // r = π·(2t − k)/2 at scale S, within 1 unit.
-      const I r{static_cast<I>(nearest_div((two_num - k * den) * static_cast<J>(pi_q<P>), den << (P - S + 1)))};
+      const auto [k, r] = this->template reduced<J, I, S, P>(); // k quarter turns and the rest
       const unsigned q{static_cast<unsigned>(k.Word[0] & 3u)};
       auto neg = [](fixed_approx<K> f) { return fixed_approx<K>{-f.Value, f.Error}; };
       const fixed_approx<K> v{Cos ? ((q == 0) ? cos_series<S>(r, 2)
@@ -32181,32 +32210,14 @@ namespace ins::math::detail::engine
   // (sin r is not 0: the input grid holds no pole). The quotient's bound as trig_core's tan. Exact by Niven at tan 0
   // and ±1 (t ≡ 0, ±¼ mod 1).
   template <std::size_t E, int KMax>
-  struct pi_tan_core
+  struct pi_tan_core : pi_angle<E>
   {
-    wide_rational<E> X;
-    std::uint64_t    N; // the unit's factor n/d
-    std::uint64_t    D;
-    bool             Negative;
-
-    template <class J>
-    constexpr J numerator() const
-    {
-      const J num{J{X.Num} * J{N}};
-      return Negative ? -num : num;
-    }
     constexpr maybe_exact<E> exact() const
     {
-      using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + 1) + 8)>;
-      const J four{numerator<J>() * J{4}}, den{J{X.Den} * J{D}};
-      if (!(four % den).is_zero())
+      const auto q{this->template multiple_mod<4, 4>()}; // 4t mod 4
+      if (!q || *q == 2) // 2: a pole, which no grid holds
         return std::nullopt;
-      J q{(four / den) % J{4}}; // 4t mod 4
-      if (q.negative())
-        q += J{4};
-      const int v{static_cast<int>(q.Word[0])};
-      if (v == 2) // a pole: none is on the grid
-        return std::nullopt;
-      return wide_rational<E>{wide_sint<E>{v == 0 ? 0 : v == 1 ? 1 : -1}, wide_sint<E>{1}};
+      return wide_rational<E>{wide_sint<E>{*q == 0 ? 0 : *q == 1 ? 1 : -1}, wide_sint<E>{1}};
     }
     template <int W>
     constexpr auto run() const
@@ -32216,10 +32227,8 @@ namespace ins::math::detail::engine
       using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + 1) + P + 16)>;
       using I = fixed_t<S + KMax + 4>;
       constexpr std::size_t K{limbs_of<I>};
-      const J               two_num{J{2} * numerator<J>()}, den{J{X.Den} * J{D}};
-      const J               k{nearest_div(two_num, den)}; // quarter turns
-      const I r{static_cast<I>(nearest_div((two_num - k * den) * static_cast<J>(pi_q<P>), den << (P - S + 1)))};
-      const bool            odd{(k.Word[0] & 1u) != 0};
+      const auto [k, r] = this->template reduced<J, I, S, P>(); // k quarter turns and the rest
+      const bool odd{(k.Word[0] & 1u) != 0};
       const fixed_approx<K> sn{sin_series<S>(r, 2)}, cs{cos_series<S>(r, 2)};
       const fixed_approx<K> nu{odd ? fixed_approx<K>{-cs.Value, cs.Error} : sn};
       const fixed_approx<K> de{odd ? sn : cs};
@@ -32934,25 +32943,7 @@ namespace ins::math::detail
     [[gnu::always_inline]] static constexpr auto eval(const Args&... x)
     {
       using NO = typename io::template number_t<O>;
-      constexpr auto r{ins::detail::rule_of<F>};
-      if constexpr (r == ins::detail::math_rule::trig || r == ins::detail::math_rule::tan)
-      {
-        constexpr ins::reference R{Args...[0]::reference};
-        if constexpr (ins::detail::radians_v<R>)
-          return F::template eval<NO>(ins::detail::value_of(x...[0]));
-        else
-          return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
-      }
-      else if constexpr (r == ins::detail::math_rule::arc2 || r == ins::detail::math_rule::common)
-      {
-        constexpr ins::reference A{Args...[0]::reference}, B{Args...[1]::reference};
-        return io::template make<O>(F::template eval<NO>(ins::detail::in_common_unit<A, B>(x...[0]),
-                                                         ins::detail::in_common_unit<A, B>(x...[1])));
-      }
-      else if constexpr (r == ins::detail::math_rule::arc || r == ins::detail::math_rule::number)
-        return io::template make<O>(F::template eval<NO>(ins::detail::number_of(x)...));
-      else
-        return io::template make<O>(F::template eval<NO>(ins::detail::value_of(x)...));
+      return dispatch<O, false>([](const auto&... n) { return F::template eval<NO>(n...); }, x...);
     }
 
     // A named output f<C>(q): the numbers' kind decides it (C itself, or an expected where the result can miss C),
@@ -32961,37 +32952,44 @@ namespace ins::math::detail
     [[gnu::always_inline]] static constexpr auto eval_named(const Args&... x)
     {
       using NO = typename io::template number_t<O>;
+      return dispatch<O, true>(
+        [](const auto&... n) { return detail::eval_named<F, NO, std::remove_cvref_t<decltype(n)>...>(n...); }, x...);
+    }
+
+  private:
+    // The rule's dispatch: call on the quantities' numbers, lifted to O, or a π form of an angle input
+    // (degrees: sin and cos always, and for a named output tan and the arcs into a π angle).
+    template <class O, bool Named, class Call>
+    [[gnu::always_inline]] static constexpr auto dispatch(Call call, const Args&... x)
+    {
+      using NO = typename io::template number_t<O>;
       constexpr auto r{ins::detail::rule_of<F>};
-      const auto named = [](const auto&... n)
-      {
-        return detail::eval_named<F, NO, std::remove_cvref_t<decltype(n)>...>(n...);
-      };
       if constexpr (r == ins::detail::math_rule::trig || r == ins::detail::math_rule::tan)
       {
         constexpr ins::reference R{Args...[0]::reference};
         if constexpr (ins::detail::radians_v<R>)
-          return named(ins::detail::value_of(x...[0]));
-        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected if NO misses
+          return call(ins::detail::value_of(x...[0]));
+        else if constexpr (Named && r == ins::detail::math_rule::tan) // one rounding, an expected if NO misses
           return ins::detail::pi_tan<NO>(x...[0]);
-        else // (a degree input: the pi-scaled engine, into NO as named)
+        else // the pi-scaled engine, into NO
           return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
       }
       else if constexpr (r == ins::detail::math_rule::arc2 || r == ins::detail::math_rule::common)
       {
         constexpr ins::reference A{Args...[0]::reference}, B{Args...[1]::reference};
-        if constexpr (r == ins::detail::math_rule::arc2 && ins::detail::pi_angle_output_v<O>)
+        if constexpr (Named && r == ins::detail::math_rule::arc2 && ins::detail::pi_angle_output_v<O>)
           return ins::detail::pi_arc<F, O>(ins::detail::in_common_unit<A, B>(x...[0]),
                                            ins::detail::in_common_unit<A, B>(x...[1]));
         else
           return io::template make<O>(
-            named(ins::detail::in_common_unit<A, B>(x...[0]), ins::detail::in_common_unit<A, B>(x...[1])));
+            call(ins::detail::in_common_unit<A, B>(x...[0]), ins::detail::in_common_unit<A, B>(x...[1])));
       }
-      else if constexpr (r == ins::detail::math_rule::arc && ins::detail::pi_angle_output_v<O>)
+      else if constexpr (Named && r == ins::detail::math_rule::arc && ins::detail::pi_angle_output_v<O>)
         return ins::detail::pi_arc<F, O>(ins::detail::number_of(x...[0]));
       else if constexpr (r == ins::detail::math_rule::arc || r == ins::detail::math_rule::number)
-        return io::template make<O>(named(ins::detail::number_of(x)...));
+        return io::template make<O>(call(ins::detail::number_of(x)...));
       else
-        return io::template make<O>(named(ins::detail::value_of(x)...));
+        return io::template make<O>(call(ins::detail::value_of(x)...));
     }
   };
 } // namespace ins::math::detail
@@ -33297,17 +33295,20 @@ namespace ins::detail::gaexp
     else
       return F::part_bound[F::src[Q].Blade];
   }
-  template <class F, std::size_t Q>
-  consteval bool part_fits()
+  // Part Q of F's output holds every value in [−M, M] (a zero part, or one that stores any value, always).
+  template <class F, std::size_t Q, double M>
+  consteval bool part_holds()
   {
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
     if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
-    {
-      const grid_number m{part_bound_of<F, Q>()};
-      return m <= upper_of<O> && lower_of<O> <= -m;
-    }
+      return grid_number{M} <= upper_of<O> && lower_of<O> <= -grid_number{M};
+  }
+  template <class F, std::size_t Q>
+  consteval bool part_fits()
+  {
+    return part_holds<F, Q, part_bound_of<F, Q>()>();
   }
   template <class Domain, class CoDomain>
   consteval bool named_fits()
@@ -33598,6 +33599,17 @@ namespace ins::detail::gaexp
     double Cmax, Smax; // ≥ |C|, |S| (|SY|), known before C and S: the bounds wait for no value
   };
 
+  // C and S by their series in z, |z| ≤ ¼ within bz (|C|, |S| ≤ cosh ½).
+  template <int T>
+  [[gnu::always_inline]] inline void series_values(shared_fp& v, double z, double bz)
+  {
+    constexpr int NC{c_terms<T>}, NS{s_terms<T>};
+    v.C  = fpk::horner(z, fpk::cos_c<NC>.C);
+    v.S  = fpk::horner(z, fpk::sin_c<NS>.C);
+    v.bC = fpk::up(c_small_err<T> + 0.53 * bz);
+    v.bS = fpk::up(s_small_err<T> + 0.17 * bz);
+  }
+
   template <int                        T,
             bool                       HasA,
             bool                       ExactInputs,
@@ -33626,13 +33638,7 @@ namespace ins::detail::gaexp
         by = ay * ry[0];
       if (!(HasNeg || HasPos) || !(ay > 0.5)) // z = y² ≤ ¼: the series
       {
-        constexpr int NC{c_terms<T>}, NS{s_terms<T>};
-        const double  z {static_cast<double>(-Sq[0]) * y0 * y0};
-        const double  bz{fpk::up(U * ay * ay + 2 * by * ay) + fpk::tiny};
-        v.C    = fpk::horner(z, fpk::cos_c<NC>.C);
-        v.S    = fpk::horner(z, fpk::sin_c<NS>.C);
-        v.bC   = fpk::up(c_small_err<T> + 0.53 * bz);
-        v.bS   = fpk::up(s_small_err<T> + 0.17 * bz);
+        series_values<T>(v, static_cast<double>(-Sq[0]) * y0 * y0, fpk::up(U * ay * ay + 2 * by * ay) + fpk::tiny);
         v.SY   = v.S * y0;
         v.Cmax = 1.13; // ≥ cosh ½
         v.Smax = 1.13 * ay;
@@ -33685,13 +33691,9 @@ namespace ins::detail::gaexp
         bz = fpk::up((static_cast<double>(N) + 2) * U * ss + 2 * sr) + fpk::tiny;
       }
       const double az{__builtin_fabs(z)};
-      if (!(az > 0.25)) // |C|, |S| ≤ cosh ½
+      if (!(az > 0.25)) // the series
       {
-        constexpr int NC{c_terms<T>}, NS{s_terms<T>};
-        v.C    = fpk::horner(z, fpk::cos_c<NC>.C);
-        v.S    = fpk::horner(z, fpk::sin_c<NS>.C);
-        v.bC   = fpk::up(c_small_err<T> + 0.53 * bz);
-        v.bS   = fpk::up(s_small_err<T> + 0.17 * bz);
+        series_values<T>(v, z, bz);
         v.Cmax = v.Smax = 1.13;
       }
       else if (HasNeg && z > 0) // |sin|, |cos| ≤ 1, |S| ≤ 1/λ
@@ -34478,28 +34480,37 @@ namespace ins::detail::gaexp
     return g;
   }(std::make_index_sequence<std::tuple_size_v<parts_t<Domain>>>{});
 
-  template <class Domain, ::ins::math::detail::out_spec S>
-  struct deduced
+  // A deduced output of exp, log or √ over Domain: on S's notch (else the parts'), part J (J = N the scalar part)
+  // on [−L, L] with L = Bound(J) rounded up onto the notch, under the first part's policy and S's flags.
+  template <class Domain, ::ins::math::detail::out_spec S, double (*Bound)(std::size_t)>
+  struct deduced_on
   {
-    using D = domain_facts<Domain>;
     static constexpr grid_number notch = S.HasNotch ? S.Notch : parts_notch<Domain>;
-    static_assert(notch != 0,
-                  "math::exp: a deduced output takes the argument's notch - its parts need one, or name it: "
-                  "exp<per<K>>(x)");
     static constexpr policy_flag flags = ::ins::math::detail::spec_flags(
-      ::ins::detail::with_default_rounding(::ins::detail::value_policy<num_t<std::tuple_element_t<0, typename D::DP>>>),
+      ::ins::detail::with_default_rounding(
+        ::ins::detail::value_policy<num_t<std::tuple_element_t<0, typename domain_facts<Domain>::DP>>>),
       S);
     static consteval grid_number limit(double m)
     {
-      const grid_number v{m * (1 + 0x1p-30)};
-      return ::ins::detail::grid_round<::ins::detail::round_mode::ceil>(v / notch) * notch;
+      return ::ins::detail::grid_round<::ins::detail::round_mode::ceil>(grid_number{m} / notch) * notch;
     }
-    // Part J of y, or J = N for the scalar part.
     template <std::size_t J>
-    using number = id<key{grid{{-limit(J == D::N ? D::scalar_bound : D::part_bound[J % D::N]),
-                                limit(J == D::N ? D::scalar_bound : D::part_bound[J % D::N])},
-                               notch}, flags}>;
-    using type = typename output_parts<Domain, number>::type;
+    using number = id<key{grid{{-limit(Bound(J)), limit(Bound(J))}, notch}, flags}>;
+    using type   = typename output_parts<Domain, number>::type;
+  };
+  // exp's: the parts' bounds, widened a hair for their roundings.
+  template <class Domain>
+  constexpr double exp_bound(std::size_t j)
+  {
+    using D = domain_facts<Domain>;
+    return (j == D::N ? D::scalar_bound : D::part_bound[j % D::N]) * (1 + 0x1p-30);
+  }
+  template <class Domain, ::ins::math::detail::out_spec S>
+  struct deduced : deduced_on<Domain, S, exp_bound<Domain>>
+  {
+    static_assert(deduced::notch != 0,
+                  "math::exp: a deduced output takes the argument's notch - its parts need one, or name it: "
+                  "exp<per<K>>(x)");
   };
 
   // A named output: a multivector (or a quantity, its one part), or the number of every part.
@@ -34995,26 +35006,18 @@ namespace ins::detail::gaexp
   inline constexpr bool domain_proven_of = Fn == closed_fn::log ? L::domain_proven : L::sqrt_domain_proven;
 
   // The output of log or √ over Domain: deduced as exp's, on [-L, L] with L the part's bound rounded up onto the notch.
-  template <class Domain, ::ins::math::detail::out_spec S, closed_fn Fn>
-  struct closed_deduced
+  template <class Domain, closed_fn Fn>
+  constexpr double closed_bound(std::size_t j)
   {
     using D = log_facts<Domain>;
-    static constexpr grid_number notch = S.HasNotch ? S.Notch : parts_notch<Domain>;
-    static_assert(notch != 0,
+    return j == D::N ? scalar_bound_of<Fn, D> : part_bound_of_fn<Fn, D>;
+  }
+  template <class Domain, ::ins::math::detail::out_spec S, closed_fn Fn>
+  struct closed_deduced : deduced_on<Domain, S, closed_bound<Domain, Fn>>
+  {
+    static_assert(closed_deduced::notch != 0,
                   "math::log, math::sqrt: a deduced output takes the argument's notch - its parts need one, or name "
                   "it: log<per<K>>(x)");
-    static constexpr policy_flag flags = ::ins::math::detail::spec_flags(
-      ::ins::detail::with_default_rounding(::ins::detail::value_policy<num_t<std::tuple_element_t<0, typename D::DP>>>),
-      S);
-    static consteval grid_number limit(double m)
-    {
-      return ::ins::detail::grid_round<::ins::detail::round_mode::ceil>(grid_number{m} / notch) * notch;
-    }
-    template <std::size_t J>
-    using number = id<key{grid{{-limit(J == D::N ? scalar_bound_of<Fn, D> : part_bound_of_fn<Fn, D>),
-                                limit(J == D::N ? scalar_bound_of<Fn, D> : part_bound_of_fn<Fn, D>)},
-                               notch}, flags}>;
-    using type = typename output_parts<Domain, number>::type;
   };
 
   // Whether part Q of a named output C holds every value (as part_fits does for exp).
@@ -35023,14 +35026,8 @@ namespace ins::detail::gaexp
   {
     using F = facts<Domain, CoDomain>;
     using L = log_facts<Domain>;
-    using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
-      return true;
-    else
-    {
-      const grid_number m{F::src[Q].Kind == part_source::scalar ? scalar_bound_of<Fn, L> : part_bound_of_fn<Fn, L>};
-      return m <= upper_of<O> && lower_of<O> <= -m;
-    }
+    constexpr double m{F::src[Q].Kind == part_source::scalar ? scalar_bound_of<Fn, L> : part_bound_of_fn<Fn, L>};
+    return part_holds<F, Q, m>();
   }
 
   // log or √ onto CoDomain: CoDomain itself where the domain is proven and (Named) every part holds every value,

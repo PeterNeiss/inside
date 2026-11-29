@@ -187,104 +187,45 @@ namespace ins::detail
       return !ambiguous && unique_match(others().Units, others().Units.size(), a, ambiguous, names);
     }
 
-    // factors ['/' (symbol | '(' factors ')')], or 1/…
+    // A plain unit (unit_grammar.hpp's syntax), each symbol a visible unit's.
     consteval bool read_plain(std::string_view t, unit_value& u)
     {
-      std::size_t i{0};
-      int         total{0};
-      const auto  term = [&](int sign)
+      const plain_unit_syntax p{read_plain_syntax(t)};
+      if (!p.Expected.empty())
+        return fail(p.Expected);
+      for (std::size_t k = 0; k < p.Size; ++k)
       {
-        const std::size_t end{symbol_end(t, i)};
-        if (end == i)
-          return fail("a unit's symbol");
         unit_atom a{};
         bool      ambiguous{false};
-        if (!match_symbol(t.substr(i, end - i), a, ambiguous))
+        if (!match_symbol(p.Terms[k].Symbol, a, ambiguous))
           return fail(ambiguous ? "a symbol one visible unit has (several have this one)"
                                 : "a unit visible here: its symbol, or a prefixed unit's that a tag names (the "
                                   "catalog's km, ms, us; your own: inline constexpr auto kftm = si::kilo(ftm))");
-        i = end;
-        const int e{read_text_exponent(t, i)};
-        total += e < 0 ? -e : e;
-        if (e == 0 || e > max_text_exponent || e < -max_text_exponent || total > max_text_exponents)
-          return fail("an exponent of at most 9, 12 over the unit");
-        a.Exp = static_cast<std::int8_t>(e);
         if (u.size() == static_cast<std::int8_t>(max_unit_atoms))
           return fail("at most 6 units in a product");
-        u = unit_mul(u, unit_value{a}, sign);
-        return true;
-      };
-      const auto factors = [&](int sign)
-      {
-        if (!term(sign))
-          return false;
-        while (i < t.size())
-        {
-          const std::size_t s{text_separator(t, i)};
-          if (s == 0)
-            break;
-          i += s;
-          if (!term(sign))
-            return false;
-        }
-        return true;
-      };
-      const bool numerator{!t.starts_with("1/")};
-      if (numerator && !factors(1))
-        return false;
-      if (!numerator || (i < t.size() && t[i] == '/'))
-      {
-        i += numerator ? 1 : 2;
-        if (i < t.size() && t[i] == '(')
-        {
-          ++i;
-          if (!factors(-1))
-            return false;
-          if (i >= t.size() || t[i] != ')')
-            return fail("')' to close the denominator");
-          ++i;
-        }
-        else if (!term(-1))
-          return false;
+        a.Exp = static_cast<std::int8_t>(p.Terms[k].Exp);
+        u     = unit_mul(u, unit_value{a}, p.Terms[k].Sign);
       }
-      return i == t.size() || fail("the end of the unit, '*' or '/'");
+      return true;
     }
 
     // [N/D π^k·unit]: a scale (a number, π with an exponent, or both: 2*pi, pi^-1), then the unit.
     consteval bool read_scaled(std::string_view s, unit_value& u)
     {
-      const std::size_t i{number_text_end(s)};
-      grid_number       ratio{1};
-      if (i > 0)
+      const unit_scale_syntax c{read_scale_syntax(s)};
+      if (!c.Expected.empty())
+        return fail(c.Expected);
+      grid_number ratio{1};
+      if (!c.Number.empty())
       {
-        id_reader        r{s.substr(0, i)};
+        id_reader        r{c.Number};
         std::string_view expected;
-        if (!r.number(ratio, expected) || r.At != i || !(ratio > 0))
+        if (!r.number(ratio, expected) || r.At != c.Number.size() || !(ratio > 0))
           return fail("a scale above 0");
       }
-      std::size_t            at{i};
-      const std::string_view rest{s.substr(i)};
-      const std::size_t      pi{rest.starts_with("π") || rest.starts_with("pi") ? std::size_t{2}
-                                : i > 0 && rest.starts_with("*pi")             ? std::size_t{3}
-                                                                                : std::size_t{0}};
-      std::int8_t pi_exp{0};
-      if (pi != 0)
-      {
-        at += pi;
-        const int e{read_text_exponent(s, at)};
-        if (e == 0)
-          return fail("an exponent of pi");
-        pi_exp = static_cast<std::int8_t>(e);
-      }
-      else if (i == 0)
-        return fail("a scale: a number, pi, or both");
-      if (at < s.size())
-      {
-        const std::size_t sep{text_separator(s, at)};
-        if (sep == 0 || !read_plain(s.substr(at + sep), u))
-          return Expected.empty() ? fail("'*' and the unit") : false;
-      }
-      u.Scale = magnitude{ratio, pi_exp} * u.Scale;
+      if (c.HasUnit && !read_plain(c.Unit, u))
+        return false;
+      u.Scale = magnitude{ratio, static_cast<std::int8_t>(c.Pi)} * u.Scale;
       return true;
     }
 

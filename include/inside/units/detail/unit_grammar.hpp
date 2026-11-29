@@ -10,6 +10,7 @@
 
 #include <inside/units/detail/algebra.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <meta>
@@ -273,6 +274,136 @@ namespace ins::detail
     if (i + 1 < t.size() && t[i] == '/' && digit(i + 1, 10))
       i = number(i + 1);
     return i;
+  }
+
+  // ---- The syntax of a unit's text, which unit_key.hpp's reader (while compiling) and unit_text.hpp's (at run
+  // time) share ----
+  //   unit    := plain | '[' scale [separator plain] ']'
+  //   plain   := factors ['/' (term | '(' factors ')')] | '1/' (term | '(' factors ')')
+  //   factors := term {separator term},   term := symbol [exponent]
+  //   scale   := number [π [exponent]] | π [exponent]   (π, pi, or *pi after a number)
+  // The syntax only: each reader looks its symbols up (the catalog, a unit set) and reads the scale's number.
+  // Expected is what the text lacks where it stops, empty when it reads.
+
+  // A plain unit's terms: each symbol, its exponent as written, and Sign −1 in the denominator.
+  struct unit_term
+  {
+    std::string_view Symbol;
+    int              Exp;
+    int              Sign;
+  };
+  struct plain_unit_syntax
+  {
+    std::array<unit_term, max_text_exponents> Terms{}; // each |Exp| ≥ 1, their sum at most max_text_exponents
+    std::size_t                               Size{0};
+    std::string_view                          Expected{};
+  };
+  constexpr plain_unit_syntax read_plain_syntax(std::string_view t)
+  {
+    plain_unit_syntax p;
+    std::size_t       i{0};
+    int               total{0};
+    const auto        fail = [&](std::string_view expected)
+    {
+      p.Expected = expected;
+      return false;
+    };
+    const auto term = [&](int sign)
+    {
+      const std::size_t end{symbol_end(t, i)};
+      if (end == i)
+        return fail("a unit's symbol");
+      const std::string_view symbol{t.substr(i, end - i)};
+      i = end;
+      const int e{read_text_exponent(t, i)};
+      total += e < 0 ? -e : e;
+      if (e == 0 || e > max_text_exponent || e < -max_text_exponent || total > max_text_exponents)
+        return fail("an exponent of at most 9, 12 over the unit");
+      p.Terms[p.Size++] = {symbol, e, sign};
+      return true;
+    };
+    const auto factors = [&](int sign)
+    {
+      if (!term(sign))
+        return false;
+      while (i < t.size())
+      {
+        const std::size_t s{text_separator(t, i)};
+        if (s == 0)
+          break;
+        i += s;
+        if (!term(sign))
+          return false;
+      }
+      return true;
+    };
+    const auto read = [&]
+    {
+      const bool numerator{!t.starts_with("1/")};
+      if (numerator && !factors(1))
+        return false;
+      if (!numerator || (i < t.size() && t[i] == '/'))
+      {
+        i += numerator ? 1 : 2;
+        if (i < t.size() && t[i] == '(')
+        {
+          ++i;
+          if (!factors(-1))
+            return false;
+          if (i >= t.size() || t[i] != ')')
+            return fail("')' to close the denominator");
+          ++i;
+        }
+        else if (!term(-1))
+          return false;
+      }
+      return i == t.size() || fail("the end of the unit, '*' or '/'");
+    };
+    read();
+    return p;
+  }
+
+  // A scaled unit's inner text: the scale's number (empty for none) and power of π, then the unit after a separator.
+  struct unit_scale_syntax
+  {
+    std::string_view Number{};
+    int              Pi{0};
+    bool             HasUnit{false};
+    std::string_view Unit{};
+    std::string_view Expected{};
+  };
+  constexpr unit_scale_syntax read_scale_syntax(std::string_view t)
+  {
+    unit_scale_syntax      c;
+    const auto             fail = [&](std::string_view expected)
+    {
+      c.Expected = expected;
+      return c;
+    };
+    std::size_t            i{number_text_end(t)};
+    const std::string_view rest{t.substr(i)};
+    const std::size_t      pi{rest.starts_with("π") || rest.starts_with("pi") ? std::size_t{2}
+                              : i > 0 && rest.starts_with("*pi")             ? std::size_t{3}
+                                                                              : std::size_t{0}};
+    c.Number = t.substr(0, i);
+    if (pi != 0)
+    {
+      i += pi;
+      c.Pi = read_text_exponent(t, i);
+      if (c.Pi == 0)
+        return fail("an exponent of pi");
+    }
+    else if (i == 0)
+      return fail("a scale: a number, pi, or both");
+    if (i < t.size())
+    {
+      const std::size_t sep{text_separator(t, i)};
+      if (sep == 0)
+        return fail("'*' and the unit");
+      c.HasUnit = true;
+      c.Unit    = t.substr(i + sep);
+    }
+    return c;
   }
 } // namespace ins::detail
 
