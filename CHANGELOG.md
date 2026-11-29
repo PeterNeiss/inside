@@ -158,6 +158,18 @@ leaves it out), and kind and origin references are plain pointers.
   were spelled as text. Compile time: 200 quantity expressions +0.5 %
   (longer internal symbols, +0.6 % at -O0), `units.test.cpp` −1.0 %, the rest
   within ±0.3 %; diagnostics and run time unchanged.
+- A clean-code pass over every header: one name for each repeated condition
+  (a call's one-shot policy, a store proven under it, a hook that needs the
+  value, the bound of a grid's magnitudes, a store that takes any value), one
+  helper for each repeated computation, macro families for the overload sets
+  that differed only in their operator, and a proxy (`with<F>()`, `on_*()`)
+  that holds one action instead of a tuple. The library is about 870 lines
+  shorter. The `_r` literal, which no library code used, is the tests' own now
+  (`tests/rational_literal.hpp`). Compile time: `inside.hpp` −0.7 %,
+  `units.hpp` −0.5 %, 200 plain expressions −1.6 %, 200 quantity expressions
+  −0.9 %, the test files −0.1 to −0.4 %; run time unchanged (instruction counts
+  identical on all 13 gate benchmarks); diagnostics of 12 injected errors
+  −10 %.
 
 ### Fixed
 
