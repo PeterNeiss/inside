@@ -226,8 +226,10 @@ namespace ins
     {
       error Code;
       constexpr explicit inside_error(error c) : std::runtime_error(error_message(c)), Code(c) {}
+      // The text from an iterator pair: std::string's const char* constructors null-test the pointer,
+      // which GCC 16 under ASan cannot do on a template argument's address (fail_hard's Msg).
       constexpr inside_error(error c, const char* what)
-        : std::runtime_error(what ? what : error_message(c)), Code(c) {}
+        : std::runtime_error(std::string(what, what + std::char_traits<char>::length(what))), Code(c) {}
     };
   } // namespace detail
 #endif
@@ -285,6 +287,8 @@ namespace ins
       if consteval
       {
 #if INSIDE_HAS_EXCEPTIONS
+        if (what == nullptr)
+          throw inside_error(code);
         throw inside_error(code, what);
 #else
         (void)what;
@@ -341,15 +345,18 @@ namespace ins
 
     // A checked path's hard failure:
     // Msg as the compile-time diagnostic during constant evaluation, else raised with the code.
+    // It throws without raise's null test: GCC 16 under ASan cannot compare a template argument's address.
     template <fixed_string Msg>
     [[noreturn]] constexpr void fail_hard(error code)
     {
-#if !INSIDE_HAS_EXCEPTIONS
       if consteval
       {
+#if INSIDE_HAS_EXCEPTIONS
+        throw inside_error(code, Msg.Data);
+#else
         constexpr_error<Msg>();
-      }
 #endif
+      }
       raise(code, Msg.Data);
     }
 
