@@ -1454,6 +1454,8 @@ namespace ins
     inline constexpr bool is_reference_tag_v<unit_t<U>> = true;
     template <reference R>
     inline constexpr bool is_reference_tag_v<reference_t<R>> = true;
+    template <class T>
+    concept reference_tag = is_reference_tag_v<T>;
   } // namespace detail
 
   // The reference of a tag: a unit_t is the unit with its kind.

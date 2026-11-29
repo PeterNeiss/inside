@@ -646,46 +646,22 @@ namespace ins::detail
     {
       return a <=> big_rational{b};
     }
-    template <big_operand T>
-    friend consteval big_rational operator+(const big_rational& a, const T& b)
-    {
-      return a + big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator+(const T& a, const big_rational& b)
-    {
-      return big_rational{a} + b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator-(const big_rational& a, const T& b)
-    {
-      return a - big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator-(const T& a, const big_rational& b)
-    {
-      return big_rational{a} - b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator*(const big_rational& a, const T& b)
-    {
-      return a * big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator*(const T& a, const big_rational& b)
-    {
-      return big_rational{a} * b;
-    }
-    template <big_operand T>
-    friend consteval big_rational operator/(const big_rational& a, const T& b)
-    {
-      return a / big_rational{b};
-    }
-    template <big_operand T>
-    friend consteval big_rational operator/(const T& a, const big_rational& b)
-    {
-      return big_rational{a} / b;
-    }
+    // a op b with an integer or a 64-bit rational on either side, as Self (grid_rational.hpp undefines it).
+#define INSIDE_MIXED_ARITH(Self, op)                           \
+  template <::ins::detail::big_operand T>                      \
+  friend consteval Self operator op(const Self& a, const T& b) \
+  {                                                            \
+    return a op Self{b};                                       \
+  }                                                            \
+  template <::ins::detail::big_operand T>                      \
+  friend consteval Self operator op(const T& a, const Self& b) \
+  {                                                            \
+    return Self{a} op b;                                       \
+  }
+    INSIDE_MIXED_ARITH(big_rational, +)
+    INSIDE_MIXED_ARITH(big_rational, -)
+    INSIDE_MIXED_ARITH(big_rational, *)
+    INSIDE_MIXED_ARITH(big_rational, /)
 
     // The nearest double, by way of the top 64 bits of each part.
     constexpr explicit operator double() const

@@ -984,38 +984,36 @@ namespace ins
     {
       using type = Same;
     };
+
+    // The smaller (Max false) or the larger operand, typed by the values they can take:
+    // the winner always fits, so it is stored without a run-time check (a tie keeps a).
+    // An operand whose range never reaches the other's is decided at compile time
+    // (its store into R would be ill-formed: the ranges are disjoint).
+    template <bool Max, insidable Lhs, insidable Rhs>
+    constexpr auto extreme(Lhs a, Rhs b) -> typename extreme_type<Lhs, Rhs, Max>::type
+    {
+      using R = typename extreme_type<Lhs, Rhs, Max>::type;
+      const auto b_wins = [&] { return Max ? a < b : b < a; };
+      if constexpr (std::is_same_v<Lhs, Rhs>)
+        return b_wins() ? b : a;
+      else if constexpr (Max ? upper_of<Rhs> <= lower_of<Lhs> : upper_of<Lhs> <= lower_of<Rhs>) // a always wins
+        return R{a, unsafe};
+      else if constexpr (Max ? upper_of<Lhs> < lower_of<Rhs> : upper_of<Rhs> < lower_of<Lhs>) // b always wins
+        return R{b, unsafe};
+      else
+        return b_wins() ? R{b, unsafe} : R{a, unsafe};
+    }
   } // namespace detail
 
-  // The smaller and the larger operand, typed by the values they can take:
-  // the winner always fits, so it is stored without a run-time check.
-  // An operand whose range never reaches the other's is decided at compile time
-  // (its store into R would be ill-formed: the ranges are disjoint).
   template <insidable Lhs, insidable Rhs>
-  [[nodiscard]] constexpr auto min(Lhs a, Rhs b) -> typename detail::extreme_type<Lhs, Rhs, false>::type
+  [[nodiscard]] constexpr auto min(Lhs a, Rhs b)
   {
-    using R = typename detail::extreme_type<Lhs, Rhs, false>::type;
-    if constexpr (std::is_same_v<Lhs, Rhs>)
-      return (b < a) ? b : a;
-    else if constexpr (upper_of<Lhs> <= lower_of<Rhs>) // a always wins (a tie keeps a)
-      return R{a, unsafe};
-    else if constexpr (upper_of<Rhs> < lower_of<Lhs>) // b always wins
-      return R{b, unsafe};
-    else
-      return (b < a) ? R{b, unsafe} : R{a, unsafe};
+    return detail::extreme<false>(a, b);
   }
-
   template <insidable Lhs, insidable Rhs>
-  [[nodiscard]] constexpr auto max(Lhs a, Rhs b) -> typename detail::extreme_type<Lhs, Rhs, true>::type
+  [[nodiscard]] constexpr auto max(Lhs a, Rhs b)
   {
-    using R = typename detail::extreme_type<Lhs, Rhs, true>::type;
-    if constexpr (std::is_same_v<Lhs, Rhs>)
-      return (a < b) ? b : a;
-    else if constexpr (upper_of<Rhs> <= lower_of<Lhs>) // a always wins (a tie keeps a)
-      return R{a, unsafe};
-    else if constexpr (upper_of<Lhs> < lower_of<Rhs>) // b always wins
-      return R{b, unsafe};
-    else
-      return (a < b) ? R{b, unsafe} : R{a, unsafe};
+    return detail::extreme<true>(a, b);
   }
 
   // The exact average, on the refined sum grid.

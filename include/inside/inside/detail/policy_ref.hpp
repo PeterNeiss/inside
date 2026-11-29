@@ -212,29 +212,30 @@ namespace ins
       // else the policy.
       // Each is constrained on the free op it calls and on storing the result back under this policy,
       // so a requires probe sees what compiles: a 1/16 sum does not store into an integer grid without snap.
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { add(b, c, p); }
-              && stores_back<decltype(add(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-      constexpr B& operator+=(const C& rhs)
-      {
-        return finalize_arith(add(Ref, rhs, Policy));
-      }
-
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { sub(b, c, p); }
-              && stores_back<decltype(sub(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-      constexpr B& operator-=(const C& rhs)
-      {
-        return finalize_arith(sub(Ref, rhs, Policy));
-      }
-
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { mul(b, c, p); }
-              && stores_back<decltype(mul(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-      constexpr B& operator*=(const C& rhs)
-      {
-        return finalize_arith(mul(Ref, rhs, Policy));
-      }
+      // Zero: a divisor whose zero is reported (on_error, unless unsafe appears) and leaves Ref unchanged,
+      // as inside::operator/= does: div and mod under unsafe skip their own check, so dividing here would divide by
+      // zero.
+#define INSIDE_REF_COMPOUND(op, fn, Zero)                                                                       \
+  template <insidable C>                                                                                       \
+    requires stores_back<decltype(fn(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))> \
+          && (!Zero || divisor_ok<C>)                                                                          \
+  constexpr B& operator op##=(const C& rhs)                                                                    \
+  {                                                                                                            \
+    if constexpr (Zero)                                                                                        \
+      if (rhs == 0)                                                                                            \
+      {                                                                                                        \
+        if constexpr (is_checked(policy_of<C>)) /* either operand silences it */                              \
+          report_error(error::division_by_zero, "policy_ref::operator" #op "= division by zero");             \
+        return Ref;                                                                                            \
+      }                                                                                                        \
+    return finalize_arith(fn(Ref, rhs, Policy));                                                               \
+  }
+      INSIDE_REF_COMPOUND(+, add, false)
+      INSIDE_REF_COMPOUND(-, sub, false)
+      INSIDE_REF_COMPOUND(*, mul, false)
+      INSIDE_REF_COMPOUND(/, div, true)
+      INSIDE_REF_COMPOUND(%, mod, true)
+#undef INSIDE_REF_COMPOUND
 
       // A builtin integer steps as the inside on its type's range (above).
       template <step_integer A>
@@ -254,39 +255,6 @@ namespace ins
       constexpr B& operator*=(A a)
       {
         return *this *= lift_integer(a);
-      }
-
-      // A zero divisor is reported (on_error, unless unsafe appears) and leaves Ref unchanged,
-      // as inside::operator/= does: div and mod under unsafe skip their own check,
-      // so dividing here would divide by zero.
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { div(b, c, p); }
-              && stores_back<decltype(div(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-              && divisor_ok<C>
-      constexpr B& operator/=(const C& rhs)
-      {
-        if (rhs == 0)
-        {
-          if constexpr (is_checked(policy_of<C>)) // either operand silences it
-            report_error(error::division_by_zero, "policy_ref::operator/= division by zero");
-          return Ref;
-        }
-        return finalize_arith(div(Ref, rhs, Policy));
-      }
-
-      template <insidable C>
-        requires requires(const B& b, const C& c, P& p) { mod(b, c, p); }
-              && stores_back<decltype(mod(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))>
-              && divisor_ok<C>
-      constexpr B& operator%=(const C& rhs)
-      {
-        if (rhs == 0)
-        {
-          if constexpr (is_checked(policy_of<C>)) // either operand silences it
-            report_error(error::division_by_zero, "policy_ref::operator%= division by zero");
-          return Ref;
-        }
-        return finalize_arith(mod(Ref, rhs, Policy));
       }
 
       // A rational has no grid: as on the inside itself, a compound assignment takes an inside

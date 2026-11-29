@@ -1559,18 +1559,4 @@ namespace ins::math::detail
   };
 } // namespace ins::math::detail
 
-namespace ins::math
-{
-  // Two parts of the argument that commute: no closed form.
-#define INSIDE_WHY_not_closed \
-  "math::exp: no closed form - two parts of the argument commute (e12 and e34 in 4-D), so its square is no scalar"
-  template <auto... Spec, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void exp(const D&) = delete (INSIDE_WHY_not_closed);
-  template <class C, class D>
-    requires(detail::rank_of<D> == 3 && !ins::detail::gaexp::domain_closed<D>())
-  void exp(const D&) = delete (INSIDE_WHY_not_closed);
-#undef INSIDE_WHY_not_closed
-} // namespace ins::math
-
 #endif // INSIDE_UNITS_DETAIL_GEOALG_EXP_HPP

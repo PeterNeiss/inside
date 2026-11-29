@@ -1259,36 +1259,18 @@ namespace ins
       --*this;
       return t;
     }
-#define INSIDE_WHY_step_out                                                                                         \
-  "inside: ++ and -- may step out of this grid - use a clamp or wrap type, x.on_error(ec) += 1_q, x.on_error(f) "   \
-  "+= 1_q, or iterate with a cursor"
-    id& operator++()
-      requires(G.Notch != 0 && !step_proven<up_step_t>)
-    = delete (INSIDE_WHY_step_out);
-    id operator++(int)
-      requires(G.Notch != 0 && !step_proven<up_step_t>)
-    = delete (INSIDE_WHY_step_out);
-    id& operator--()
-      requires(G.Notch != 0 && !step_proven<down_step_t>)
-    = delete (INSIDE_WHY_step_out);
-    id operator--(int)
-      requires(G.Notch != 0 && !step_proven<down_step_t>)
-    = delete (INSIDE_WHY_step_out);
-#undef INSIDE_WHY_step_out
-#define INSIDE_WHY_step "inside: ++ and -- step one notch - a grid without a notch has none to step"
-    id& operator++()
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-    id operator++(int)
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-    id& operator--()
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-    id operator--(int)
-      requires(G.Notch == 0)
-    = delete (INSIDE_WHY_step);
-#undef INSIDE_WHY_step
+    // The steps deleted with the reason: up and down are the conditions of ++ and --.
+#define INSIDE_STEPS_DELETED(up, down, why)          \
+  id& operator++() requires(up) = delete (why);      \
+  id  operator++(int) requires(up) = delete (why);   \
+  id& operator--() requires(down) = delete (why);    \
+  id  operator--(int) requires(down) = delete (why);
+    INSIDE_STEPS_DELETED(G.Notch != 0 && !step_proven<up_step_t>, G.Notch != 0 && !step_proven<down_step_t>,
+                         "inside: ++ and -- may step out of this grid - use a clamp or wrap type, x.on_error(ec) += "
+                         "1_q, x.on_error(f) += 1_q, or iterate with a cursor")
+    INSIDE_STEPS_DELETED(G.Notch == 0, G.Notch == 0,
+                         "inside: ++ and -- step one notch - a grid without a notch has none to step")
+#undef INSIDE_STEPS_DELETED
 #undef INSIDE_WHY_unproven
 
     // *t: a cursor's value without the end, so a cursor is its own iterator and end(t) its sentinel.

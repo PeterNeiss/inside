@@ -238,46 +238,11 @@ namespace ins
     {
       return (a <=> b) == 0;
     }
-    template <detail::big_operand T>
-    friend consteval grid_number operator+(const grid_number& a, const T& b)
-    {
-      return a + grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator+(const T& a, const grid_number& b)
-    {
-      return grid_number{a} + b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator-(const grid_number& a, const T& b)
-    {
-      return a - grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator-(const T& a, const grid_number& b)
-    {
-      return grid_number{a} - b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator*(const grid_number& a, const T& b)
-    {
-      return a * grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator*(const T& a, const grid_number& b)
-    {
-      return grid_number{a} * b;
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator/(const grid_number& a, const T& b)
-    {
-      return a / grid_number{b};
-    }
-    template <detail::big_operand T>
-    friend consteval grid_number operator/(const T& a, const grid_number& b)
-    {
-      return grid_number{a} / b;
-    }
+    INSIDE_MIXED_ARITH(grid_number, +)
+    INSIDE_MIXED_ARITH(grid_number, -)
+    INSIDE_MIXED_ARITH(grid_number, *)
+    INSIDE_MIXED_ARITH(grid_number, /)
+#undef INSIDE_MIXED_ARITH
   };
 } // namespace ins
 

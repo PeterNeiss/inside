@@ -753,56 +753,39 @@ namespace ins
     };
     template <class F>
     inline constexpr math_rule rule_of = math_rule::none;
-    template <>
-    inline constexpr math_rule rule_of<m::abs_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::floor_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::ceil_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::round_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::trunc_fn> = math_rule::same;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::sqrt_fn> = math_rule::root2;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::cbrt_fn> = math_rule::root3;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::sin_fn> = math_rule::trig;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::cos_fn> = math_rule::trig;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::tan_fn> = math_rule::tan;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::asin_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::acos_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::atan_fn> = math_rule::arc;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::atan2_fn> = math_rule::arc2;
-    template <>
-    inline constexpr math_rule rule_of<m::entry::hypot_fn> = math_rule::common;
-    template <>
-    inline constexpr math_rule rule_of<m::gcd_fn> = math_rule::common;
-    template <>
-    inline constexpr math_rule rule_of<m::lcm_fn> = math_rule::common;
-#define INSIDE_UNITS_NUMBER_RULE(fn) \
-  template <>                        \
-  inline constexpr math_rule rule_of<m::entry::fn##_fn> = math_rule::number;
-    INSIDE_UNITS_NUMBER_RULE(exp)
-    INSIDE_UNITS_NUMBER_RULE(exp2)
-    INSIDE_UNITS_NUMBER_RULE(log)
-    INSIDE_UNITS_NUMBER_RULE(log2)
-    INSIDE_UNITS_NUMBER_RULE(log10)
-    INSIDE_UNITS_NUMBER_RULE(sinh)
-    INSIDE_UNITS_NUMBER_RULE(cosh)
-    INSIDE_UNITS_NUMBER_RULE(tanh)
-    INSIDE_UNITS_NUMBER_RULE(asinh)
-    INSIDE_UNITS_NUMBER_RULE(acosh)
-    INSIDE_UNITS_NUMBER_RULE(atanh)
-    INSIDE_UNITS_NUMBER_RULE(pow)
-#undef INSIDE_UNITS_NUMBER_RULE
+#define INSIDE_UNITS_RULE(F, rule)                         \
+  template <>                                              \
+  inline constexpr math_rule rule_of<F> = math_rule::rule;
+    INSIDE_UNITS_RULE(m::abs_fn, same)
+    INSIDE_UNITS_RULE(m::floor_fn, same)
+    INSIDE_UNITS_RULE(m::ceil_fn, same)
+    INSIDE_UNITS_RULE(m::round_fn, same)
+    INSIDE_UNITS_RULE(m::trunc_fn, same)
+    INSIDE_UNITS_RULE(m::entry::sqrt_fn, root2)
+    INSIDE_UNITS_RULE(m::entry::cbrt_fn, root3)
+    INSIDE_UNITS_RULE(m::entry::sin_fn, trig)
+    INSIDE_UNITS_RULE(m::entry::cos_fn, trig)
+    INSIDE_UNITS_RULE(m::entry::tan_fn, tan)
+    INSIDE_UNITS_RULE(m::entry::asin_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::acos_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::atan_fn, arc)
+    INSIDE_UNITS_RULE(m::entry::atan2_fn, arc2)
+    INSIDE_UNITS_RULE(m::entry::hypot_fn, common)
+    INSIDE_UNITS_RULE(m::gcd_fn, common)
+    INSIDE_UNITS_RULE(m::lcm_fn, common)
+    INSIDE_UNITS_RULE(m::entry::exp_fn, number)
+    INSIDE_UNITS_RULE(m::entry::exp2_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log2_fn, number)
+    INSIDE_UNITS_RULE(m::entry::log10_fn, number)
+    INSIDE_UNITS_RULE(m::entry::sinh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::cosh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::tanh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::asinh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::acosh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::atanh_fn, number)
+    INSIDE_UNITS_RULE(m::entry::pow_fn, number)
+#undef INSIDE_UNITS_RULE
     template <auto B>
     inline constexpr math_rule rule_of<m::entry::pow_base_fn<B>> = math_rule::number;
 
@@ -1055,22 +1038,16 @@ namespace ins::math::detail
 namespace ins::math
 {
   // atan2, hypot, gcd and lcm of two quantities that do not add (another dimension or kind, no common unit).
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void atan2(const QA&, const QB&) = delete (
-    "units: atan2 takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void hypot(const QA&, const QB&) = delete (
-    "units: hypot takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void gcd(const QA&, const QB&) = delete (
-    "units: gcd takes two quantities that add - one dimension and kind, a common unit");
-  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>
-    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())
-  void lcm(const QA&, const QB&) = delete (
-    "units: lcm takes two quantities that add - one dimension and kind, a common unit");
+#define INSIDE_UNITS_COMMON_DELETED(fn)                                                                       \
+  template <auto... Spec, ins::quantity_like QA, ins::quantity_like QB>                                       \
+    requires(ins::detail::sum_diagnosed<QA::reference, QB::reference>())                                      \
+  void fn(const QA&, const QB&) = delete ("units: " #fn " takes two quantities that add - one dimension and " \
+                                          "kind, a common unit");
+  INSIDE_UNITS_COMMON_DELETED(atan2)
+  INSIDE_UNITS_COMMON_DELETED(hypot)
+  INSIDE_UNITS_COMMON_DELETED(gcd)
+  INSIDE_UNITS_COMMON_DELETED(lcm)
+#undef INSIDE_UNITS_COMMON_DELETED
 } // namespace ins::math
 
 // exp of multivectors (units/detail/geoalg_exp.hpp).

@@ -59,17 +59,15 @@ namespace ins
     // A quantity's constructors split the same way (constexpr and consteval), so that a function one level above
     // them (a point's constructor, a wrapper of one's own) becomes consteval one level only: GCC 16 links a
     // two-level escalation through inside's consteval store only now and then (it calls a function it never emits).
-    template <class Rep, class N>
+    // (With a one-shot policy Pol, the store under it.)
+    template <class Rep, class N, class... Pol>
     consteval bool runtime_store()
     {
       using A = std::remove_cvref_t<N>;
-      return insidable<A> || store_proven<Rep, A>;
-    }
-    template <class Rep, class N, class Pol>
-    consteval bool runtime_store_with()
-    {
-      using A = std::remove_cvref_t<N>;
-      return insidable<A> || store_proven_with<Rep, A, Pol>;
+      if constexpr (sizeof...(Pol) == 0)
+        return insidable<A> || store_proven<Rep, A>;
+      else
+        return insidable<A> || store_proven_with<Rep, A, Pol...[0]>;
     }
   } // namespace detail
 
@@ -276,6 +274,15 @@ namespace ins
       else
         return Rep(number_from_tag<Q, Tag>(t));
     }
+    // Q{v, u} and Q{v, u, pol} that store at run time (Runtime) or only while compiling (runtime_store):
+    // v in Q's unit, or an inside in another (tag_store); a plain number in another unit, onto Rep's twin there.
+    template <class Q, class V, class Tag, bool Runtime, class... Pol>
+    concept tag_store =
+      number_in_tag<Q, V, Tag> && std::constructible_from<typename Q::rep, number_from_tag_t<Q, V, Tag>, Pol...>
+      && runtime_store<typename Q::rep, number_from_tag_t<Q, V, Tag>, Pol...>() == Runtime;
+    template <class Q, class V, class Tag, bool Runtime, class... Pol>
+    concept twin_store = raw_in_twin<Q, V, Tag> && std::constructible_from<twin_t<Q, Tag>, V, Pol...>
+                      && runtime_store<twin_t<Q, Tag>, V, Pol...>() == Runtime;
     // A unit of another quantity than Q's.
     template <class Q, class Tag>
     concept foreign_unit_tag = is_reference_tag_v<std::remove_cvref_t<Tag>> && !unit_tag_of<Q, Tag>;
@@ -347,42 +354,21 @@ namespace ins
 
     // The op of a store back into Rep that Rep deletes because the grids cannot prove it
     // (its on_error(ec) form, which reports, compiles).
-    struct plus_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n += v; }
-      {
-        n += v;
-      }
-    };
-    struct minus_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n -= v; }
-      {
-        n -= v;
-      }
-    };
-    struct times_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n *= v; }
-      {
-        n *= v;
-      }
-    };
-    struct divide_assign
-    {
-      template <class N, class V>
-      constexpr void operator()(N&& n, const V& v) const
-        requires requires { n /= v; }
-      {
-        n /= v;
-      }
-    };
+#define INSIDE_UNITS_ASSIGN_OP(name, op)               \
+  struct name                                          \
+  {                                                    \
+    template <class N, class V>                        \
+    constexpr void operator()(N&& n, const V& v) const \
+      requires requires { n op v; }                    \
+    {                                                  \
+      n op v;                                          \
+    }                                                  \
+  };
+    INSIDE_UNITS_ASSIGN_OP(plus_assign, +=)
+    INSIDE_UNITS_ASSIGN_OP(minus_assign, -=)
+    INSIDE_UNITS_ASSIGN_OP(times_assign, *=)
+    INSIDE_UNITS_ASSIGN_OP(divide_assign, /=)
+#undef INSIDE_UNITS_ASSIGN_OP
     template <class Rep, class V, class Op>
     concept needs_channel = !std::invocable<Op, Rep&, const V&>
                          && requires(Rep& n, error& ec)
@@ -391,6 +377,48 @@ namespace ins
                             };
     template <class Rep>
     concept step_needs_channel = insidable<Rep> && notch_of<Rep> != 0 && !requires(Rep& n) { ++n; };
+
+    // The compound ops of a quantity and of its action ref (the quantity undefines the macro): the number
+    // target (of type Num) op= the other quantity's number in this unit (+=, -=), or an inside or a builtin integer
+    // (*=, /=), as on an inside (q.on_error(ec) *= 2); then self.
+#define INSIDE_UNITS_COMPOUND(Self, Num, target, self)                              \
+  template <::ins::quantity_like QR2>                                               \
+    requires detail::rescalable_into<QR2, R>                                        \
+          && requires(Num& n, const detail::rescaled_into_t<QR2, R>& v) { n += v; } \
+  constexpr Self& operator+=(const QR2& q)                                          \
+  {                                                                                 \
+    target += detail::number_in_unit<R.unit()>(q);                                  \
+    return self;                                                                    \
+  }                                                                                 \
+  template <::ins::quantity_like QR2>                                               \
+    requires detail::rescalable_into<QR2, R>                                        \
+          && requires(Num& n, const detail::rescaled_into_t<QR2, R>& v) { n -= v; } \
+  constexpr Self& operator-=(const QR2& q)                                          \
+  {                                                                                 \
+    target -= detail::number_in_unit<R.unit()>(q);                                  \
+    return self;                                                                    \
+  }                                                                                 \
+  template <insidable V>                                                            \
+    requires requires(Num& n, const V& v) { n *= v; }                               \
+  constexpr Self& operator*=(const V& v)                                            \
+  {                                                                                 \
+    target *= v;                                                                    \
+    return self;                                                                    \
+  }                                                                                 \
+  template <::ins::detail::step_integer N>                                          \
+    requires requires(Num& n, N k) { n *= k; }                                      \
+  constexpr Self& operator*=(N k)                                                   \
+  {                                                                                 \
+    target *= k;                                                                    \
+    return self;                                                                    \
+  }                                                                                 \
+  template <insidable V>                                                            \
+    requires requires(Num& n, const V& v) { n /= v; }                               \
+  constexpr Self& operator/=(const V& v)                                            \
+  {                                                                                 \
+    target /= v;                                                                    \
+    return self;                                                                    \
+  }
 
     template <class Q, class Ref>
     struct quantity_action_ref
@@ -406,42 +434,7 @@ namespace ins
         NumRef = number_in_unit<R.unit()>(q);
         return Self;
       }
-      template <quantity_like QR2>
-        requires rescalable_into<QR2, R> && requires(Ref& r, const rescaled_into_t<QR2, R>& v) { r += v; }
-      constexpr Q& operator+=(const QR2& q)
-      {
-        NumRef += number_in_unit<R.unit()>(q);
-        return Self;
-      }
-      template <quantity_like QR2>
-        requires rescalable_into<QR2, R> && requires(Ref& r, const rescaled_into_t<QR2, R>& v) { r -= v; }
-      constexpr Q& operator-=(const QR2& q)
-      {
-        NumRef -= number_in_unit<R.unit()>(q);
-        return Self;
-      }
-      template <insidable V>
-        requires requires(Ref& r, const V& v) { r *= v; }
-      constexpr Q& operator*=(const V& v)
-      {
-        NumRef *= v;
-        return Self;
-      }
-      // (A builtin integer scales as on an inside: q.on_error(ec) *= 2.)
-      template <ins::detail::step_integer N>
-        requires requires(Ref& r, N n) { r *= n; }
-      constexpr Q& operator*=(N n)
-      {
-        NumRef *= n;
-        return Self;
-      }
-      template <insidable V>
-        requires requires(Ref& r, const V& v) { r /= v; }
-      constexpr Q& operator/=(const V& v)
-      {
-        NumRef /= v;
-        return Self;
-      }
+      INSIDE_UNITS_COMPOUND(Q, Ref, NumRef, Self)
     };
     template <class Q, class Ref>
     constexpr auto make_action_ref(Q& q, Ref&& r)
@@ -510,38 +503,22 @@ namespace ins
     // From a number and its unit: id<"[0..100] [m]">{42, si::metre} is 42 m,
     // stored under Rep's policy.
     // An inside in another unit of the same quantity converts exactly first: Q{n, si::kilo(si::metre)}.
+    // A one-shot policy for this store, as for an inside:
+    // a flag or make_policy<F>(ec) (Q{v, si::metre, clamp}, Q{q, round_floor}).
     // (Each store twice: constexpr where it runs at run time, consteval where only a constant can make it,
     // detail::runtime_store.)
-    template <class V, class Tag>
-      requires detail::number_in_tag<id, V, Tag>
-            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>>
-            && (detail::runtime_store<Rep, detail::number_from_tag_t<id, V, Tag>>())
-    constexpr id(V&& v, Tag)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag>
-      requires detail::number_in_tag<id, V, Tag>
-            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>>
-            && (!detail::runtime_store<Rep, detail::number_from_tag_t<id, V, Tag>>())
-    consteval id(V&& v, Tag)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)))) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::tag_store<id, V, Tag, true, Pol...>
+    constexpr id(V&& v, Tag, Pol&&... pol)
+      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol)...)) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::tag_store<id, V, Tag, false, Pol...>
+    consteval id(V&& v, Tag, Pol&&... pol)
+      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol)...)) {}
     // A value computed while compiling, std::cw<v>: Q{std::cw<v>, u} as Q{point, u}, while compiling.
     template <ins::detail::constant_number C, class Tag, class... Pol>
       requires(sizeof...(Pol) <= 1) && std::constructible_from<id, ins::detail::point_of_t<C>, Tag, Pol...>
     consteval id(C, Tag u, Pol&&... pol) : id(ins::detail::point_of_t<C>{}, u, std::forward<Pol>(pol)...) {}
-    // A one-shot policy for this store, as for an inside:
-    // a flag or make_policy<F>(ec) (Q{v, si::metre, clamp}, Q{q, round_floor}).
-    template <class V, class Tag, ins::detail::one_shot_policy Pol>
-      requires detail::number_in_tag<id, V, Tag>
-            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-            && (detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
-    constexpr id(V&& v, Tag, Pol&& pol)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
-    template <class V, class Tag, ins::detail::one_shot_policy Pol>
-      requires detail::number_in_tag<id, V, Tag>
-            && std::constructible_from<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>
-            && (!detail::runtime_store_with<Rep, detail::number_from_tag_t<id, V, Tag>, Pol>())
-    consteval id(V&& v, Tag, Pol&& pol)
-      : holder(Rep(detail::number_from_tag<id, Tag>(std::forward<V>(v)), std::forward<Pol>(pol))) {}
     // x a quantity, converted to R's unit exactly first.
     template <class X, ins::detail::one_shot_policy Pol>
       requires detail::castable_from<id, X>
@@ -559,32 +536,14 @@ namespace ins
     id(V&&, Pol&&) = delete ("units: a number alone has no unit - write Q{v, si::metre, clamp}");
     // A plain number in another unit of the quantity:
     // minutes{90, si::second} is stored once, onto Rep's grid in seconds, and converts exactly.
-    template <class V, class Tag>
-      requires detail::raw_in_twin<id, V, Tag>
-            && std::constructible_from<detail::twin_t<id, Tag>, V>
-            && (detail::runtime_store<detail::twin_t<id, Tag>, V>())
-    constexpr id(V&& v, Tag)
-      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag>
-      requires detail::raw_in_twin<id, V, Tag>
-            && std::constructible_from<detail::twin_t<id, Tag>, V>
-            && (!detail::runtime_store<detail::twin_t<id, Tag>, V>())
-    consteval id(V&& v, Tag)
-      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v)))) {}
-    template <class V, class Tag, ins::detail::one_shot_policy Pol>
-      requires detail::raw_in_twin<id, V, Tag>
-            && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-            && (detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
-    constexpr id(V&& v, Tag, Pol&& pol)
-      : holder(detail::from_twin<id, Tag>(
-          detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
-    template <class V, class Tag, ins::detail::one_shot_policy Pol>
-      requires detail::raw_in_twin<id, V, Tag>
-            && std::constructible_from<detail::twin_t<id, Tag>, V, Pol>
-            && (!detail::runtime_store_with<detail::twin_t<id, Tag>, V, Pol>())
-    consteval id(V&& v, Tag, Pol&& pol)
-      : holder(detail::from_twin<id, Tag>(
-          detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)))) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::twin_store<id, V, Tag, true, Pol...>
+    constexpr id(V&& v, Tag, Pol&&... pol)
+      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)...))) {}
+    template <class V, class Tag, ins::detail::one_shot_policy... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::twin_store<id, V, Tag, false, Pol...>
+    consteval id(V&& v, Tag, Pol&&... pol)
+      : holder(detail::from_twin<id, Tag>(detail::twin_t<id, Tag>(std::forward<V>(v), std::forward<Pol>(pol)...))) {}
     template <class V, class Tag, class... Pol>
       requires detail::foreign_unit_tag<id, Tag>
     id(V&&, Tag, Pol&&...) = delete ("units: Q{v, u} - u is a unit of another quantity than Q's");
@@ -677,46 +636,10 @@ namespace ins
     [[nodiscard]] constexpr auto operator+() const { return detail::make_quantity<R>(+Value); }
     [[nodiscard]] constexpr auto operator-() const { return detail::make_quantity<R>(-Value); }
 
-    // Compound assignment keeps the type: the number is stored back under Rep's policy (checked by default).
-    template <ins::quantity_like QR2>
-      requires detail::rescalable_into<QR2, R>
-            && requires(Rep& n, const detail::rescaled_into_t<QR2, R>& r) { n += r; }
-    constexpr id& operator+=(const QR2& q)
-    {
-      Value += detail::number_in_unit<R.unit()>(q);
-      return *this;
-    }
-    template <ins::quantity_like QR2>
-      requires detail::rescalable_into<QR2, R>
-            && requires(Rep& n, const detail::rescaled_into_t<QR2, R>& r) { n -= r; }
-    constexpr id& operator-=(const QR2& q)
-    {
-      Value -= detail::number_in_unit<R.unit()>(q);
-      return *this;
-    }
-    template <insidable V>
-      requires requires(Rep& n, const V& v) { n *= v; }
-    constexpr id& operator*=(const V& v)
-    {
-      Value *= v;
-      return *this;
-    }
-    // A builtin integer scales the number as on an inside (q *= 2):
-    // the result is stored back by the number's rules.
-    template <ins::detail::step_integer N>
-      requires requires(Rep& r, N n) { r *= n; }
-    constexpr id& operator*=(N n)
-    {
-      Value *= n;
-      return *this;
-    }
-    template <insidable V>
-      requires requires(Rep& n, const V& v) { n /= v; }
-    constexpr id& operator/=(const V& v)
-    {
-      Value /= v;
-      return *this;
-    }
+    // Compound assignment keeps the type: the number is stored back under Rep's policy (checked by default);
+    // a builtin integer scales the number as on an inside (q *= 2).
+    INSIDE_UNITS_COMPOUND(id, Rep, Value, *this)
+#undef INSIDE_UNITS_COMPOUND
 
     // A compound assignment whose result the grids cannot prove to fit Rep
     // (Rep's own op is deleted, its on_error(ec) form is not) is deleted with the fix, as on an inside.
@@ -769,18 +692,10 @@ namespace ins
 #define INSIDE_UNITS_WHY_step                                                                                      \
   "units: ++ and -- may step out of this quantity's number - use a clamp or wrap number, q.on_error(ec) += step, " \
   "or iterate with a cursor"
-    id& operator++()
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
-    id& operator--()
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
-    id operator++(int)
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
-    id operator--(int)
-      requires detail::step_needs_channel<Rep>
-    = delete (INSIDE_UNITS_WHY_step);
+    id& operator++() requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
+    id& operator--() requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
+    id  operator++(int) requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
+    id  operator--(int) requires detail::step_needs_channel<Rep> = delete (INSIDE_UNITS_WHY_step);
 #undef INSIDE_UNITS_WHY_step
 
     // *t of a quantity cursor (cursor<Q, Step>):
@@ -851,19 +766,6 @@ namespace ins
     constexpr id(from_number, V&& v) : holder(Rep(std::forward<V>(v))) {}
   };
 
-  // A value with its quantity type: "42 [1..100) [km/h]"_q is 42 km/h of type id<"[1..99] [km/h]">, the number
-  // in the type's unit, stored while compiling as Q{point, unit} stores it; "42 [km/h]"_q is the point 42 km/h.
-  // (Without a unit, the literal is an inside's: inside/detail/core.hpp.)
-  inline namespace literals
-  {
-    template <detail::value_text T>
-      requires detail::unit_key<T.Key>
-    consteval auto operator""_q()
-    {
-      return id<T.Key>{ins::detail::point_v<T.Value>, reference_t<detail::key_reference<T.Key>>{}};
-    }
-  } // namespace literals
-
   // A quantity chains through inside's expected-lift operators:
   // a division by a grid holding 0 and the rest of the expression stay one std::expected.
 } // namespace ins
@@ -892,14 +794,13 @@ namespace ins
 {
 
   // Construction: number * unit, number * kind[unit]. A raw scalar has no grid.
-  template <insidable V, class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <insidable V, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator*(const V& v, Tag t)
   {
     return detail::make_quantity<reference_of(t)>(v);
   }
-  template <class N, class Tag>
-    requires detail::is_reference_tag_v<Tag> && std::is_arithmetic_v<N>
+  template <class N, detail::reference_tag Tag>
+    requires std::is_arithmetic_v<N>
   void operator*(N, Tag)
     = delete ("units: a raw number has no grid - write 42_q * unit, or Q{42, unit} into a quantity type Q");
   // number / unit: 5 / s.
@@ -911,45 +812,45 @@ namespace ins
 
   // A magnitude scales a quantity's unit, not its number: pi * q is q in [π·unit], exact and free
   // (π is never rounded; value_cast to a plain unit rounds it once, units/math.hpp). q / pi likewise.
+  // A magnitude times a number: the number in the scaled unit one ([π]), so pi * 2_q * si::second is 2 in [π s].
   namespace detail
   {
-    consteval reference scaled_reference(const reference& r, const magnitude& m)
+    template <magnitude M, quantity_like QR>
+    constexpr auto scaled_quantity(const QR& q)
     {
-      return r.with_unit(unit_scaled(r.unit(), m));
+      constexpr ins::reference R{QR::reference.with_unit(unit_scaled(QR::reference.unit(), M))};
+      return quantity_access::make<id<quantity_key<R, typename QR::rep>>>(value_of(q));
+    }
+    template <magnitude M, insidable V>
+    constexpr auto scaled_number(const V& v)
+    {
+      return quantity_access::make<id<quantity_key<reference_of(unit_scaled(unit_value{}, M)), V>>>(v);
     }
   } // namespace detail
   template <magnitude M, quantity_like QR>
   [[nodiscard]] constexpr auto operator*(mag_t<M>, const QR& q)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return detail::quantity_access::make<id<quantity_key<detail::scaled_reference(R, M), V>>>(ins::detail::value_of(q));
+    return detail::scaled_quantity<M>(q);
   }
   template <quantity_like QR, magnitude M>
   [[nodiscard]] constexpr auto operator*(const QR& q, mag_t<M>)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return detail::quantity_access::make<id<quantity_key<detail::scaled_reference(R, M), V>>>(ins::detail::value_of(q));
-  }
-  // A magnitude times a number: the number in the scaled unit one ([π]), so pi * 2_q * si::second is 2 in [π s].
-  template <magnitude M, insidable V>
-  [[nodiscard]] constexpr auto operator*(mag_t<M>, const V& v)
-  {
-    return detail::quantity_access::make<id<quantity_key<reference_of(detail::unit_scaled(unit_value{}, M)), V>>>(v);
-  }
-  template <insidable V, magnitude M>
-  [[nodiscard]] constexpr auto operator*(const V& v, mag_t<M>)
-  {
-    return detail::quantity_access::make<id<quantity_key<reference_of(detail::unit_scaled(unit_value{}, M)), V>>>(v);
+    return detail::scaled_quantity<M>(q);
   }
   template <quantity_like QR, magnitude M>
   [[nodiscard]] constexpr auto operator/(const QR& q, mag_t<M>)
   {
-    constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
-    return detail::quantity_access::make<id<quantity_key<detail::scaled_reference(R, magnitude{} / M), V>>>(
-      ins::detail::value_of(q));
+    return detail::scaled_quantity<magnitude{} / M>(q);
+  }
+  template <magnitude M, insidable V>
+  [[nodiscard]] constexpr auto operator*(mag_t<M>, const V& v)
+  {
+    return detail::scaled_number<M>(v);
+  }
+  template <insidable V, magnitude M>
+  [[nodiscard]] constexpr auto operator*(const V& v, mag_t<M>)
+  {
+    return detail::scaled_number<M>(v);
   }
 
   // Arithmetic
@@ -1026,70 +927,49 @@ namespace ins
     {
       return number_in_unit<sum_reference<A, B>().unit()>(q);
     }
+    // f of a's and b's numbers in their common unit; common_quantity: as a quantity of their sum's reference.
+    template <class QA, class QB, class F>
+    constexpr auto in_common(const QA& a, const QB& b, F f)
+    {
+      constexpr reference A{QA::reference}, B{QB::reference};
+      return f(in_common_unit<A, B>(a), in_common_unit<A, B>(b));
+    }
+    template <class QA, class QB, class F>
+    constexpr auto common_quantity(const QA& a, const QB& b, F f)
+    {
+      return make_quantity<sum_reference<QA::reference, QB::reference>()>(in_common(a, b, f));
+    }
   } // namespace detail
 
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '+'>
-  [[nodiscard]] constexpr auto operator+(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(detail::in_common_unit<A, B>(a) + detail::in_common_unit<A, B>(b));
+#define INSIDE_UNITS_SUM_OP(op, Op, as)                                           \
+  template <quantity_like QA, quantity_like QB>                                   \
+    requires detail::summable<QA, QB, Op>                                         \
+  [[nodiscard]] constexpr auto operator op(const QA& a, const QB& b)              \
+  {                                                                               \
+    return detail::as(a, b, [](const auto& x, const auto& y) { return x op y; }); \
   }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '-'>
-  [[nodiscard]] constexpr auto operator-(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(detail::in_common_unit<A, B>(a) - detail::in_common_unit<A, B>(b));
-  }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '%'>
-  [[nodiscard]] constexpr auto operator%(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(detail::in_common_unit<A, B>(a) % detail::in_common_unit<A, B>(b));
-  }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '='>
-  [[nodiscard]] constexpr bool operator==(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::in_common_unit<A, B>(a) == detail::in_common_unit<A, B>(b);
-  }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::summable<QA, QB, '<'>
-  [[nodiscard]] constexpr auto operator<=>(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::in_common_unit<A, B>(a) <=> detail::in_common_unit<A, B>(b);
-  }
+  INSIDE_UNITS_SUM_OP(+, '+', common_quantity)
+  INSIDE_UNITS_SUM_OP(-, '-', common_quantity)
+  INSIDE_UNITS_SUM_OP(%, '%', common_quantity)
+  INSIDE_UNITS_SUM_OP(==, '=', in_common)
+  INSIDE_UNITS_SUM_OP(<=>, '<', in_common)
+#undef INSIDE_UNITS_SUM_OP
 
   // A unit compares as one of itself, under the rule of two quantities: len == si::metre is len == 1 m,
   // q * inverse(q) == one; a plain number takes no unit. −u is the quantity −1 u: i * i == -one.
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>)
-          && requires(const X& x, Tag t) { x == 1_q * t; }
+  template <class X, detail::reference_tag Tag>
+    requires(!detail::is_reference_tag_v<X>) && requires(const X& x, Tag t) { x == 1_q * t; }
   [[nodiscard]] constexpr bool operator==(const X& x, Tag t)
   {
     return x == 1_q * t;
   }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>)
-          && requires(const X& x, Tag t) { x <=> 1_q * t; }
+  template <class X, detail::reference_tag Tag>
+    requires(!detail::is_reference_tag_v<X>) && requires(const X& x, Tag t) { x <=> 1_q * t; }
   [[nodiscard]] constexpr auto operator<=>(const X& x, Tag t)
   {
     return x <=> 1_q * t;
   }
-  template <class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator-(Tag t)
   {
     return -1_q * t;
@@ -1099,70 +979,52 @@ namespace ins
   // and u * x for a quantity, a point or a multivector x (a number times a unit stays the way to make a quantity):
   // jar += international::pound, divmod(t, si::hour), 3_q + x * x, e1 * v. An expected runs its own operators,
   // which apply these to its value.
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(const X& x, Tag t) { x + 1_q * t; }
-  [[nodiscard]] constexpr auto operator+(const X& x, Tag t)
+  namespace detail
   {
-    return x + 1_q * t;
+    template <class X, class Tag>
+    concept unit_operand = is_reference_tag_v<Tag> && !is_reference_tag_v<X> && !is_expected_v<X>;
+  } // namespace detail
+#define INSIDE_UNITS_UNIT_OP(op)                                                             \
+  template <class X, detail::reference_tag Tag>                                              \
+    requires detail::unit_operand<X, Tag> && requires(const X& x, Tag t) { x op (1_q * t); } \
+  [[nodiscard]] constexpr auto operator op(const X& x, Tag t)                                \
+  {                                                                                          \
+    return x op (1_q * t);                                                                   \
   }
-  template <class Tag, class X>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(Tag t, const X& x) { 1_q * t + x; }
-  [[nodiscard]] constexpr auto operator+(Tag t, const X& x)
-  {
-    return 1_q * t + x;
+#define INSIDE_UNITS_UNIT_OP_LEFT(op)                                                      \
+  template <detail::reference_tag Tag, class X>                                            \
+    requires detail::unit_operand<X, Tag> && requires(Tag t, const X& x) { 1_q * t op x; } \
+  [[nodiscard]] constexpr auto operator op(Tag t, const X& x)                              \
+  {                                                                                        \
+    return 1_q * t op x;                                                                   \
+  }                                                                                        \
+  template <detail::reference_tag A, detail::reference_tag B>                              \
+    requires requires(A a, B b) { 1_q * a op 1_q * b; }                                    \
+  [[nodiscard]] constexpr auto operator op(A a, B b)                                       \
+  {                                                                                        \
+    return 1_q * a op 1_q * b;                                                             \
   }
-  template <class A, class B>
-    requires detail::is_reference_tag_v<A> && detail::is_reference_tag_v<B>
-          && requires(A a, B b) { 1_q * a + 1_q * b; }
-  [[nodiscard]] constexpr auto operator+(A a, B b)
-  {
-    return 1_q * a + 1_q * b;
-  }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(const X& x, Tag t) { x - 1_q * t; }
-  [[nodiscard]] constexpr auto operator-(const X& x, Tag t)
-  {
-    return x - 1_q * t;
-  }
-  template <class Tag, class X>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(Tag t, const X& x) { 1_q * t - x; }
-  [[nodiscard]] constexpr auto operator-(Tag t, const X& x)
-  {
-    return 1_q * t - x;
-  }
-  template <class A, class B>
-    requires detail::is_reference_tag_v<A> && detail::is_reference_tag_v<B>
-          && requires(A a, B b) { 1_q * a - 1_q * b; }
-  [[nodiscard]] constexpr auto operator-(A a, B b)
-  {
-    return 1_q * a - 1_q * b;
-  }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && requires(X&& x, Tag t) { std::forward<X>(x) += 1_q * t; }
+  INSIDE_UNITS_UNIT_OP(+)
+  INSIDE_UNITS_UNIT_OP(-)
+  INSIDE_UNITS_UNIT_OP(%)
+  INSIDE_UNITS_UNIT_OP_LEFT(+)
+  INSIDE_UNITS_UNIT_OP_LEFT(-)
+#undef INSIDE_UNITS_UNIT_OP_LEFT
+#undef INSIDE_UNITS_UNIT_OP
+  template <class X, detail::reference_tag Tag>
+    requires requires(X&& x, Tag t) { std::forward<X>(x) += 1_q * t; }
   constexpr decltype(auto) operator+=(X&& x, Tag t) // an action ref too: q.on_wrap(f) += u
   {
     return std::forward<X>(x) += 1_q * t;
   }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && requires(X&& x, Tag t) { std::forward<X>(x) -= 1_q * t; }
+  template <class X, detail::reference_tag Tag>
+    requires requires(X&& x, Tag t) { std::forward<X>(x) -= 1_q * t; }
   constexpr decltype(auto) operator-=(X&& x, Tag t)
   {
     return std::forward<X>(x) -= 1_q * t;
   }
-  template <class X, class Tag>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
-          && requires(const X& x, Tag t) { x % (1_q * t); }
-  [[nodiscard]] constexpr auto operator%(const X& x, Tag t)
-  {
-    return x % (1_q * t);
-  }
-  template <class Tag, class X>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!insidable<X>)
-          && (!detail::is_expected_v<X>) && requires(Tag t, const X& x) { 1_q * t * x; }
+  template <detail::reference_tag Tag, class X>
+    requires detail::unit_operand<X, Tag> && (!insidable<X>) && requires(Tag t, const X& x) { 1_q * t * x; }
   [[nodiscard]] constexpr auto operator*(Tag t, const X& x)
   {
     return 1_q * t * x;
@@ -1174,28 +1036,19 @@ namespace ins
     requires detail::summable<QA, QB, '<'>
   [[nodiscard]] constexpr auto min(const QA& a, const QB& b)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::min(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b)));
+    return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::min(x, y); });
   }
   template <quantity_like QA, quantity_like QB>
     requires detail::summable<QA, QB, '<'>
   [[nodiscard]] constexpr auto max(const QA& a, const QB& b)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::max(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b)));
+    return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::max(x, y); });
   }
   template <quantity_like QA, quantity_like QB>
     requires detail::summable<QA, QB, '+'>
   [[nodiscard]] constexpr auto midpoint(const QA& a, const QB& b)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::midpoint(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b)));
+    return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::midpoint(x, y); });
   }
 
   // A sum, difference, remainder or comparison of two units that cannot meet:
@@ -1245,65 +1098,38 @@ namespace ins
   void operator-(const QA&, const V&) = delete (INSIDE_UNITS_WHY_GEOALG);
 #undef INSIDE_UNITS_WHY_ORDER
 
-  template <quantity_like QA, quantity_like QB>
-    requires detail::number_op<typename QA::rep, typename QB::rep, '*'>
-  [[nodiscard]] constexpr auto operator*(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::make_quantity<detail::product_reference<A, B, 1>()>(ins::detail::value_of(a)
-                                                                       * ins::detail::value_of(b));
+  // Products and quotients of quantities, and a quantity scaled by a dimensionless number (an inside):
+  // the free mul and div below (the units multiply, the number scales).
+#define INSIDE_UNITS_PRODUCT_OP(op, fn, Op)                            \
+  template <quantity_like QA, quantity_like QB>                        \
+    requires detail::number_op<typename QA::rep, typename QB::rep, Op> \
+  [[nodiscard]] constexpr auto operator op(const QA& a, const QB& b)   \
+  {                                                                    \
+    return fn(a, b);                                                   \
+  }                                                                    \
+  template <quantity_like QA, insidable V>                             \
+    requires detail::number_op<typename QA::rep, V, Op>                \
+  [[nodiscard]] constexpr auto operator op(const QA& a, const V& v)    \
+  {                                                                    \
+    return fn(a, v);                                                   \
+  }                                                                    \
+  template <insidable V, quantity_like QA>                             \
+    requires detail::number_op<V, typename QA::rep, Op>                \
+  [[nodiscard]] constexpr auto operator op(const V& v, const QA& a)    \
+  {                                                                    \
+    return fn(v, a);                                                   \
   }
-  template <quantity_like QA, quantity_like QB>
-    requires detail::number_op<typename QA::rep, typename QB::rep, '/'>
-  [[nodiscard]] constexpr auto operator/(const QA& a, const QB& b)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    return detail::make_quantity<detail::product_reference<A, B, -1>()>(ins::detail::value_of(a)
-                                                                        / ins::detail::value_of(b));
-  }
-
-  // A quantity scaled by a dimensionless number (an inside).
-  template <quantity_like QA, insidable V>
-    requires detail::number_op<typename QA::rep, V, '*'>
-  [[nodiscard]] constexpr auto operator*(const QA& a, const V& v)
-  {
-    constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<A>(ins::detail::value_of(a) * v);
-  }
-  template <insidable V, quantity_like QA>
-    requires detail::number_op<V, typename QA::rep, '*'>
-  [[nodiscard]] constexpr auto operator*(const V& v, const QA& a)
-  {
-    constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<A>(v * ins::detail::value_of(a));
-  }
-  template <quantity_like QA, insidable V>
-    requires detail::number_op<typename QA::rep, V, '/'>
-  [[nodiscard]] constexpr auto operator/(const QA& a, const V& v)
-  {
-    constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<A>(ins::detail::value_of(a) / v);
-  }
-  template <insidable V, quantity_like QA>
-    requires detail::number_op<V, typename QA::rep, '/'>
-  [[nodiscard]] constexpr auto operator/(const V& v, const QA& a)
-  {
-    constexpr ins::reference A{QA::reference};
-    constexpr reference R{detail::product_reference<reference::empty_product(), A, -1>()};
-    return detail::make_quantity<R>(v / ins::detail::value_of(a));
-  }
+  INSIDE_UNITS_PRODUCT_OP(*, mul, '*')
+  INSIDE_UNITS_PRODUCT_OP(/, div, '/')
+#undef INSIDE_UNITS_PRODUCT_OP
   // A quantity times a unit: (5 * m) / s.
-  template <quantity_like QA, class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <quantity_like QA, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator*(const QA& a, Tag t)
   {
     constexpr ins::reference A{QA::reference};
     return detail::make_quantity<detail::product_reference<A, reference_of(t), 1>()>(ins::detail::value_of(a));
   }
-  template <quantity_like QA, class Tag>
-    requires detail::is_reference_tag_v<Tag>
+  template <quantity_like QA, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator/(const QA& a, Tag t)
   {
     constexpr ins::reference A{QA::reference};
@@ -1502,14 +1328,14 @@ namespace ins
                                number_traits<Out>::ref>;
          }
       && rescalable<product_reference<as_quantity_t<A>::reference, as_quantity_t<B>::reference, E>().unit(),
-                    number_traits<Out>::ref.unit(),
+                    number_traits<Out>::unit,
                     typename as_quantity_t<A>::rep>;
     template <class Out, int E, class A>
     constexpr auto into_scaled(const A& a, const auto& b)
     {
       constexpr reference P{
         product_reference<as_quantity_t<A>::reference, std::remove_cvref_t<decltype(as_quantity(b))>::reference, E>()};
-      return rescale<conversion_factor<P.unit(), number_traits<Out>::ref.unit()>>(ins::detail::value_of(as_quantity(a)));
+      return rescale<conversion_factor<P.unit(), number_traits<Out>::unit>>(ins::detail::value_of(as_quantity(a)));
     }
     // The output of mul<C> / div<C> (E = ±1) of a and b:
     // C, a quantity type or a plain number for a dimensionless result;
@@ -1534,36 +1360,25 @@ namespace ins
   // mul<C>(a, b [, flag]) / div<C>(a, b [, flag]): a·b or a/b rounded once into C, a quantity type, or its number
   // (the unit is the product's; a plain number for a dimensionless result).
   // The unit factor is folded into the exact product: mul<usd>(eth, usd/eth).
-  template <class C, class A, class B, class... Fl>
-    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, 1, A, B>, 1, A, B>
-         && requires(const A& a, const B& b, const Fl&... f)
-            {
-              ins::mul<typename detail::number_traits<detail::named_product_t<C, 1, A, B>>::number>(
-                detail::into_scaled<detail::named_product_t<C, 1, A, B>, 1>(a, b),
-                ins::detail::value_of(detail::as_quantity(b)),
-                f...);
-            }
-  [[nodiscard]] constexpr auto mul(const A& a, const B& b, const Fl&... f)
-  {
-    using Out = detail::named_product_t<C, 1, A, B>;
-    return detail::wrap_out<Out>(ins::mul<typename detail::number_traits<Out>::number>(
-      detail::into_scaled<Out, 1>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));
+#define INSIDE_UNITS_NAMED_PRODUCT(fn, E)                                                                           \
+  template <class C, class A, class B, class... Fl>                                                                 \
+    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, E, A, B>, E, A, B> \
+         && requires(const A& a, const B& b, const Fl&... f)                                                        \
+            {                                                                                                       \
+              ins::fn<typename detail::number_traits<detail::named_product_t<C, E, A, B>>::number>(                 \
+                detail::into_scaled<detail::named_product_t<C, E, A, B>, E>(a, b),                                  \
+                ins::detail::value_of(detail::as_quantity(b)),                                                      \
+                f...);                                                                                              \
+            }                                                                                                       \
+  [[nodiscard]] constexpr auto fn(const A& a, const B& b, const Fl&... f)                                           \
+  {                                                                                                                 \
+    using Out = detail::named_product_t<C, E, A, B>;                                                                \
+    return detail::wrap_out<Out>(ins::fn<typename detail::number_traits<Out>::number>(                              \
+      detail::into_scaled<Out, E>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));                     \
   }
-  template <class C, class A, class B, class... Fl>
-    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, -1, A, B>, -1, A, B>
-         && requires(const A& a, const B& b, const Fl&... f)
-            {
-              ins::div<typename detail::number_traits<detail::named_product_t<C, -1, A, B>>::number>(
-                detail::into_scaled<detail::named_product_t<C, -1, A, B>, -1>(a, b),
-                ins::detail::value_of(detail::as_quantity(b)),
-                f...);
-            }
-  [[nodiscard]] constexpr auto div(const A& a, const B& b, const Fl&... f)
-  {
-    using Out = detail::named_product_t<C, -1, A, B>;
-    return detail::wrap_out<Out>(ins::div<typename detail::number_traits<Out>::number>(
-      detail::into_scaled<Out, -1>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));
-  }
+  INSIDE_UNITS_NAMED_PRODUCT(mul, 1)
+  INSIDE_UNITS_NAMED_PRODUCT(div, -1)
+#undef INSIDE_UNITS_NAMED_PRODUCT
 
   // add_all / mul_all with at least one quantity: the same folds as on inside.
   template <class First, class... Rest>
@@ -1595,34 +1410,20 @@ namespace ins
 
   // conversion_overflows<Q>(v, u) / conversion_rounds / conversion_loses: v, a number in unit u, against Q's grid
   // (an inside in another unit than Q's rescaled exactly first, as Q{v, u} does).
-  template <class Q, ins::detail::numeric A, class Tag>
-    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>
-  [[nodiscard]] constexpr bool conversion_overflows(A value, Tag) noexcept
-  {
-    return ins::conversion_overflows<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));
-  }
-  template <class Q, ins::detail::numeric A>
-    requires quantity_like<Q>
-  bool conversion_overflows(A)
-    = delete ("units: a number alone has no unit - write conversion_overflows<Q>(v, si::metre)");
-  template <class Q, ins::detail::numeric A, class Tag>
-    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>
-  [[nodiscard]] constexpr bool conversion_rounds(A value, Tag) noexcept
-  {
-    return ins::conversion_rounds<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));
-  }
-  template <class Q, ins::detail::numeric A>
-    requires quantity_like<Q>
-  bool conversion_rounds(A) = delete ("units: a number alone has no unit - write conversion_rounds<Q>(v, si::metre)");
-  template <class Q, ins::detail::numeric A, class Tag>
-    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>
-  [[nodiscard]] constexpr bool conversion_loses(A value, Tag) noexcept
-  {
-    return ins::conversion_loses<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));
-  }
-  template <class Q, ins::detail::numeric A>
-    requires quantity_like<Q>
-  bool conversion_loses(A) = delete ("units: a number alone has no unit - write conversion_loses<Q>(v, si::metre)");
+#define INSIDE_UNITS_CONVERSION_TEST(fn)                                                      \
+  template <class Q, ins::detail::numeric A, class Tag>                                       \
+    requires quantity_like<Q> && detail::number_in_tag<Q, A, Tag>                             \
+  [[nodiscard]] constexpr bool fn(A value, Tag) noexcept                                      \
+  {                                                                                           \
+    return ins::fn<typename Q::rep>(detail::number_from_tag<Q, Tag>(value));                  \
+  }                                                                                           \
+  template <class Q, ins::detail::numeric A>                                                  \
+    requires quantity_like<Q>                                                                 \
+  bool fn(A) = delete ("units: a number alone has no unit - write " #fn "<Q>(v, si::metre)");
+  INSIDE_UNITS_CONVERSION_TEST(conversion_overflows)
+  INSIDE_UNITS_CONVERSION_TEST(conversion_rounds)
+  INSIDE_UNITS_CONVERSION_TEST(conversion_loses)
+#undef INSIDE_UNITS_CONVERSION_TEST
 
   // exact_cast<Q>(q): q, a quantity converted to Q's unit exactly, stored into Q exactly:
   // Q, or std::expected<Q, error> where it can fail, as inside's exact_cast.
@@ -1653,10 +1454,7 @@ namespace ins
           && requires(const QA& a, const QB& b, T t) { a + (b - a) * t; }
   [[nodiscard]] constexpr auto lerp(const QA& a, const QB& b, const T& t)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::make_quantity<C>(ins::lerp(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b), t));
+    return detail::common_quantity(a, b, [&](const auto& x, const auto& y) { return ins::lerp(x, y, t); });
   }
 
   // divmod(a, b, args...) of two quantities of one dimension, in their common unit:
@@ -1685,15 +1483,12 @@ namespace ins
                       Args&&... args) { ins::divmod(x, y, std::forward<Args>(args)...); }
   [[nodiscard]] constexpr auto divmod(const QA& a, const QB& b, Args&&... args)
   {
-    constexpr ins::reference A{QA::reference};
-    constexpr ins::reference B{QB::reference};
-    constexpr reference C{detail::sum_reference<A, B>()};
-    return detail::quantity_divmod<C>(
-      ins::divmod(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b), std::forward<Args>(args)...));
+    return detail::quantity_divmod<detail::sum_reference<QA::reference, QB::reference>()>(detail::in_common(
+      a, b, [&](const auto& x, const auto& y) { return ins::divmod(x, y, std::forward<Args>(args)...); }));
   }
   // By a unit, one of itself: divmod(t, si::hour).
-  template <class X, class Tag, class... Args>
-    requires detail::is_reference_tag_v<Tag> && (!detail::is_reference_tag_v<X>) && (!detail::is_expected_v<X>)
+  template <class X, detail::reference_tag Tag, class... Args>
+    requires detail::unit_operand<X, Tag>
           && requires(const X& x, Tag t, Args&&... args) { divmod(x, 1_q * t, std::forward<Args>(args)...); }
   [[nodiscard]] constexpr auto divmod(const X& x, Tag t, Args&&... args)
   {
@@ -1703,18 +1498,15 @@ namespace ins
   // add / sub / mod(a, b, args...) of two quantities of one kind, in their common unit as + takes it,
   // and mul / div of two quantities (units multiply) or of a quantity and a number (the number scales):
   // inside's free arithmetic on the numbers, with its per-call policy, flag or error&.
-#define INSIDE_UNITS_SUM_FN(name)                                                                                \
-  template <quantity_like QA, quantity_like QB, class... Args>                                                   \
-    requires detail::common_rescalable<QA, QB>                                                                   \
-          && requires(const detail::common_number_t<QA, QB>& x, const detail::common_number_t<QB, QA>& y,         \
-                      Args&&... args) { ins::name(x, y, std::forward<Args>(args)...); }                          \
-  [[nodiscard]] constexpr auto name(const QA& a, const QB& b, Args&&... args)                                    \
-  {                                                                                                              \
-    constexpr ins::reference A{QA::reference};                                                                   \
-    constexpr ins::reference B{QB::reference};                                                                   \
-    constexpr reference      C{detail::sum_reference<A, B>()};                                                   \
-    return detail::make_quantity<C>(                                                                             \
-      ins::name(detail::in_common_unit<A, B>(a), detail::in_common_unit<A, B>(b), std::forward<Args>(args)...)); \
+#define INSIDE_UNITS_SUM_FN(name)                                                                         \
+  template <quantity_like QA, quantity_like QB, class... Args>                                            \
+    requires detail::common_rescalable<QA, QB>                                                            \
+          && requires(const detail::common_number_t<QA, QB>& x, const detail::common_number_t<QB, QA>& y, \
+                      Args&&... args) { ins::name(x, y, std::forward<Args>(args)...); }                   \
+  [[nodiscard]] constexpr auto name(const QA& a, const QB& b, Args&&... args)                             \
+  {                                                                                                       \
+    return detail::common_quantity(                                                                       \
+      a, b, [&](const auto& x, const auto& y) { return ins::name(x, y, std::forward<Args>(args)...); });  \
   }
   INSIDE_UNITS_SUM_FN(add)
   INSIDE_UNITS_SUM_FN(sub)

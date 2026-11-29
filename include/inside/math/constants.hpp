@@ -408,36 +408,21 @@ namespace ins::math
   };
 
   // x op c: c as the point x's resolution needs (see the top of the file).
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator*(const X& x, constant<Id>)
-  {
-    return x * ins::detail::point_v<detail::constants::product_point<Id, X>>;
+#define INSIDE_CONSTANT_OP(op, point)                                  \
+  template <insidable X, detail::constant_id Id>                       \
+  [[nodiscard]] constexpr auto operator op(const X& x, constant<Id>)   \
+  {                                                                    \
+    return x op ins::detail::point_v<detail::constants::point<Id, X>>; \
+  }                                                                    \
+  template <insidable X, detail::constant_id Id>                       \
+  [[nodiscard]] constexpr auto operator op(constant<Id>, const X& x)   \
+  {                                                                    \
+    return ins::detail::point_v<detail::constants::point<Id, X>> op x; \
   }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator*(constant<Id>, const X& x)
-  {
-    return ins::detail::point_v<detail::constants::product_point<Id, X>> * x;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator+(const X& x, constant<Id>)
-  {
-    return x + ins::detail::point_v<detail::constants::sum_point<Id, X>>;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator+(constant<Id>, const X& x)
-  {
-    return ins::detail::point_v<detail::constants::sum_point<Id, X>> + x;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator-(const X& x, constant<Id>)
-  {
-    return x - ins::detail::point_v<detail::constants::sum_point<Id, X>>;
-  }
-  template <insidable X, detail::constant_id Id>
-  [[nodiscard]] constexpr auto operator-(constant<Id>, const X& x)
-  {
-    return ins::detail::point_v<detail::constants::sum_point<Id, X>> - x;
-  }
+  INSIDE_CONSTANT_OP(*, product_point)
+  INSIDE_CONSTANT_OP(+, sum_point)
+  INSIDE_CONSTANT_OP(-, sum_point)
+#undef INSIDE_CONSTANT_OP
   template <insidable X, detail::constant_id Id>
   [[nodiscard]] constexpr auto operator/(const X& x, constant<Id>)
   {
