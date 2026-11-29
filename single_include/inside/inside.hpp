@@ -11232,8 +11232,7 @@ namespace ins::detail
       using G = grid_number;
       const G one{unit_value}, zero{0};
       const G a_lo{lower_of<L>}, a_hi{upper_of<L>}, b_lo{lower_of<R>}, b_hi{upper_of<R>};
-      const G b_max{abs(b_lo) > abs(b_hi) ? abs(b_lo) : abs(b_hi)};
-      const G a_max{abs(a_lo) > abs(a_hi) ? abs(a_lo) : abs(a_hi)};
+      const G b_max{abs_bound<R>}, a_max{abs_bound<L>};
       auto lesser = [](const G& x, const G& y) { return x < y ? x : y; };
       G lo{zero}, hi{zero};
       switch (rmode)
@@ -11327,7 +11326,11 @@ namespace ins::detail
       using I = wide_sint<exact_limbs<L, R, result>>;
       const I b{value_in_units<I, grid_number{1}>(rhs)}; // integer values: no division
       const I a{value_in_units<I, grid_number{1}>(lhs)};
-      return exact_result<result>(wide_rational<exact_limbs<L, R, result>>{a - rounded_div<rmode>(a, b) * b, I{1}});
+      const I r{a - rounded_div<rmode>(a, b) * b};
+      if constexpr (notch_of<result> == 1 && anchored<result>) // the value is the index: no fraction to reduce
+        return from_value_index<result>(r);
+      else
+        return exact_result<result>(wide_rational<exact_limbs<L, R, result>>{r, I{1}});
     }
     else
     {
