@@ -81,11 +81,7 @@ namespace ins
     constexpr grid_number(const detail::rational& r)
       : grid_number(detail::big_rational{detail::big_int::of_limb(r.Num, r.Den < 0),
                                          detail::big_int{detail::abs_den(r.Den)}}) {}
-    // Anything else that converts to the 64-bit rational (an inside: -1.2_q) takes that one conversion,
-    // so it can be a grid limit.
-    template <class T>
-      requires(std::is_class_v<T> && !std::same_as<T, detail::rational> && !std::same_as<T, grid_number>
-               && !std::same_as<T, detail::big_rational> && std::convertible_to<const T&, detail::rational>)
+    template <detail::rational_convertible T>
     constexpr grid_number(const T& v) : grid_number(detail::rational(v)) {}
     constexpr grid_number(std::floating_point auto d) : grid_number(detail::big_rational{d}) {} // exact
     constexpr grid_number(const detail::big_rational& b)

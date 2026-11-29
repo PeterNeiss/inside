@@ -273,16 +273,7 @@ namespace ins::math::detail::engine
       const double unit_value{::ins::detail::ldexp(1.0, S)};
       const I      t  {div_q(nu.Value, de.Value, S)};
       const double at {(an + en) / (ad - ed)};
-      double       err{((en + at * ed) / (ad - ed) * unit_value + 2) * (1 + 0x1p-40) + 1};
-      int          sh{0};
-      while (!(err < 0x1p62))
-      {
-        err *= 0.5;
-        ++sh;
-      }
-      if (sh == 0)
-        return approx<K>{t, S, static_cast<std::uint64_t>(err)};
-      return approx<K>{round_shift(t, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+      return approx_within(t, S, ((en + at * ed) / (ad - ed) * unit_value + 2) * (1 + 0x1p-40) + 1);
     }
   };
 } // namespace ins::math::detail::engine

@@ -227,20 +227,22 @@ namespace ins
     // and the twin converts exactly.
     using ins::detail::is_expected_v;
 
+    // A tag's reference and unit (Tag may carry cvref).
     template <class Tag>
-    inline constexpr reference reference_of_tag = reference_of(Tag{});
+    inline constexpr reference reference_of_tag = reference_of(std::remove_cvref_t<Tag>{});
+    template <class Tag>
+    inline constexpr unit_value tag_unit = reference_of_tag<Tag>.unit();
     template <class Q, class Tag>
     concept unit_tag_of = is_reference_tag_v<std::remove_cvref_t<Tag>>
-                       && implicit_v<reference_of_tag<std::remove_cvref_t<Tag>>, std::remove_cvref_t<Q>::reference>;
+                       && implicit_v<reference_of_tag<Tag>, std::remove_cvref_t<Q>::reference>;
     template <class Q, class Tag>
-    inline constexpr bool own_unit_v = reference_of_tag<std::remove_cvref_t<Tag>>.unit() == Q::reference.unit();
+    inline constexpr bool own_unit_v = tag_unit<Tag> == Q::reference.unit();
     template <class Q, class V, class Tag>
     concept number_in_tag =
       unit_tag_of<Q, Tag> && !quantity_like<V>
       && ((own_unit_v<Q, Tag> && number_value<V>)
           || (!own_unit_v<Q, Tag> && insidable<std::remove_cvref_t<V>>
-              && implicit_rescalable<reference_of_tag<std::remove_cvref_t<Tag>>, Q::reference,
-                                     std::remove_cvref_t<V>>));
+              && implicit_rescalable<reference_of_tag<Tag>, Q::reference, std::remove_cvref_t<V>>));
     // v as a number in Q's unit.
     template <class Q, class Tag, class V>
     constexpr decltype(auto) number_from_tag(V&& v)
@@ -248,7 +250,7 @@ namespace ins
       if constexpr (own_unit_v<Q, Tag>)
         return std::forward<V>(v);
       else
-        return rescale<conversion_factor<reference_of_tag<std::remove_cvref_t<Tag>>.unit(), Q::reference.unit()>>(v);
+        return rescale<conversion_factor<tag_unit<Tag>, Q::reference.unit()>>(v);
     }
     template <class Q, class V, class Tag>
     using number_from_tag_t = decltype(number_from_tag<Q, Tag>(std::declval<V>()));
@@ -258,12 +260,10 @@ namespace ins
       unit_tag_of<Q, Tag> && !own_unit_v<Q, Tag> && number_value<V> && !insidable<std::remove_cvref_t<V>>;
     // Rep's twin in the unit of Tag (unit_tag_of: the factor holds no pi).
     template <class Q, class Tag>
-    concept twin_forms =
-      rescalable<Q::reference.unit(), reference_of_tag<std::remove_cvref_t<Tag>>.unit(), typename Q::rep>;
+    concept twin_forms = rescalable<Q::reference.unit(), tag_unit<Tag>, typename Q::rep>;
     template <class Q, class Tag>
     using twin_t =
-      decltype(rescale<conversion_factor<Q::reference.unit(), reference_of_tag<std::remove_cvref_t<Tag>>.unit()>>(
-        std::declval<const typename Q::rep&>()));
+      decltype(rescale<conversion_factor<Q::reference.unit(), tag_unit<Tag>>>(std::declval<const typename Q::rep&>()));
     template <class Q, class V, class Tag>
     concept raw_in_twin = raw_in_other_unit<Q, V, Tag> && twin_forms<Q, Tag>;
     // The twin's value as Q's number: the same value on the same grid, or an expected of it (try_make).
@@ -274,8 +274,7 @@ namespace ins
       if constexpr (is_expected_v<T>)
         return t.transform([](const auto& x) { return from_twin<Q, Tag>(x); });
       else
-        return Rep(
-          rescale<conversion_factor<reference_of_tag<std::remove_cvref_t<Tag>>.unit(), Q::reference.unit()>>(t));
+        return Rep(number_from_tag<Q, Tag>(t));
     }
     // A unit of another quantity than Q's.
     template <class Q, class Tag>
@@ -1461,25 +1460,25 @@ namespace ins
     template <class T>
     using as_quantity_t = decltype(as_quantity(std::declval<const T&>()));
 
-    // The reference an Out takes: a quantity's, or unit one for a plain inside.
-    template <class Out>
-    constexpr reference out_reference()
+    // A quantity's number, reference and unit, and its type on another number N;
+    // a plain inside's: itself, in unit one.
+    template <class T>
+    struct number_traits
     {
-      if constexpr (quantity_like<Out>)
-        return Out::reference;
-      else
-        return reference_of(one);
-    }
-    template <class Out>
-    struct out_rep
-    {
-      using type = Out;
+      using number                          = T;
+      static constexpr ins::reference  ref  = {};
+      static constexpr ins::unit_value unit = {};
+      template <class N>
+      using with = N;
     };
-    template <class Out>
-      requires quantity_like<Out>
-    struct out_rep<Out>
+    template <quantity_like Q>
+    struct number_traits<Q>
     {
-      using type = typename Out::rep;
+      using number                          = typename Q::rep;
+      static constexpr ins::reference  ref  = Q::reference;
+      static constexpr ins::unit_value unit = Q::reference.unit();
+      template <class N>
+      using with = with_rep_t<Q, N>;
     };
 
     // Out from its number (or an expected of one).
@@ -1500,17 +1499,17 @@ namespace ins
       && requires
          {
            requires implicit_v<product_reference<as_quantity_t<A>::reference, as_quantity_t<B>::reference, E>(),
-                               out_reference<Out>()>;
+                               number_traits<Out>::ref>;
          }
       && rescalable<product_reference<as_quantity_t<A>::reference, as_quantity_t<B>::reference, E>().unit(),
-                    out_reference<Out>().unit(),
+                    number_traits<Out>::ref.unit(),
                     typename as_quantity_t<A>::rep>;
     template <class Out, int E, class A>
     constexpr auto into_scaled(const A& a, const auto& b)
     {
       constexpr reference P{
         product_reference<as_quantity_t<A>::reference, std::remove_cvref_t<decltype(as_quantity(b))>::reference, E>()};
-      return rescale<conversion_factor<P.unit(), out_reference<Out>().unit()>>(ins::detail::value_of(as_quantity(a)));
+      return rescale<conversion_factor<P.unit(), number_traits<Out>::ref.unit()>>(ins::detail::value_of(as_quantity(a)));
     }
     // The output of mul<C> / div<C> (E = ±1) of a and b:
     // C, a quantity type or a plain number for a dimensionless result;
@@ -1539,7 +1538,7 @@ namespace ins
     requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, 1, A, B>, 1, A, B>
          && requires(const A& a, const B& b, const Fl&... f)
             {
-              ins::mul<typename detail::out_rep<detail::named_product_t<C, 1, A, B>>::type>(
+              ins::mul<typename detail::number_traits<detail::named_product_t<C, 1, A, B>>::number>(
                 detail::into_scaled<detail::named_product_t<C, 1, A, B>, 1>(a, b),
                 ins::detail::value_of(detail::as_quantity(b)),
                 f...);
@@ -1547,14 +1546,14 @@ namespace ins
   [[nodiscard]] constexpr auto mul(const A& a, const B& b, const Fl&... f)
   {
     using Out = detail::named_product_t<C, 1, A, B>;
-    return detail::wrap_out<Out>(ins::mul<typename detail::out_rep<Out>::type>(
+    return detail::wrap_out<Out>(ins::mul<typename detail::number_traits<Out>::number>(
       detail::into_scaled<Out, 1>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));
   }
   template <class C, class A, class B, class... Fl>
     requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, -1, A, B>, -1, A, B>
          && requires(const A& a, const B& b, const Fl&... f)
             {
-              ins::div<typename detail::out_rep<detail::named_product_t<C, -1, A, B>>::type>(
+              ins::div<typename detail::number_traits<detail::named_product_t<C, -1, A, B>>::number>(
                 detail::into_scaled<detail::named_product_t<C, -1, A, B>, -1>(a, b),
                 ins::detail::value_of(detail::as_quantity(b)),
                 f...);
@@ -1562,7 +1561,7 @@ namespace ins
   [[nodiscard]] constexpr auto div(const A& a, const B& b, const Fl&... f)
   {
     using Out = detail::named_product_t<C, -1, A, B>;
-    return detail::wrap_out<Out>(ins::div<typename detail::out_rep<Out>::type>(
+    return detail::wrap_out<Out>(ins::div<typename detail::number_traits<Out>::number>(
       detail::into_scaled<Out, -1>(a, b), ins::detail::value_of(detail::as_quantity(b)), f...));
   }
 

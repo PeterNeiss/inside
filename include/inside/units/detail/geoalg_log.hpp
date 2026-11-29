@@ -97,18 +97,7 @@ namespace ins::detail::gaexp
     int                             Sign;
 
     // z = Σ -sqⱼ·yⱼ², and s² + z, exactly.
-    constexpr wide_rational<EZ> z_exact() const noexcept
-    {
-      using ZI = wide_sint<EZ>;
-      ZI num{0}, den{1};
-      for (std::size_t j = 0; j < N; ++j)
-      {
-        const ZI n{Y[j].Num}, d{Y[j].Den};
-        num = num * d * d + ZI{-Sq[j]} * n * n * den;
-        den = den * d * d;
-      }
-      return {num, den};
-    }
+    constexpr wide_rational<EZ> z_exact() const noexcept { return z_of<EZ>(Y, Sq); }
     constexpr wide_rational<EQ> q_exact() const noexcept
     {
       using QI = wide_sint<EQ>;
@@ -505,11 +494,7 @@ namespace ins::detail::gaexp
 
     const DP& px = parts_view(x);
     core      c{};
-    if constexpr (F::has_scalar)
-      c.A = exact_widened<E>(anum<F>(px), 1);
-    else
-      c.A = wide_rational<E>{wide_sint<E>{0}, wide_sint<E>{1}};
-    for_index<N>([&]<std::size_t J>() { c.Y[J] = exact_widened<E>(ynum<F, J>(px), F::dsign[J]); });
+    fill_inputs<F, E>(c, px);
 
     using result = std::conditional_t<plain, CoDomain, std::expected<CoDomain, error>>;
     if constexpr (!domain_proven_of<Fn, L>)
@@ -554,9 +539,7 @@ namespace ins::detail::gaexp
         return CoDomain{part_of_number<std::tuple_element_t<Q, CP>>(*std::get<Q>(parts))...};
       else
       {
-        error      e{};
-        const bool ok{((std::get<Q>(parts) || (e = std::get<Q>(parts).error(), false)) && ...)};
-        if (!ok)
+        if (const error e{first_error(parts)}; e != error{})
           return std::unexpected(e);
         return CoDomain{part_of_number<std::tuple_element_t<Q, CP>>(*std::get<Q>(parts))...};
       }

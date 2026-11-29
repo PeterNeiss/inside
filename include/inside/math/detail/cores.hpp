@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <optional>
 
 // The integer path of the math engine: the exact inputs, the exact-value helpers,
@@ -390,19 +391,9 @@ namespace ins::math::detail::engine
         const double unit_value{::ins::detail::ldexp(1.0, S)};
         const I      t  {div_q(sn.Value, cs.Value, S)};
         const double at {(as + es) / (ac - ec)};
-        double       err{((es + at * ec) / (ac - ec) * unit_value + 2) * (1 + 0x1p-40) + 1};
-        // The bound grows as tan²: past 2^62 units (|tan| past 2^31)
-        // the result moves to a coarser scale until it fits one word
-        // (halving a double is exact; the shift rounds within ½).
-        int sh{0};
-        while (!(err < 0x1p62))
-        {
-          err *= 0.5;
-          ++sh;
-        }
-        if (sh == 0)
-          return approx<K>{t, S, static_cast<std::uint64_t>(err)};
-        return approx<K>{round_shift(t, sh), S - sh, static_cast<std::uint64_t>(err) + 2};
+        const double err{((es + at * ec) / (ac - ec) * unit_value + 2) * (1 + 0x1p-40) + 1};
+        // The bound grows as tan²: past 2^62 units (|tan| past 2^31) the result moves to a coarser scale.
+        return approx_within(t, S, err);
       }
     }
   };
@@ -863,16 +854,6 @@ namespace ins::math::detail::engine
   template <insidable In, grid_number N, typename Core>
   using decreasing_t = result_grid_t<In, N, bound_at<In, N, Core, true, false>, bound_at<In, N, Core, false, true>>;
 
-  // Growth bounds for the deduction: |result| < 2^kmax over In.
-  template <insidable In>
-  inline constexpr int exp_kmax = []
-  {
-    static_assert(max_abs_int<In> <= 4096,
-                  "ins::math: the deduced output of exp, exp2, sinh and cosh needs |x| <= 4096 - "
-                  "name the output: f<C>(x)");
-    return static_cast<int>(max_abs_int<In> * 3 / 2) + 2;
-  }();
-
   // Bits of the larger of |b| and 1/|b| over In (b > 0), for pow's growth.
   template <insidable In>
   inline constexpr int log2_span = []
@@ -881,10 +862,35 @@ namespace ins::math::detail::engine
     return std::bit_width(static_cast<std::uint64_t>(m)) + 1;
   }();
 
+  // The inputs over which a deduced output exists (entry.hpp's range_bounded):
+  // |x| ≤ 4096 for exp, exp2, sinh and cosh; b > 0 and |e|·log2_span(b) ≤ 2^16 for pow;
+  // |x|·bit_width(Base) below 2^31 for pow_base.
+  template <insidable In>
+  inline constexpr bool exp_bounded = max_abs_int<In> <= 4096;
+  template <insidable InB, insidable InE>
+  inline constexpr bool pow_bounded = []
+  {
+    if constexpr (!(lower_of<InB> > 0))
+      return false;
+    else
+      return max_abs_int<InE> * log2_span<InB> <= (1 << 16);
+  }();
+  template <auto Base, insidable In>
+  inline constexpr bool pow_base_bounded = max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / base_bits<Base>;
+
+  // Growth bounds for the deduction: |result| < 2^kmax over In.
+  template <insidable In>
+  inline constexpr int exp_kmax = []
+  {
+    static_assert(exp_bounded<In>,
+                  "ins::math: the deduced output of exp, exp2, sinh and cosh needs |x| <= 4096 - "
+                  "name the output: f<C>(x)");
+    return static_cast<int>(max_abs_int<In> * 3 / 2) + 2;
+  }();
   template <insidable InB, insidable InE>
   inline constexpr int pow_kmax = []
   {
-    static_assert(max_abs_int<InE> * log2_span<InB> <= 1 << 16,
+    static_assert(pow_bounded<InB, InE>,
                   "ins::math::pow: the deduced output would pass 2^65536 - name the output: "
                   "pow<C>(b, e)");
     return static_cast<int>(max_abs_int<InE>) * log2_span<InB> + 2;

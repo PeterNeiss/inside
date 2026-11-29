@@ -491,9 +491,14 @@ namespace ins
 } // namespace ins
 namespace ins::detail
 {
-
   template <class T>
   concept big_operand = std::integral<T> || std::same_as<T, rational>;
+
+  // A class other than the exact numbers that converts to the 64-bit rational (an inside: -1.2_q):
+  // a grid number or a big_rational takes that one conversion, so it can be a grid limit or notch.
+  template <class T>
+  concept rational_convertible = std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>
+                              && !std::same_as<T, big_rational> && std::convertible_to<const T&, rational>;
 
   struct big_rational
   {
@@ -505,11 +510,7 @@ namespace ins::detail
     constexpr big_rational(T v) noexcept(std::numeric_limits<T>::digits <= 64) : Num{v} {}
     constexpr big_rational(big_int n, big_int d = big_int{1}) : Num{n}, Den{d} { normalize(); }
     constexpr big_rational(const rational& r) : Num{big_int::of_limb(r.Num, r.Den < 0)}, Den{abs_den(r.Den)} {}
-    // Anything else that converts to rational (an inside: -1.2_q) takes that one conversion,
-    // so it can be a grid limit or notch.
-    template <class T>
-      requires(std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>
-               && std::convertible_to<const T&, rational>)
+    template <rational_convertible T>
     constexpr big_rational(const T& v) : big_rational(rational(v)) {}
     constexpr big_rational(std::floating_point auto d) // the exact binary value
     {
