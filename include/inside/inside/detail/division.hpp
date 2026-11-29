@@ -698,9 +698,7 @@ namespace ins::detail
       // (Generic: its body is formed only where a zero divisor is possible.)
       auto fail = [&](auto code) -> return_t
       {
-        if constexpr (reports_into_errc<decltype(policy)>)
-          policy.report(code);
-        return std::unexpected{code};
+        return report_or_unexpected<result>(policy, code);
       };
       if constexpr (modulo<L, R, FS>::lattice_native && integer_lattice<quotient> && values_fit_int64<quotient>)
       {

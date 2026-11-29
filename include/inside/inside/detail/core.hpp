@@ -1349,27 +1349,25 @@ namespace ins
           if (static_cast<wide_sint<K>>(grid_numerator(grid_of<B>.MaxDenominator)) < reduced(w).Den)
             return std::unexpected{error::rounding_error};
         }
-        return try_store<B, policy_of<B>>([&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
       }
-      else
-        return try_store<B, policy_of<B> | F>(
-          [&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
+      return try_store<B, policy_of<B> | F>([&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
     }
 
-    // parse past the 64-bit rational (a long decimal, a wide grid's value, 1e-200):
-    // the text parsed exactly, or past that width as a tiny or huge value's stand-in.
+    // parse past the 64-bit rational (a long decimal, a wide grid's value, 1e-200), and parse_exact's fraction:
+    // the text parsed exactly, or past that width as a tiny or huge value's stand-in
+    // (never on the grid: rounding_error, or overflow outside it, for parse_exact).
     // Out of line: the common parse stays small.
-    template <insidable B, policy_flag F>
+    template <insidable B, policy_flag F, bool Exact = false>
     [[gnu::cold]] [[gnu::noinline]] constexpr std::expected<B, error> parse_wide(const char* first, const char* last)
     {
       constexpr std::size_t K{std::max(exact_limbs<B>, parse_limbs)};
       auto w{parse_exact<K>(first, last)};
       if (!w && w.error() == error::overflow)
-        if (const auto t = stand_in<B, K, static_cast<bool>((policy_of<B> | F) & wrap)>(first, last))
+        if (const auto t = stand_in<B, K, !Exact && has_flag(policy_of<B> | F, wrap)>(first, last))
           w = *t;
       if (!w)
         return std::unexpected{w.error()};
-      return store_text_value<B, F, false>(*w);
+      return store_text_value<B, F, Exact>(*w);
     }
     // The full grammar (separators, exponents, bases, N/D):
     // out of line, so the plain decimals' path keeps no frame for it.
@@ -1435,14 +1433,7 @@ namespace ins
         return std::unexpected{v.error()};
     }
     // A fraction, or a value past the 64-bit rational: exactly.
-    constexpr std::size_t K{std::max(detail::exact_limbs<B>, detail::parse_limbs)};
-    auto w{detail::parse_exact<K>(first, last)};
-    if (!w && w.error() == error::overflow)
-      if (const auto t = detail::stand_in<B, K>(first, last))
-        w = *t; // never on the grid: rounding_error, or overflow outside it
-    if (!w)
-      return std::unexpected{w.error()};
-    return detail::store_text_value<B, detail::none, true>(*w);
+    return detail::parse_wide<B, detail::none, true>(first, last);
   }
 
   // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).

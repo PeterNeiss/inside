@@ -78,16 +78,7 @@ namespace ins
         return p < count - Start ? Start + p : p - (count - Start);
       }
 
-      [[nodiscard]] constexpr value_type operator*() const
-      {
-        // value = Lower + index * Notch: an integer raw (a range needs a notch),
-        // slot() for an index raw, Lower + slot() for a value raw.
-        const auto n{number_type::from_raw(detail::raw_from_offset<number_type>(slot()), unsafe)};
-        if constexpr (std::same_as<V, number_type>)
-          return n;
-        else
-          return detail::stepping<V>::make(n);
-      }
+      [[nodiscard]] constexpr value_type operator*() const { return value_at(slot()); }
 
       [[nodiscard]] constexpr value_type operator[](difference_type n) const { return *(*this + n); }
 

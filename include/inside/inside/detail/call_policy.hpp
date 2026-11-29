@@ -127,7 +127,7 @@ namespace ins
   namespace detail
   {
     // The zero-divisor result of division and modulo: the error, also set in an error& policy.
-    template <insidable Result, typename P>
+    template <typename Result, typename P>
     constexpr std::expected<Result, error> report_or_unexpected(P&& policy, error code)
     {
       if constexpr (reports_into_errc<P>)

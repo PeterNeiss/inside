@@ -6373,7 +6373,7 @@ namespace ins
   namespace detail
   {
     // The zero-divisor result of division and modulo: the error, also set in an error& policy.
-    template <insidable Result, typename P>
+    template <typename Result, typename P>
     constexpr std::expected<Result, error> report_or_unexpected(P&& policy, error code)
     {
       if constexpr (reports_into_errc<P>)
@@ -6950,13 +6950,10 @@ namespace ins::detail
   template <insidable B, typename P, policy_flag F>
   inline constexpr bool uses_flag = has_flag(policy_of<B>, F) || plain_t<P>::test(F);
 
-  // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P.
+  // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P
+  // (each mode carries snap, so a mode is never split across the two).
   template <insidable L, typename P>
-  inline constexpr round_mode rounding_for = uses_flag<L, P, round_floor>     ? round_mode::floor
-                                           : uses_flag<L, P, round_ceil>      ? round_mode::ceil
-                                           : uses_flag<L, P, round_half_even> ? round_mode::half_even
-                                           : uses_flag<L, P, round_half_away> ? round_mode::nearest
-                                           : round_mode::trunc;
+  inline constexpr round_mode rounding_for = rounding_of(policy_of<L> | plain_t<P>::Flags);
 
   // The lattice index of Lower, ⌊Lower/Notch⌋, slot_base on an anchored grid.
   // Its parity plus an offset's says which lattice points are even.
@@ -11468,9 +11465,7 @@ namespace ins::detail
       // (Generic: its body is formed only where a zero divisor is possible.)
       auto fail = [&](auto code) -> return_t
       {
-        if constexpr (reports_into_errc<decltype(policy)>)
-          policy.report(code);
-        return std::unexpected{code};
+        return report_or_unexpected<result>(policy, code);
       };
       if constexpr (modulo<L, R, FS>::lattice_native && integer_lattice<quotient> && values_fit_int64<quotient>)
       {
@@ -13069,27 +13064,25 @@ namespace ins
           if (static_cast<wide_sint<K>>(grid_numerator(grid_of<B>.MaxDenominator)) < reduced(w).Den)
             return std::unexpected{error::rounding_error};
         }
-        return try_store<B, policy_of<B>>([&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
       }
-      else
-        return try_store<B, policy_of<B> | F>(
-          [&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
+      return try_store<B, policy_of<B> | F>([&](B& b, auto&& pol) { assign_exact<rational>(b, w, pol, no_action{}); });
     }
 
-    // parse past the 64-bit rational (a long decimal, a wide grid's value, 1e-200):
-    // the text parsed exactly, or past that width as a tiny or huge value's stand-in.
+    // parse past the 64-bit rational (a long decimal, a wide grid's value, 1e-200), and parse_exact's fraction:
+    // the text parsed exactly, or past that width as a tiny or huge value's stand-in
+    // (never on the grid: rounding_error, or overflow outside it, for parse_exact).
     // Out of line: the common parse stays small.
-    template <insidable B, policy_flag F>
+    template <insidable B, policy_flag F, bool Exact = false>
     [[gnu::cold]] [[gnu::noinline]] constexpr std::expected<B, error> parse_wide(const char* first, const char* last)
     {
       constexpr std::size_t K{std::max(exact_limbs<B>, parse_limbs)};
       auto w{parse_exact<K>(first, last)};
       if (!w && w.error() == error::overflow)
-        if (const auto t = stand_in<B, K, static_cast<bool>((policy_of<B> | F) & wrap)>(first, last))
+        if (const auto t = stand_in<B, K, !Exact && has_flag(policy_of<B> | F, wrap)>(first, last))
           w = *t;
       if (!w)
         return std::unexpected{w.error()};
-      return store_text_value<B, F, false>(*w);
+      return store_text_value<B, F, Exact>(*w);
     }
     // The full grammar (separators, exponents, bases, N/D):
     // out of line, so the plain decimals' path keeps no frame for it.
@@ -13155,14 +13148,7 @@ namespace ins
         return std::unexpected{v.error()};
     }
     // A fraction, or a value past the 64-bit rational: exactly.
-    constexpr std::size_t K{std::max(detail::exact_limbs<B>, detail::parse_limbs)};
-    auto w{detail::parse_exact<K>(first, last)};
-    if (!w && w.error() == error::overflow)
-      if (const auto t = detail::stand_in<B, K>(first, last))
-        w = *t; // never on the grid: rounding_error, or overflow outside it
-    if (!w)
-      return std::unexpected{w.error()};
-    return detail::store_text_value<B, detail::none, true>(*w);
+    return detail::parse_wide<B, detail::none, true>(first, last);
   }
 
   // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).
@@ -14769,16 +14755,7 @@ namespace ins
         return p < count - Start ? Start + p : p - (count - Start);
       }
 
-      [[nodiscard]] constexpr value_type operator*() const
-      {
-        // value = Lower + index * Notch: an integer raw (a range needs a notch),
-        // slot() for an index raw, Lower + slot() for a value raw.
-        const auto n{number_type::from_raw(detail::raw_from_offset<number_type>(slot()), unsafe)};
-        if constexpr (std::same_as<V, number_type>)
-          return n;
-        else
-          return detail::stepping<V>::make(n);
-      }
+      [[nodiscard]] constexpr value_type operator*() const { return value_at(slot()); }
 
       [[nodiscard]] constexpr value_type operator[](difference_type n) const { return *(*this + n); }
 
@@ -15060,34 +15037,16 @@ public:
   }();
   static constexpr int digits10 = digits * 30103 / 100000; // ⌊digits·log10 2⌋
 
-private:
-  // The value v of B (on its grid).
-  // Past 64 bits through the exact store: no 64-bit rational holds a big grid's limits.
-  static constexpr B at(const ins::grid_number& v) noexcept
-  {
-    namespace d = ::ins::detail;
-    if constexpr (d::wide_valued<B>)
-    {
-      B          b{};
-      ins::error ec{};
-      d::assign_exact<d::rational>(b, d::exact_of<d::exact_limbs<B>>(v), ins::make_policy<P>(ec),
-                                   ins::detail::no_action{});
-      return b;
-    }
-    else
-      return d::stored<B>(d::to_rational(v));
-  }
-
-public:
-  static constexpr B min() noexcept { return at(G.Lower); }
-  static constexpr B max() noexcept { return at(G.Upper); }
-  static constexpr B lowest() noexcept { return at(G.Lower); }
+  // (Each a value of B's grid, stored while compiling by B's grid-number constructor, of any size.)
+  static constexpr B min() noexcept { return B{G.Lower}; }
+  static constexpr B max() noexcept { return B{G.Upper}; }
+  static constexpr B lowest() noexcept { return B{G.Lower}; }
   // An exact type has no rounding error: epsilon and round_error are 0, as for the integer types.
   // They exist where 0 is a value of the grid; on any other grid generic code gets a compile error, not a stand-in.
   static constexpr B epsilon() noexcept
     requires(G.representable(::ins::grid_number{0}))
   {
-    return at(::ins::grid_number{0});
+    return B{::ins::grid_number{0}};
   }
   static constexpr B round_error() noexcept
     requires(G.representable(::ins::grid_number{0}))

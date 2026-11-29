@@ -559,13 +559,10 @@ namespace ins::detail
   template <insidable B, typename P, policy_flag F>
   inline constexpr bool uses_flag = has_flag(policy_of<B>, F) || plain_t<P>::test(F);
 
-  // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P.
+  // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P
+  // (each mode carries snap, so a mode is never split across the two).
   template <insidable L, typename P>
-  inline constexpr round_mode rounding_for = uses_flag<L, P, round_floor>     ? round_mode::floor
-                                           : uses_flag<L, P, round_ceil>      ? round_mode::ceil
-                                           : uses_flag<L, P, round_half_even> ? round_mode::half_even
-                                           : uses_flag<L, P, round_half_away> ? round_mode::nearest
-                                           : round_mode::trunc;
+  inline constexpr round_mode rounding_for = rounding_of(policy_of<L> | plain_t<P>::Flags);
 
   // The lattice index of Lower, ⌊Lower/Notch⌋, slot_base on an anchored grid.
   // Its parity plus an offset's says which lattice points are even.
