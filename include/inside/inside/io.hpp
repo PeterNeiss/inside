@@ -601,26 +601,12 @@ namespace ins::detail
     const bool more{tail || d.find_first_not_of('0', keep + 1) != std::string::npos};
     const char cut {keep < d.size() ? d[keep] : '0'};
     d.resize(keep);
-    const bool inexact{cut != '0' || more};
-    bool       up     {false};
-    switch (mode)
-    {
-      case round_mode::trunc:
-        break;
-      case round_mode::floor:
-        up = negative && inexact;
-        break;
-      case round_mode::ceil:
-        up = !negative && inexact;
-        break;
-      case round_mode::nearest: // ties away from zero
-        up = cut >= '5';
-        break;
-      case round_mode::half_even:
-        up = cut > '5' || (cut == '5' && (more || (keep > 0 && (d[keep - 1] - '0') % 2 == 1)));
-        break;
-    }
-    if (!up)
+    // The cut digit and what follows it, against half a unit of the last kept digit.
+    const remainder_class r{cut == '0' && !more   ? remainder_class::zero
+                            : cut < '5'           ? remainder_class::below_half
+                            : cut == '5' && !more ? remainder_class::half
+                                                  : remainder_class::above_half};
+    if (!rounds_away(mode, negative, r, keep > 0 && (d[keep - 1] - '0') % 2 == 1))
       return false;
     for (std::size_t i = keep; i-- > 0;)
     {

@@ -285,17 +285,20 @@ namespace ins::detail::gaexp
     else
       return F::part_bound[F::src[Q].Blade];
   }
-  template <class F, std::size_t Q>
-  consteval bool part_fits()
+  // Part Q of F's output holds every value in [−M, M] (a zero part, or one that stores any value, always).
+  template <class F, std::size_t Q, double M>
+  consteval bool part_holds()
   {
     using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
     if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
       return true;
     else
-    {
-      const grid_number m{part_bound_of<F, Q>()};
-      return m <= upper_of<O> && lower_of<O> <= -m;
-    }
+      return grid_number{M} <= upper_of<O> && lower_of<O> <= -grid_number{M};
+  }
+  template <class F, std::size_t Q>
+  consteval bool part_fits()
+  {
+    return part_holds<F, Q, part_bound_of<F, Q>()>();
   }
   template <class Domain, class CoDomain>
   consteval bool named_fits()
@@ -586,6 +589,17 @@ namespace ins::detail::gaexp
     double Cmax, Smax; // ≥ |C|, |S| (|SY|), known before C and S: the bounds wait for no value
   };
 
+  // C and S by their series in z, |z| ≤ ¼ within bz (|C|, |S| ≤ cosh ½).
+  template <int T>
+  [[gnu::always_inline]] inline void series_values(shared_fp& v, double z, double bz)
+  {
+    constexpr int NC{c_terms<T>}, NS{s_terms<T>};
+    v.C  = fpk::horner(z, fpk::cos_c<NC>.C);
+    v.S  = fpk::horner(z, fpk::sin_c<NS>.C);
+    v.bC = fpk::up(c_small_err<T> + 0.53 * bz);
+    v.bS = fpk::up(s_small_err<T> + 0.17 * bz);
+  }
+
   template <int                        T,
             bool                       HasA,
             bool                       ExactInputs,
@@ -614,13 +628,7 @@ namespace ins::detail::gaexp
         by = ay * ry[0];
       if (!(HasNeg || HasPos) || !(ay > 0.5)) // z = y² ≤ ¼: the series
       {
-        constexpr int NC{c_terms<T>}, NS{s_terms<T>};
-        const double  z {static_cast<double>(-Sq[0]) * y0 * y0};
-        const double  bz{fpk::up(U * ay * ay + 2 * by * ay) + fpk::tiny};
-        v.C    = fpk::horner(z, fpk::cos_c<NC>.C);
-        v.S    = fpk::horner(z, fpk::sin_c<NS>.C);
-        v.bC   = fpk::up(c_small_err<T> + 0.53 * bz);
-        v.bS   = fpk::up(s_small_err<T> + 0.17 * bz);
+        series_values<T>(v, static_cast<double>(-Sq[0]) * y0 * y0, fpk::up(U * ay * ay + 2 * by * ay) + fpk::tiny);
         v.SY   = v.S * y0;
         v.Cmax = 1.13; // ≥ cosh ½
         v.Smax = 1.13 * ay;
@@ -673,13 +681,9 @@ namespace ins::detail::gaexp
         bz = fpk::up((static_cast<double>(N) + 2) * U * ss + 2 * sr) + fpk::tiny;
       }
       const double az{__builtin_fabs(z)};
-      if (!(az > 0.25)) // |C|, |S| ≤ cosh ½
+      if (!(az > 0.25)) // the series
       {
-        constexpr int NC{c_terms<T>}, NS{s_terms<T>};
-        v.C    = fpk::horner(z, fpk::cos_c<NC>.C);
-        v.S    = fpk::horner(z, fpk::sin_c<NS>.C);
-        v.bC   = fpk::up(c_small_err<T> + 0.53 * bz);
-        v.bS   = fpk::up(s_small_err<T> + 0.17 * bz);
+        series_values<T>(v, z, bz);
         v.Cmax = v.Smax = 1.13;
       }
       else if (HasNeg && z > 0) // |sin|, |cos| ≤ 1, |S| ≤ 1/λ
@@ -1466,28 +1470,37 @@ namespace ins::detail::gaexp
     return g;
   }(std::make_index_sequence<std::tuple_size_v<parts_t<Domain>>>{});
 
-  template <class Domain, ::ins::math::detail::out_spec S>
-  struct deduced
+  // A deduced output of exp, log or √ over Domain: on S's notch (else the parts'), part J (J = N the scalar part)
+  // on [−L, L] with L = Bound(J) rounded up onto the notch, under the first part's policy and S's flags.
+  template <class Domain, ::ins::math::detail::out_spec S, double (*Bound)(std::size_t)>
+  struct deduced_on
   {
-    using D = domain_facts<Domain>;
     static constexpr grid_number notch = S.HasNotch ? S.Notch : parts_notch<Domain>;
-    static_assert(notch != 0,
-                  "math::exp: a deduced output takes the argument's notch - its parts need one, or name it: "
-                  "exp<per<K>>(x)");
     static constexpr policy_flag flags = ::ins::math::detail::spec_flags(
-      ::ins::detail::with_default_rounding(::ins::detail::value_policy<num_t<std::tuple_element_t<0, typename D::DP>>>),
+      ::ins::detail::with_default_rounding(
+        ::ins::detail::value_policy<num_t<std::tuple_element_t<0, typename domain_facts<Domain>::DP>>>),
       S);
     static consteval grid_number limit(double m)
     {
-      const grid_number v{m * (1 + 0x1p-30)};
-      return ::ins::detail::grid_round<::ins::detail::round_mode::ceil>(v / notch) * notch;
+      return ::ins::detail::grid_round<::ins::detail::round_mode::ceil>(grid_number{m} / notch) * notch;
     }
-    // Part J of y, or J = N for the scalar part.
     template <std::size_t J>
-    using number = id<key{grid{{-limit(J == D::N ? D::scalar_bound : D::part_bound[J % D::N]),
-                                limit(J == D::N ? D::scalar_bound : D::part_bound[J % D::N])},
-                               notch}, flags}>;
-    using type = typename output_parts<Domain, number>::type;
+    using number = id<key{grid{{-limit(Bound(J)), limit(Bound(J))}, notch}, flags}>;
+    using type   = typename output_parts<Domain, number>::type;
+  };
+  // exp's: the parts' bounds, widened a hair for their roundings.
+  template <class Domain>
+  constexpr double exp_bound(std::size_t j)
+  {
+    using D = domain_facts<Domain>;
+    return (j == D::N ? D::scalar_bound : D::part_bound[j % D::N]) * (1 + 0x1p-30);
+  }
+  template <class Domain, ::ins::math::detail::out_spec S>
+  struct deduced : deduced_on<Domain, S, exp_bound<Domain>>
+  {
+    static_assert(deduced::notch != 0,
+                  "math::exp: a deduced output takes the argument's notch - its parts need one, or name it: "
+                  "exp<per<K>>(x)");
   };
 
   // A named output: a multivector (or a quantity, its one part), or the number of every part.

@@ -450,12 +450,12 @@ TEST(UnanchoredGridTest, text) {
 //---------------------------------------------------------------------------
 TEST(UnanchoredGridTest, range_limits_random) {
     std::vector<rational> got;
-    for (auto x : inside_range<quarter_off>{})
+    for (auto x : inside_range<id<key{quarter_off}>>{})
         got.push_back(static_cast<rational>(x));
     EXPECT_EQ(got, slots<quarter_off>());
 
     std::vector<rational> from_mid;
-    for (auto x : inside_range<half_off>{id<key{half_off}>{8.5}})
+    for (auto x : inside_range<id<key{half_off}>>{id<key{half_off}>{8.5}})
         from_mid.push_back(static_cast<rational>(x));
     ASSERT_EQ(from_mid.size(), 11u);
     EXPECT_EQ(from_mid.front(), 8.5_r);

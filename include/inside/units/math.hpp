@@ -32,11 +32,10 @@
 
 namespace ins::math::detail::engine
 {
-  // x·(n/d)·π^P for P = ±1: π from pi_q at T = S + B bits, B covering |x·n/d|, so its error adds at most one unit;
-  // the division truncates one more.
+  // The π cores' input x·(n/d)·π, with t = ±x·n/d half turns (a unit with a factor of π: °, a turn).
   // The factor is 64-bit (KF = 1), or KF limbs for a factor past 64 bits (ħ = h/2π in J·s).
-  template <std::size_t E, int Bits, int P, std::size_t KF = 1>
-  struct pi_scale_core
+  template <std::size_t E, std::size_t KF = 1>
+  struct pi_angle
   {
     using factor = std::conditional_t<KF == 1, std::uint64_t, ins::detail::wide_uint<KF>>;
     wide_rational<E> X;
@@ -44,7 +43,43 @@ namespace ins::math::detail::engine
     factor           D;
     bool             Negative;
 
-    constexpr maybe_exact<E> exact() const { return is_zero(X) ? maybe_exact<E>{X} : std::nullopt; }
+    // ±x·n, t's numerator over x's denominator times d.
+    template <class J>
+    constexpr J numerator() const
+    {
+      const J num{J{X.Num} * J{N}};
+      return Negative ? -num : num;
+    }
+    // Mul·t mod Mod in [0, Mod), when Mul·t is an integer.
+    template <int Mul, int Mod>
+    constexpr std::optional<int> multiple_mod() const
+    {
+      using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + KF) + 8)>;
+      const J m{numerator<J>() * J{Mul}}, den{J{X.Den} * J{D}};
+      if (!(m % den).is_zero())
+        return std::nullopt;
+      J r{(m / den) % J{Mod}};
+      if (r.negative())
+        r += J{Mod};
+      return static_cast<int>(r.Word[0]);
+    }
+    // t reduced exactly by k = round(2t) quarter turns: k, and r = π·(2t − k)/2 (|r| ≤ π/4) at scale S within 1 unit,
+    // from π at P bits.
+    template <class J, class I, int S, int P>
+    constexpr std::pair<J, I> reduced() const
+    {
+      const J two_num{J{2} * numerator<J>()}, den{J{X.Den} * J{D}};
+      const J k{nearest_div(two_num, den)};
+      return {k, static_cast<I>(nearest_div((two_num - k * den) * static_cast<J>(pi_q<P>), den << (P - S + 1)))};
+    }
+  };
+
+  // x·(n/d)·π^P for P = ±1: π from pi_q at T = S + B bits, B covering |x·n/d|, so its error adds at most one unit;
+  // the division truncates one more.
+  template <std::size_t E, int Bits, int P, std::size_t KF = 1>
+  struct pi_scale_core : pi_angle<E, KF>
+  {
+    constexpr maybe_exact<E> exact() const { return is_zero(this->X) ? maybe_exact<E>{this->X} : std::nullopt; }
 
     template <int W>
     constexpr auto run() const
@@ -55,15 +90,15 @@ namespace ins::math::detail::engine
       using J = wide_sint<KJ>;
       using I = fixed_t<Bits + S + 4>;
       const J pi_fixed{static_cast<J>(pi_q<T>)};
-      const J num     {J{X.Num} * J{N}};
-      const J den     {J{X.Den} * J{D}};
+      const J num     {J{this->X.Num} * J{this->N}};
+      const J den     {J{this->X.Den} * J{this->D}};
       J       y;
       if constexpr (P > 0)
         y = (num * pi_fixed) / (den << (T - S));
       else
         y = (num << (S + T)) / (den * pi_fixed);
       const I v{static_cast<I>(y)};
-      return approx<limbs_of<I>>{Negative ? -v : v, S, 2};
+      return approx<limbs_of<I>>{this->Negative ? -v : v, S, 2};
     }
   };
 
@@ -71,34 +106,17 @@ namespace ins::math::detail::engine
   // t = x·n/d half turns is reduced exactly by k = round(2t) quarter turns, so only r = π·(t − k/2), |r| ≤ π/4,
   // is approximated. Exact where Niven's theorem allows a rational value: 0, ±1/2, ±1.
   template <std::size_t E, bool Cos, std::size_t KF = 1>
-  struct pi_trig_core
+  struct pi_trig_core : pi_angle<E, KF>
   {
-    using factor = std::conditional_t<KF == 1, std::uint64_t, ins::detail::wide_uint<KF>>;
-    wide_rational<E> X;
-    factor           N; // the rational factor n/d
-    factor           D;
-    bool             Negative;
-
-    template <class J>
-    constexpr J numerator() const
-    {
-      const J num{J{X.Num} * J{N}};
-      return Negative ? -num : num;
-    }
-
     constexpr maybe_exact<E> exact() const
     {
-      using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + KF) + 8)>;
-      const J six{numerator<J>() * J{6}}, den{J{X.Den} * J{D}};
-      if (!(six % den).is_zero())
+      const auto m{this->template multiple_mod<6, 12>()}; // 6t mod 12: the angle in multiples of 30°
+      if (!m)
         return std::nullopt;
-      J m{(six / den) % J{12}}; // 6t mod 12: the angle in multiples of 30°
-      if (m.negative())
-        m += J{12};
       // 2·sin and 2·cos at m·30°; 3 marks an irrational value (√3/2).
       constexpr signed char twice_sin[12] = {0, 1, 3, 2, 3, 1, 0, -1, 3, -2, 3, -1};
       constexpr signed char twice_cos[12] = {2, 3, 1, 0, -1, 3, -2, 3, -1, 0, 1, 3};
-      const int             v             = (Cos ? twice_cos : twice_sin)[m.Word[0]];
+      const int             v             = (Cos ? twice_cos : twice_sin)[*m];
       if (v == 3)
         return std::nullopt;
       return wide_rational<E>{wide_sint<E>{v}, wide_sint<E>{2}};
@@ -112,10 +130,7 @@ namespace ins::math::detail::engine
       using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + KF) + P + 16)>;
       using I = fixed_t<S + 2>;
       constexpr std::size_t K{limbs_of<I>};
-      const J               two_num{J{2} * numerator<J>()}, den{J{X.Den} * J{D}};
-      const J               k{nearest_div(two_num, den)}; // quarter turns
-      // r = π·(2t − k)/2 at scale S, within 1 unit.
-      const I r{static_cast<I>(nearest_div((two_num - k * den) * static_cast<J>(pi_q<P>), den << (P - S + 1)))};
+      const auto [k, r] = this->template reduced<J, I, S, P>(); // k quarter turns and the rest
       const unsigned q{static_cast<unsigned>(k.Word[0] & 3u)};
       auto neg = [](fixed_approx<K> f) { return fixed_approx<K>{-f.Value, f.Error}; };
       const fixed_approx<K> v{Cos ? ((q == 0) ? cos_series<S>(r, 2)
@@ -220,32 +235,14 @@ namespace ins::math::detail::engine
   // (sin r is not 0: the input grid holds no pole). The quotient's bound as trig_core's tan. Exact by Niven at tan 0
   // and ±1 (t ≡ 0, ±¼ mod 1).
   template <std::size_t E, int KMax>
-  struct pi_tan_core
+  struct pi_tan_core : pi_angle<E>
   {
-    wide_rational<E> X;
-    std::uint64_t    N; // the unit's factor n/d
-    std::uint64_t    D;
-    bool             Negative;
-
-    template <class J>
-    constexpr J numerator() const
-    {
-      const J num{J{X.Num} * J{N}};
-      return Negative ? -num : num;
-    }
     constexpr maybe_exact<E> exact() const
     {
-      using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + 1) + 8)>;
-      const J four{numerator<J>() * J{4}}, den{J{X.Den} * J{D}};
-      if (!(four % den).is_zero())
+      const auto q{this->template multiple_mod<4, 4>()}; // 4t mod 4
+      if (!q || *q == 2) // 2: a pole, which no grid holds
         return std::nullopt;
-      J q{(four / den) % J{4}}; // 4t mod 4
-      if (q.negative())
-        q += J{4};
-      const int v{static_cast<int>(q.Word[0])};
-      if (v == 2) // a pole: none is on the grid
-        return std::nullopt;
-      return wide_rational<E>{wide_sint<E>{v == 0 ? 0 : v == 1 ? 1 : -1}, wide_sint<E>{1}};
+      return wide_rational<E>{wide_sint<E>{*q == 0 ? 0 : *q == 1 ? 1 : -1}, wide_sint<E>{1}};
     }
     template <int W>
     constexpr auto run() const
@@ -255,10 +252,8 @@ namespace ins::math::detail::engine
       using J = wide_sint<limbs_for_bits(64 * static_cast<int>(E + 1) + P + 16)>;
       using I = fixed_t<S + KMax + 4>;
       constexpr std::size_t K{limbs_of<I>};
-      const J               two_num{J{2} * numerator<J>()}, den{J{X.Den} * J{D}};
-      const J               k{nearest_div(two_num, den)}; // quarter turns
-      const I r{static_cast<I>(nearest_div((two_num - k * den) * static_cast<J>(pi_q<P>), den << (P - S + 1)))};
-      const bool            odd{(k.Word[0] & 1u) != 0};
+      const auto [k, r] = this->template reduced<J, I, S, P>(); // k quarter turns and the rest
+      const bool odd{(k.Word[0] & 1u) != 0};
       const fixed_approx<K> sn{sin_series<S>(r, 2)}, cs{cos_series<S>(r, 2)};
       const fixed_approx<K> nu{odd ? fixed_approx<K>{-cs.Value, cs.Error} : sn};
       const fixed_approx<K> de{odd ? sn : cs};
@@ -973,25 +968,7 @@ namespace ins::math::detail
     [[gnu::always_inline]] static constexpr auto eval(const Args&... x)
     {
       using NO = typename io::template number_t<O>;
-      constexpr auto r{ins::detail::rule_of<F>};
-      if constexpr (r == ins::detail::math_rule::trig || r == ins::detail::math_rule::tan)
-      {
-        constexpr ins::reference R{Args...[0]::reference};
-        if constexpr (ins::detail::radians_v<R>)
-          return F::template eval<NO>(ins::detail::value_of(x...[0]));
-        else
-          return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
-      }
-      else if constexpr (r == ins::detail::math_rule::arc2 || r == ins::detail::math_rule::common)
-      {
-        constexpr ins::reference A{Args...[0]::reference}, B{Args...[1]::reference};
-        return io::template make<O>(F::template eval<NO>(ins::detail::in_common_unit<A, B>(x...[0]),
-                                                         ins::detail::in_common_unit<A, B>(x...[1])));
-      }
-      else if constexpr (r == ins::detail::math_rule::arc || r == ins::detail::math_rule::number)
-        return io::template make<O>(F::template eval<NO>(ins::detail::number_of(x)...));
-      else
-        return io::template make<O>(F::template eval<NO>(ins::detail::value_of(x)...));
+      return dispatch<O, false>([](const auto&... n) { return F::template eval<NO>(n...); }, x...);
     }
 
     // A named output f<C>(q): the numbers' kind decides it (C itself, or an expected where the result can miss C),
@@ -1000,37 +977,44 @@ namespace ins::math::detail
     [[gnu::always_inline]] static constexpr auto eval_named(const Args&... x)
     {
       using NO = typename io::template number_t<O>;
+      return dispatch<O, true>(
+        [](const auto&... n) { return detail::eval_named<F, NO, std::remove_cvref_t<decltype(n)>...>(n...); }, x...);
+    }
+
+  private:
+    // The rule's dispatch: call on the quantities' numbers, lifted to O, or a π form of an angle input
+    // (degrees: sin and cos always, and for a named output tan and the arcs into a π angle).
+    template <class O, bool Named, class Call>
+    [[gnu::always_inline]] static constexpr auto dispatch(Call call, const Args&... x)
+    {
+      using NO = typename io::template number_t<O>;
       constexpr auto r{ins::detail::rule_of<F>};
-      const auto named = [](const auto&... n)
-      {
-        return detail::eval_named<F, NO, std::remove_cvref_t<decltype(n)>...>(n...);
-      };
       if constexpr (r == ins::detail::math_rule::trig || r == ins::detail::math_rule::tan)
       {
         constexpr ins::reference R{Args...[0]::reference};
         if constexpr (ins::detail::radians_v<R>)
-          return named(ins::detail::value_of(x...[0]));
-        else if constexpr (r == ins::detail::math_rule::tan) // a degree input: one rounding, an expected if NO misses
+          return call(ins::detail::value_of(x...[0]));
+        else if constexpr (Named && r == ins::detail::math_rule::tan) // one rounding, an expected if NO misses
           return ins::detail::pi_tan<NO>(x...[0]);
-        else // (a degree input: the pi-scaled engine, into NO as named)
+        else // the pi-scaled engine, into NO
           return ins::detail::pi_trig<NO, std::same_as<F, entry::cos_fn>>(x...[0]);
       }
       else if constexpr (r == ins::detail::math_rule::arc2 || r == ins::detail::math_rule::common)
       {
         constexpr ins::reference A{Args...[0]::reference}, B{Args...[1]::reference};
-        if constexpr (r == ins::detail::math_rule::arc2 && ins::detail::pi_angle_output_v<O>)
+        if constexpr (Named && r == ins::detail::math_rule::arc2 && ins::detail::pi_angle_output_v<O>)
           return ins::detail::pi_arc<F, O>(ins::detail::in_common_unit<A, B>(x...[0]),
                                            ins::detail::in_common_unit<A, B>(x...[1]));
         else
           return io::template make<O>(
-            named(ins::detail::in_common_unit<A, B>(x...[0]), ins::detail::in_common_unit<A, B>(x...[1])));
+            call(ins::detail::in_common_unit<A, B>(x...[0]), ins::detail::in_common_unit<A, B>(x...[1])));
       }
-      else if constexpr (r == ins::detail::math_rule::arc && ins::detail::pi_angle_output_v<O>)
+      else if constexpr (Named && r == ins::detail::math_rule::arc && ins::detail::pi_angle_output_v<O>)
         return ins::detail::pi_arc<F, O>(ins::detail::number_of(x...[0]));
       else if constexpr (r == ins::detail::math_rule::arc || r == ins::detail::math_rule::number)
-        return io::template make<O>(named(ins::detail::number_of(x)...));
+        return io::template make<O>(call(ins::detail::number_of(x)...));
       else
-        return io::template make<O>(named(ins::detail::value_of(x)...));
+        return io::template make<O>(call(ins::detail::value_of(x)...));
     }
   };
 } // namespace ins::math::detail

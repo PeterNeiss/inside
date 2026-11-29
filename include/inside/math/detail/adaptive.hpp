@@ -1158,6 +1158,21 @@ namespace ins::math::detail::engine
     return {horner<series::cos, S, false>(mul_q(r, r, S)), 4 * dr + 12};
   }
 
+  // Σ ±x^(2k+1)/(2k+1) at scale T from p = x and x² (Sign +1: atanh's series, −1: atan's alternating one),
+  // until a term vanishes.
+  template <int Sign, class I>
+  constexpr I odd_series(I p, const I& x2, int T) noexcept
+  {
+    I sum{0};
+    for (int k = 0; !p.is_zero(); ++k)
+    {
+      const I term{div_small(p, static_cast<std::uint64_t>(2 * k + 1))};
+      sum = (Sign < 0 && k % 2 != 0) ? sum - term : sum + term;
+      p   = mul_q(p, x2, T);
+    }
+    return sum;
+  }
+
   // log(j/32) and 32/j for j = 22 … 46 at scale S (within 1 and ½ unit).
   inline constexpr int log_tab_lo = 22, log_tab_hi = 46;
 
@@ -1175,15 +1190,9 @@ namespace ins::math::detail::engine
     for (int j = log_tab_lo; j <= log_tab_hi; ++j)
     {
       // log(j/32) = 2·atanh(z), z = (j − 32)/(j + 32), |z| ≤ 0.19.
-      const I z {div_small(I{j - 32} << T, static_cast<std::uint64_t>(j + 32))};
-      const I z2{mul_q(z, z, T)};
-      I       p {z}, sum{0};
-      for (int k = 0; !p.is_zero(); ++k)
-      {
-        sum += div_small(p, static_cast<std::uint64_t>(2 * k + 1));
-        p = mul_q(p, z2, T);
-      }
-      auto& e{t[static_cast<std::size_t>(j - log_tab_lo)]};
+      const I z  {div_small(I{j - 32} << T, static_cast<std::uint64_t>(j + 32))};
+      const I sum{odd_series<+1>(z, mul_q(z, z, T), T)};
+      auto&   e  {t[static_cast<std::size_t>(j - log_tab_lo)]};
       e.Log = static_cast<fixed_t<S + 2>>(round_shift(sum << 1, T - S));
       e.Inv = static_cast<fixed_t<S + 8>>(round_shift(div_small(I{32} << T, static_cast<std::uint64_t>(j)), T - S));
     }
@@ -1258,14 +1267,7 @@ namespace ins::math::detail::engine
       for (int i = 0; i < 3; ++i)
         t = div_q(t, one + sqrt_q(one + mul_q(t, t, T), T), T);
       // |t| ≤ tan(π/32) < 0.1; a plain alternating series.
-      const I t2{mul_q(t, t, T)};
-      I       p {t}, sum{0};
-      for (int k = 0; !p.is_zero(); ++k)
-      {
-        const I term{div_small(p, static_cast<std::uint64_t>(2 * k + 1))};
-        sum = (k % 2 == 0) ? sum + term : sum - term;
-        p   = mul_q(p, t2, T);
-      }
+      const I sum{odd_series<-1>(t, mul_q(t, t, T), T)};
       a[static_cast<std::size_t>(j)] = static_cast<fixed_t<S + 2>>(round_shift(sum << 3, T - S));
     }
     return a;

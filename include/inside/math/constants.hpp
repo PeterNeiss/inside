@@ -225,6 +225,25 @@ namespace ins::math
         return k >= 0 ? grid_number{big_int{1} << k} : grid_number{1} / grid_number{big_int{1} << -k};
       }
 
+      // The continued fraction of Num/Den, one convergent H/Q per step (step() while Den is not zero).
+      template <typename W>
+      struct continued_fraction
+      {
+        W Num, Den, H{1}, Hp{0}, Q{0}, Qp{1}; // the convergent H/Q and the one before it, Hp/Qp
+
+        constexpr void step()
+        {
+          const auto [a, r] = W::divmod(Num, Den);
+          const W h{a * H + Hp}, q{a * Q + Qp};
+          Num = Den;
+          Den = r;
+          Hp  = H;
+          H   = h;
+          Qp  = Q;
+          Q   = q;
+        }
+      };
+
       // The first convergent p/q of the constant (of its reciprocal when Inverse) within Eps of it.
       // c lies within E/2^B of V/2^B
       // (B twice Eps's bits and 64 more, so a convergent that close exists among V/2^B's).
@@ -243,23 +262,16 @@ namespace ins::math
           V = (W{1} << (2 * B)) / V;
           E = W{16};
         }
-        const W en{static_cast<W>(grid_numerator(Eps))}, ed{static_cast<W>(grid_denominator(Eps))};
-        W       num{V}, den{D}, h1{1}, h2{0}, q1{0}, q2{1};
-        for (;;)
+        const W               en{static_cast<W>(grid_numerator(Eps))}, ed{static_cast<W>(grid_denominator(Eps))};
+        continued_fraction<W> cf{V, D};
+        for (;;) // the last convergent is V/D itself
         {
-          const auto [a, r] = W::divmod(num, den);
-          const W h{a * h1 + h2}, q{a * q1 + q2};
-          W       diff{V * q - h * D}; // |V/D − h/q| + E/D ≤ Eps, times q·D·ed
+          cf.step();
+          W diff{V * cf.Q - cf.H * D}; // |V/D − h/q| + E/D ≤ Eps, times q·D·ed
           if (diff.negative())
             diff = -diff;
-          if (!(en * q * D < ed * (diff + E * q)))
-            return grid_number{big_int{h}, big_int{q}};
-          num = den;
-          den = r;
-          h2  = h1;
-          h1  = h;
-          q2  = q1;
-          q1  = q;
+          if (!(en * cf.Q * D < ed * (diff + E * cf.Q)))
+            return grid_number{big_int{cf.H}, big_int{cf.Q}};
         }
       }
 
@@ -304,18 +316,17 @@ namespace ins::math
       {
         using W = fixed_t<5 * B + 2 * bit_width_of(D) + 64>;
         const W V{static_cast<W>(constant_q<Id, B>)}, P{W{1} << B}, Dw{static_cast<W>(D)};
-        W       bn{1}, bd{W{2} * Dw * Dw}; // the bound bn/bd, first 1/(2D²)
-        W       num{V}, den{P}, h1{1}, h2{0}, q1{0}, q2{1};
-        while (!den.is_zero())
+        W                     bn{1}, bd{W{2} * Dw * Dw}; // the bound bn/bd, first 1/(2D²)
+        continued_fraction<W> cf{V, P};
+        while (!cf.Den.is_zero())
         {
-          const auto [a, rem] = W::divmod(num, den);
-          const W h{a * h1 + h2}, q{a * q1 + q2};
-          if (Dw < q)
+          cf.step();
+          if (Dw < cf.Q)
             break;
-          W diff{V * q - h * P}; // |r − h/q| − 2^-B = (|V·q − h·P| − q)/(q·P)
+          W diff{V * cf.Q - cf.H * P}; // |r − h/q| − 2^-B = (|V·q − h·P| − q)/(q·P)
           if (diff.negative())
             diff = -diff;
-          const W gn{diff - q}, gd{q * P};
+          const W gn{diff - cf.Q}, gd{cf.Q * P};
           if (!(W{0} < gn))
             return grid_number{0};
           if (gn * bd < bn * gd)
@@ -323,12 +334,6 @@ namespace ins::math
             bn = gn;
             bd = gd;
           }
-          num = den;
-          den = rem;
-          h2  = h1;
-          h1  = h;
-          q2  = q1;
-          q1  = q;
         }
         return grid_number{big_int{bn}, big_int{bd}};
       }

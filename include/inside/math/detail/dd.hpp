@@ -459,19 +459,18 @@ namespace ins::math::detail::dd
   inline D atan2_with(D y, D x, Unit unit_value) noexcept
   {
     using C = consts<D>;
+    const auto   odd_unit = [&](D q) { return q.Hi < 0 ? neg(unit_value(neg(q))) : unit_value(q); }; // atan is odd
     const double ay{__builtin_fabs(y.Hi)}, ax_{__builtin_fabs(x.Hi)};
     if (ay == 0 && ax_ == 0)
       return D{0, 0};
     if (ay <= ax_)
     {
-      const D q{div(y, x)};
-      const D r{q.Hi < 0 ? neg(unit_value(neg(q))) : unit_value(q)};
+      const D r{odd_unit(div(y, x))};
       if (x.Hi > 0)
         return r;
       return y.Hi < 0 ? sub(r, C::Pi) : add(r, C::Pi);
     }
-    const D q{div(x, y)}; // |q| < 1
-    const D r{q.Hi < 0 ? neg(unit_value(neg(q))) : unit_value(q)};
+    const D r{odd_unit(div(x, y))}; // |x/y| < 1
     return y.Hi > 0 ? sub(C::HalfPi, r) : sub(neg(C::HalfPi), r);
   }
 
@@ -484,15 +483,24 @@ namespace ins::math::detail::dd
     return negative ? neg(r) : r;
   }
 
+  // The unit atan as the drivers' function object.
+  struct atan_unit_fn
+  {
+    template <dd_type D>
+    D operator()(D q) const noexcept
+    {
+      return atan_unit(q);
+    }
+  };
   template <dd_type D>
   inline D atan2(D y, D x) noexcept
   {
-    return atan2_with(y, x, [](D q) { return atan_unit(q); });
+    return atan2_with(y, x, atan_unit_fn{});
   }
   template <dd_type D>
   inline D atan(D x) noexcept
   {
-    return atan_with(x, [](D q) { return atan_unit(q); });
+    return atan_with(x, atan_unit_fn{});
   }
 
   // √x: one Newton step from the correctly rounded double root.
@@ -986,29 +994,37 @@ namespace ins::math::detail::dd
   }
 
   // The full kernels' atan forms with the lean unit atan.
+  struct atan_unit_lean_fn
+  {
+    template <dd_type D>
+    D operator()(D q) const noexcept
+    {
+      return atan_unit_lean(q);
+    }
+  };
   template <dd_type D>
   inline D atan_lean(D x, double& bound) noexcept
   {
     bound = lean_atan::Atan;
-    return atan_with(x, [](D q) { return atan_unit_lean(q); });
+    return atan_with(x, atan_unit_lean_fn{});
   }
   template <dd_type D>
   inline D atan2_lean(D y, D x, double& bound) noexcept
   {
     bound = y.Hi == 0 && x.Hi == 0 ? 0 : lean_atan::Atan2;
-    return atan2_with(y, x, [](D q) { return atan_unit_lean(q); });
+    return atan2_with(y, x, atan_unit_lean_fn{});
   }
   template <dd_type D>
   inline D asin_lean(D x, double& bound) noexcept
   {
     bound = lean_atan::Asin;
-    return atan2_with(x, asin_cofactor(x), [](D q) { return atan_unit_lean(q); });
+    return atan2_with(x, asin_cofactor(x), atan_unit_lean_fn{});
   }
   template <dd_type D>
   inline D acos_lean(D x, double& bound) noexcept
   {
     bound = lean_atan::Asin;
-    return atan2_with(asin_cofactor(x), x, [](D q) { return atan_unit_lean(q); });
+    return atan2_with(asin_cofactor(x), x, atan_unit_lean_fn{});
   }
 } // namespace ins::math::detail::dd
 

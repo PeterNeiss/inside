@@ -378,8 +378,10 @@ namespace ins::detail
   {
     // A zero divisor, reported through the policy's error& (if any) and returned as the error.
     // Reachable only where return_t is an expected: the divisor grid holds zero and no unsafe appears.
-    [[maybe_unused]] auto zero = [&] { return report_or_unexpected<result>(policy, error::division_by_zero); };
-    [[maybe_unused]] constexpr bool zero_unchecked{divisor_unchecked<L, R, F, G>};
+    // (notch_div's own division checks it.)
+    if constexpr (!divisor_unchecked<L, R, F, G> && !notch_div)
+      if (rhs == 0)
+        return report_or_unexpected<result>(policy, error::division_by_zero);
 
     if constexpr (native_div_fixed)
     {
@@ -393,9 +395,6 @@ namespace ins::detail
                                                  exact_quotient(upper_of<R>, notch_of<R>)})};
       using W = std::conditional_t<(bits <= 31), std::int32_t, work_int_t<bits>>; // bits: without the sign
       const W jb{value_index<W>(rhs)};
-      if constexpr (!zero_unchecked)
-        if (jb == W{0})
-          return zero();
       const W ja{value_index<W>(lhs) * static_cast<W>(K)};
       if constexpr (std::is_integral_v<W>)
         return from_value_index<result>(div_rounded(ja, jb, rmode));
@@ -406,9 +405,6 @@ namespace ins::detail
     {
       using T = native_div_t<L, R>;
       const T rhs_val{static_cast<T>(to_value(rhs))};
-      if constexpr (!zero_unchecked)
-        if (rhs_val == 0)
-          return zero();
       const T lhs_val{static_cast<T>(to_value(lhs))};
       return native_quotient<result>(lhs_val, rhs_val, div_rounded(lhs_val, rhs_val, rmode));
     }
@@ -418,9 +414,6 @@ namespace ins::detail
       constexpr std::size_t K{exact_limbs<L, R, result>};
       using I = wide_sint<K>;
       const I b{value_in_units<I, grid_number{1}>(rhs)}; // integer values: no division
-      if constexpr (!zero_unchecked)
-        if (b.is_zero())
-          return zero();
       const I a{value_in_units<I, grid_number{1}>(lhs)};
       return from_value_index<result>(rounded_div<rmode>(a, b)); // notch 1: the value is the index
     }
@@ -430,9 +423,6 @@ namespace ins::detail
       constexpr std::int64_t cp{static_cast<std::int64_t>(grid_numerator(c))},
                              cd{static_cast<std::int64_t>(grid_denominator(c))};
       const std::int64_t b{value_in_units<std::int64_t, unit_of<R>>(rhs)};
-      if constexpr (!zero_unchecked)
-        if (b == 0)
-          return zero();
       const std::int64_t a{value_in_units<std::int64_t, unit_of<L>>(lhs)};
       return from_value_index<result>(div_rounded(a * cp, b * cd, rmode));
     }
@@ -452,9 +442,6 @@ namespace ins::detail
     else if constexpr (point_storage<result>)
     {
       // A point quotient (point / point, or 0 / x): its one value is the type.
-      if constexpr (!zero_unchecked)
-        if (rhs == 0)
-          return zero();
       return result::from_raw(raw_t<result>{}, unsafe);
     }
     else if constexpr (point_divisor)
@@ -469,9 +456,6 @@ namespace ins::detail
       // A wide-index or big-grid operand: the exact quotient, in the result's raw.
       static_assert(exact_fits<exact_op::div, result, L, R>, "a continuous quotient's bound sizes its raw");
       const auto d{exact_of(rhs)};
-      if constexpr (!zero_unchecked)
-        if (d.Num.is_zero())
-          return zero();
       // (A wide operand puts the quotient's numerator or denominator bound past 64 bits: a fraction raw.)
       static_assert(fraction_storage<result>);
       return result::from_raw(fraction_raw_of<raw_t<result>>(exact_of(lhs) / d), unsafe);
@@ -484,9 +468,6 @@ namespace ins::detail
       constexpr std::int64_t a{notch_int64<L>.P * notch_int64<R>.Q};
       constexpr std::int64_t b{notch_int64<R>.P * notch_int64<L>.Q};
       const std::int64_t d{value_index<std::int64_t>(rhs) * b};
-      if constexpr (!zero_unchecked)
-        if (d == 0)
-          return zero();
       const std::int64_t n{value_index<std::int64_t>(lhs) * a};
       return result::from_raw(d < 0 ? rational{-n, -d} : rational{n, d}, unsafe);
     }
@@ -494,9 +475,6 @@ namespace ins::detail
     {
       static_assert(exact_fits<exact_op::div, result, L, R>, "a continuous quotient's bound sizes its raw");
       rational rhs_r = rhs;
-      if constexpr (!zero_unchecked)
-        if (rhs_r.Num == 0)
-          return zero();
       return result::from_raw(div_unchecked(as_rational(lhs), rhs_r), unsafe);
     }
   }
@@ -537,8 +515,7 @@ namespace ins::detail
       using G = grid_number;
       const G one{unit_value}, zero{0};
       const G a_lo{lower_of<L>}, a_hi{upper_of<L>}, b_lo{lower_of<R>}, b_hi{upper_of<R>};
-      const G b_max{abs(b_lo) > abs(b_hi) ? abs(b_lo) : abs(b_hi)};
-      const G a_max{abs(a_lo) > abs(a_hi) ? abs(a_lo) : abs(a_hi)};
+      const G b_max{abs_bound<R>}, a_max{abs_bound<L>};
       auto lesser = [](const G& x, const G& y) { return x < y ? x : y; };
       G lo{zero}, hi{zero};
       switch (rmode)
@@ -605,14 +582,13 @@ namespace ins::detail
   template <policy_flag G, typename E>
   constexpr auto modulo<L, R, F>::mod(L lhs, R rhs, call_policy<G, E> policy) -> return_t
   {
-    constexpr bool zero_unchecked{divisor_unchecked<L, R, F, G>};
+    if constexpr (!divisor_unchecked<L, R, F, G>)
+      if (rhs == 0)
+        return report_or_unexpected<result>(policy, error::division_by_zero);
     if constexpr (lattice_native)
     {
       // A lattice: the integer remainder of the unit counts, scaled back.
       const std::int64_t b{value_in_units<std::int64_t, unit_value>(rhs)};
-      if constexpr (!zero_unchecked)
-        if (b == 0)
-          return report_or_unexpected<result>(policy, error::division_by_zero);
       return from_value_in_units<result, unit_value>(
         div_rem_rounded(value_in_units<std::int64_t, unit_value>(lhs), b, rmode).Remainder);
     }
@@ -622,9 +598,6 @@ namespace ins::detail
       constexpr std::size_t K{exact_limbs<L, R, result>};
       using I = wide_sint<K>;
       const I b{value_in_units<I, unit_value>(rhs)};
-      if constexpr (!zero_unchecked)
-        if (b.is_zero())
-          return report_or_unexpected<result>(policy, error::division_by_zero);
       const I a{value_in_units<I, unit_value>(lhs)};
       return exact_result<result>(
         wide_rational<K>{(a - rounded_div<rmode>(a, b) * b) * static_cast<I>(grid_numerator(unit_value)),
@@ -635,19 +608,17 @@ namespace ins::detail
       // Integer values past int64: r = a − round(a/b)·b in exact wide integers.
       using I = wide_sint<exact_limbs<L, R, result>>;
       const I b{value_in_units<I, grid_number{1}>(rhs)}; // integer values: no division
-      if constexpr (!zero_unchecked)
-        if (b.is_zero())
-          return report_or_unexpected<result>(policy, error::division_by_zero);
       const I a{value_in_units<I, grid_number{1}>(lhs)};
-      return exact_result<result>(wide_rational<exact_limbs<L, R, result>>{a - rounded_div<rmode>(a, b) * b, I{1}});
+      const I r{a - rounded_div<rmode>(a, b) * b};
+      if constexpr (notch_of<result> == 1 && anchored<result>) // the value is the index: no fraction to reduce
+        return from_value_index<result>(r);
+      else
+        return exact_result<result>(wide_rational<exact_limbs<L, R, result>>{r, I{1}});
     }
     else
     {
       using T = native_div_t<L, R>;
       const T rhs_val{static_cast<T>(to_value(rhs))};
-      if constexpr (!zero_unchecked)
-        if (rhs_val == 0)
-          return report_or_unexpected<result>(policy, error::division_by_zero);
       result res;
       // The remainder that goes with the rounded quotient (trunc: C++ %).
       const T lhs_val{static_cast<T>(to_value(lhs))};
@@ -695,20 +666,15 @@ namespace ins::detail
     template <policy_flag G = F, typename E = empty_ref>
     static constexpr return_t divmod(L lhs, R rhs, call_policy<G, E> policy = {})
     {
-      // (Generic: its body is formed only where a zero divisor is possible.)
-      auto fail = [&](auto code) -> return_t
-      {
-        return report_or_unexpected<result>(policy, code);
-      };
+      if constexpr (!divisor_unchecked<L, R, F, G>)
+        if (rhs == 0)
+          return report_or_unexpected<result>(policy, error::division_by_zero);
       if constexpr (modulo<L, R, FS>::lattice_native && integer_lattice<quotient> && values_fit_int64<quotient>)
       {
         // A lattice whose unit counts fit int64: one builtin division, as %.
         using M = typename modulo<L, R, FS>::result;
         constexpr grid_number u{mod_unit<L, R>};
         const std::int64_t    b{value_in_units<std::int64_t, u>(rhs)};
-        if constexpr (!divisor_unchecked<L, R, F, G>)
-          if (b == 0)
-            return fail(error::division_by_zero);
         const auto qr{div_rem_rounded(value_in_units<std::int64_t, u>(lhs), b, rmode)};
         result     res{quotient{}, from_value_in_units<M, u>(qr.Remainder)};
         from_value(res.Quotient, qr.Quotient);
@@ -722,9 +688,6 @@ namespace ins::detail
         constexpr std::size_t K{exact_limbs<L, R, quotient, M>};
         using I = wide_sint<K>;
         const I b{value_in_units<I, u>(rhs)};
-        if constexpr (!divisor_unchecked<L, R, F, G>)
-          if (b.is_zero())
-            return fail(error::division_by_zero);
         const I a{value_in_units<I, u>(lhs)};
         const I q{rounded_div<rmode>(a, b)};
         return result{exact_result<quotient>(wide_rational<K>{q, I{1}}),
@@ -739,9 +702,6 @@ namespace ins::detail
         constexpr std::size_t K{exact_limbs<L, R, Q, M>};
         using I = wide_sint<K>;
         const I b{value_in_units<I, grid_number{1}>(rhs)}; // integer values: no division
-        if constexpr (!divisor_unchecked<L, R, F, G>)
-          if (b.is_zero())
-            return fail(error::division_by_zero);
         const I a{value_in_units<I, grid_number{1}>(lhs)};
         const I q{rounded_div<rmode>(a, b)};
         if constexpr (notch_of<Q> == 1 && notch_of<M> == 1 && anchored<Q> && anchored<M>)
@@ -754,9 +714,6 @@ namespace ins::detail
       {
         using T = native_div_t<L, R>;
         const T rhs_val{static_cast<T>(to_value(rhs))};
-        if constexpr (!divisor_unchecked<L, R, F, G>)
-          if (rhs_val == 0)
-            return fail(error::division_by_zero);
         const T    lhs_val{static_cast<T>(to_value(lhs))};
         const auto qr{div_rem_rounded(lhs_val, rhs_val, rmode)};
         result     res{native_quotient<typename division<L, R, FS>::result>(lhs_val, rhs_val, qr.Quotient), {}};

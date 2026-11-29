@@ -206,6 +206,11 @@ namespace ins
     using raw_holder = std::conditional_t<key_grid<K>.Lower == key_grid<K>.Upper,
                                           public_raw<raw_for_t<key_grid<K>>>,
                                           private_raw<raw_for_t<key_grid<K>>, id<K>>>;
+
+    // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).
+    // The library's own computed points; code spells a literal 0.25_q, "2/3"_q, and a computed value std::cw<V>.
+    template <auto V>
+    inline constexpr auto point_v = id<key{grid{V}}>::from_raw({}, unsafe);
   } // namespace detail
 
   template <key Key>
@@ -502,11 +507,11 @@ namespace ins
         return G.Lower;
       else if constexpr (detail::value_storage<id>)
         return Raw;
-      // The Q-format fast path (an integer Lower) skips the generic path's three rational ops.
-      // It falls through to the rational path when a value times the notch's denominator could pass int64
+      // A lattice the codec covers (a Q format among them) skips the generic path's three rational ops:
+      // n/K reduced. It falls through to the rational path when a value times K could pass int64
       // (e.g. a Q16.16 × Q16.16 result).
-      else if constexpr (detail::q_format_fits<id>)
-        return detail::q_format_decode(*this);
+      else if constexpr (detail::lattice_codec<id>.Ok)
+        return detail::lattice_value(*this);
       else
       {
         // Raw·Notch can pass 64 bits on the way to a value that fits.
@@ -580,35 +585,10 @@ namespace ins
             return std::unexpected{error::overflow};
         return static_cast<T>(t);
       }
-      else if constexpr (detail::q_format_fits<id>)
-      {
-        // Notch 1/K over an integer Lower: the value is n/K with n in int64 and K a constant,
-        // so one division by a constant rounds it (no fraction to reduce).
-        constexpr std::int64_t K{detail::notch_int64<id>.Q};
-        const std::int64_t     n{detail::raw_int64(*this) + detail::lower_int64<id> * K};
-        std::int64_t           t{n / K};
-        if (const std::int64_t r{n % K}; r != 0)
-        {
-          if constexpr (!rounds)
-            return std::unexpected{error::rounding_error};
-          const std::uint64_t ar{static_cast<std::uint64_t>(r < 0 ? -r : r)};
-          if (detail::rounds_away(mode,
-                                  r < 0,
-                                  detail::classify_remainder(mode, ar, static_cast<std::uint64_t>(K)),
-                                  (t & 1) != 0))
-            t += r < 0 ? -1 : 1;
-        }
-        if constexpr (check_lo)
-          if (t < static_cast<std::int64_t>(lim::min()))
-            return std::unexpected{error::overflow};
-        if constexpr (check_hi)
-          if (t > static_cast<std::int64_t>(lim::max()))
-            return std::unexpected{error::overflow};
-        return static_cast<T>(t);
-      }
       else if constexpr (detail::lattice_codec<id>.Ok)
       {
-        // Any other lattice: the value is (slot·S + M)/K, one division by the constant K.
+        // A lattice (a Q format among them): the value is (slot·S + M)/K, one division by the constant K
+        // (no fraction to reduce).
         constexpr std::int64_t K{detail::lattice_codec<id>.K};
         const std::int64_t     n{detail::lattice_numerator(*this)};
         std::int64_t           t{n / K};
@@ -733,9 +713,7 @@ namespace ins
     static constexpr auto step_value(const I& i)
     {
       constexpr grid_number unit_value{G.Notch != 0 ? G.Notch : grid_number{1}};
-      constexpr auto        lower{id<key{grid{G.Lower}}>::from_raw({}, unsafe)};
-      constexpr auto        step{id<key{grid{unit_value}}>::from_raw({}, unsafe)};
-      return lower + i * step;
+      return detail::point_v<G.Lower> + i * detail::point_v<unit_value>;
     }
     // A builtin index as the inside on its type's range.
     template <std::integral T>
@@ -813,43 +791,12 @@ namespace ins
 
   private:
     // The reduced exact value as {numerator, positive denominator}.
-    // Integer grids need no division;
-    // dyadic Q-format grids reduce by shifting out common factors of two instead of a gcd.
+    // Integer grids need no division; the others reduce as operator rational does.
     constexpr std::pair<std::int64_t, std::int64_t> fraction() const
       requires detail::fraction_fits_int64<id>
     {
       if constexpr (detail::integer_storage<id> && detail::integer_lattice<id>)
         return {detail::to_value(*this), 1};
-      else if constexpr (detail::index_storage<id> && detail::q_format_fits<id>
-                         && detail::notch_int64<id>.QShift >= 0)
-      {
-        constexpr std::int64_t nd {detail::notch_int64<id>.Q};
-        const std::int64_t     num{detail::raw_int64(*this) + detail::lower_int64<id> * nd};
-        const int s{std::countr_zero(static_cast<std::uint64_t>(num) | static_cast<std::uint64_t>(nd))}; // 0 → 0/1
-        return {num >> s, nd >> s};
-      }
-      else if constexpr (detail::index_storage<id> && detail::q_format_fits<id>)
-      {
-        constexpr std::int64_t nd {detail::notch_int64<id>.Q};
-        const std::int64_t     num{detail::raw_int64(*this) + detail::lower_int64<id> * nd};
-        const std::int64_t     g  {std::gcd(num, nd)};
-        return {num / g, nd / g};
-      }
-      else if constexpr (detail::lattice_codec<id>.Ok)
-      {
-        constexpr std::int64_t K{detail::lattice_codec<id>.K};
-        const std::int64_t     num{detail::lattice_numerator(*this)};
-        if constexpr (std::has_single_bit(static_cast<std::uint64_t>(K)))
-        {
-          const int s{std::countr_zero(static_cast<std::uint64_t>(num) | static_cast<std::uint64_t>(K))};
-          return {num >> s, K >> s};
-        }
-        else
-        {
-          const std::int64_t g{std::gcd(num, K)};
-          return {num / g, K / g};
-        }
-      }
       else
       {
         auto r{detail::as_rational(*this)};
@@ -1035,20 +982,9 @@ namespace ins
       // the raw delta is a compile-time constant and the raw encoding cancels every Lower term
       // (raw(v+d) = raw(v) + d/Notch for index and value raws alike), so this compiles to one integer add.
       if constexpr (point_delta_ok<R>)
-      {
-        using W = raw_work_t<point_delta<R>, point_delta<R>>;
-        constexpr W delta{static_cast<W>(point_delta<R>)};
-        return store_raw<W, one_period(point_delta<R>, point_delta<R>)>(static_cast<W>(Raw) + delta);
-      }
+        return add_point<R>();
       else if constexpr (raw_add_ok<R>)
-      {
-        using W = raw_work_t<detail::raw_lo_exact<R> + add_bias<R>, detail::raw_hi_exact<R> + add_bias<R>>;
-        using D = delta_work_t<R>;
-        constexpr D bias{static_cast<D>(add_bias<R>)};
-        return store_raw<W,
-                         one_period(detail::raw_lo_exact<R> + add_bias<R>, detail::raw_hi_exact<R> + add_bias<R>)>(
-          static_cast<W>(Raw) + static_cast<W>(static_cast<D>(rhs.raw()) + bias));
-      }
+        return add_raw<false>(rhs);
       else
         return assign_op_result(*this + rhs);
     }
@@ -1089,6 +1025,29 @@ namespace ins
       return *this;
     }
 
+    // The raw-space fast paths of += and -= (and of a cursor's ++ and --):
+    // a point S adds its constant delta; an equal-notch rhs adds or (Minus) subtracts its raw plus the bias.
+    template <insidable S>
+    constexpr id& add_point()
+    {
+      using W = raw_work_t<point_delta<S>, point_delta<S>>;
+      constexpr W delta{static_cast<W>(point_delta<S>)};
+      return store_raw<W, one_period(point_delta<S>, point_delta<S>)>(static_cast<W>(Raw) + delta);
+    }
+    template <bool Minus, insidable R>
+    constexpr id& add_raw(const R& rhs)
+    {
+      // The delta's range: R's raws plus the bias, negated for Minus.
+      constexpr detail::grid_int plus_lo{detail::raw_lo_exact<R> + add_bias<R>};
+      constexpr detail::grid_int plus_hi{detail::raw_hi_exact<R> + add_bias<R>};
+      constexpr detail::grid_int lo{Minus ? -plus_hi : plus_lo}, hi{Minus ? -plus_lo : plus_hi};
+      using W = raw_work_t<lo, hi>;
+      using D = delta_work_t<R>;
+      constexpr D bias{static_cast<D>(add_bias<R>)};
+      const D     delta{static_cast<D>(rhs.raw()) + bias};
+      return store_raw<W, one_period(lo, hi)>(static_cast<W>(Raw) + static_cast<W>(Minus ? -delta : delta));
+    }
+
     // Compound assignment helpers: each operator body keeps to its own arithmetic shape.
     // An expected result (/ and % by a grid that holds 0) holds a value here:
     // its only error is the zero divisor, which /= and %= report first.
@@ -1120,17 +1079,8 @@ namespace ins
       requires(raw_add_ok<R> || compound_assignable<difference_t<R>>) && compound_proven<difference_t<R>>
     constexpr id& operator-=(const R& rhs)
     {
-      // The raw-space fast path, the subtraction mirror of +='s.
       if constexpr (raw_add_ok<R>)
-      {
-        using W = raw_work_t<-detail::raw_hi_exact<R> - add_bias<R>, -detail::raw_lo_exact<R> - add_bias<R>>;
-        using D = delta_work_t<R>;
-        constexpr D bias{static_cast<D>(add_bias<R>)};
-        return store_raw<W,
-                         one_period(-detail::raw_hi_exact<R> - add_bias<R>,
-                                    -detail::raw_lo_exact<R> - add_bias<R>)>(
-          static_cast<W>(Raw) + static_cast<W>(-static_cast<D>(rhs.raw()) - bias));
-      }
+        return add_raw<true>(rhs);
       else
         return *this += (-rhs);
     }
@@ -1200,7 +1150,6 @@ namespace ins
     // (which has the raw-level integer fast path) instead of the rational round-trip
     // (~30× the instructions on an integer grid).
     // On a notch-1 grid that is ±1; on a cursor, one step.
-    // detail::point_v is declared after the class, so the point inside is spelled directly.
     // ++ and -- store like +=: on a checked grid without clamp or wrap the step may leave the interval,
     // so they are deleted there (step with x.on_error(ec) += 1_q, or iterate with a cursor).
     // A cursor steps one past its last value to its end;
@@ -1212,27 +1161,14 @@ namespace ins
     template <class S>
     static constexpr bool step_proven = is_cursor || compound_proven<sum_t<S>>;
 
-    // The raw-space store of one ±notch step (a cursor's precondition check).
-    template <insidable S>
-    constexpr id& step_by()
-    {
-      using W = raw_work_t<point_delta<S>, point_delta<S>>;
-      constexpr W delta{static_cast<W>(point_delta<S>)};
-      return store_raw<W, one_period(point_delta<S>, point_delta<S>)>(static_cast<W>(Raw) + delta);
-    }
-
   public:
     constexpr id& operator++()
       requires(G.Notch != 0 && step_proven<up_step_t>)
     {
       if constexpr (is_cursor)
-        return step_by<up_step_t>();
+        return add_point<up_step_t>();
       else
-      {
-        // A constexpr local: the point inside is materialized at compile time.
-        constexpr auto notch_step{up_step_t::from_raw({}, unsafe)};
-        return *this += notch_step;
-      }
+        return *this += detail::point_v<G.Notch>;
     }
     constexpr id operator++(int)
       requires(G.Notch != 0 && step_proven<up_step_t>)
@@ -1245,12 +1181,9 @@ namespace ins
       requires(G.Notch != 0 && step_proven<down_step_t>)
     {
       if constexpr (is_cursor)
-        return step_by<down_step_t>();
+        return add_point<down_step_t>();
       else
-      {
-        constexpr auto notch_step{down_step_t::from_raw({}, unsafe)};
-        return *this += notch_step;
-      }
+        return *this += detail::point_v<-G.Notch>;
     }
     constexpr id operator--(int)
       requires(G.Notch != 0 && step_proven<down_step_t>)
@@ -1400,11 +1333,11 @@ namespace ins
       {
         if (d.Decimals == 0)
           return B::template try_make<F>(d.Value);
-        if constexpr (detail::q_format_max_den<B> != 0)
-          if (static_cast<std::uint64_t>(detail::power_of_ten(d.Decimals)) <= detail::q_format_max_den<B>)
+        if constexpr (detail::lattice_codec<B>.MaxDen != 0)
+          if (static_cast<std::uint64_t>(detail::power_of_ten(d.Decimals)) <= detail::lattice_codec<B>.MaxDen)
           {
             // n/10^d unreduced:
-            // a Q format's store rounds it as the reduced fraction would (one division of the offset).
+            // a lattice's store rounds it as the reduced fraction would (one division of the offset).
             const std::uint64_t mag{d.Value < 0 ? std::uint64_t{0} - static_cast<std::uint64_t>(d.Value)
                                                 : static_cast<std::uint64_t>(d.Value)};
             const std::int64_t  den{detail::power_of_ten(d.Decimals)};
@@ -1435,14 +1368,6 @@ namespace ins
     // A fraction, or a value past the 64-bit rational: exactly.
     return detail::parse_wide<B, detail::none, true>(first, last);
   }
-
-  // The point V: its grid holds the value, so it stores nothing (a grid number past 64 bits works too).
-  // The library's own computed points; code spells a literal 0.25_q, "2/3"_q, and a computed value std::cw<V>.
-  namespace detail
-  {
-    template <auto V>
-    inline constexpr auto point_v = id<key{grid{V}}>::from_raw({}, unsafe);
-  } // namespace detail
 
   // step_t<T>, step_count_of<T>: a grid's counts as insides, for run time
   // (a grid number past 64 bits exists only at compile time).

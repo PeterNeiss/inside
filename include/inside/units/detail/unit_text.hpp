@@ -195,41 +195,7 @@ namespace ins::detail
       return {};
     }
 
-    // [N/D π^k·unit]: a scale (a number, π with an exponent, or both: 2π, ASCII 2*pi, pi^-1), then a separator and
-    // the unit (the separator a space in older text). Where the unit starts (the end for none); npos when the scale
-    // does not read.
-    static constexpr std::size_t read_scale(std::string_view s, read_unit_text& u)
-    {
-      std::size_t i{number_text_end(s)};
-      if (i > 0)
-      {
-        const auto w{parse_exact<text_scale_limbs>(s.data(), s.data() + i)};
-        if (!w || !(wide_rational<text_scale_limbs>{0, 1} < *w))
-          return std::string_view::npos;
-        u.Scale = *w;
-      }
-      const std::string_view rest{s.substr(i)};
-      const std::size_t      pi{rest.starts_with("π") || rest.starts_with("pi") ? std::size_t{2}
-                                : i > 0 && rest.starts_with("*pi")             ? std::size_t{3}
-                                                                                : std::size_t{0}};
-      if (pi != 0)
-      {
-        i += pi;
-        const int e{read_text_exponent(s, i)};
-        if (e == 0)
-          return std::string_view::npos;
-        u.ScalePi = static_cast<std::int8_t>(e);
-      }
-      else if (i == 0)
-        return std::string_view::npos;
-      u.Scaled = true;
-      if (i == s.size())
-        return i;
-      const std::size_t sep{text_separator(s, i)};
-      return sep == 0 ? std::string_view::npos : i + sep;
-    }
-
-    // factors ['/' (symbol | '(' factors ')')], or 1/…, with a whole symbol tried first.
+    // A plain unit (unit_grammar.hpp's syntax), with a whole symbol tried first.
     static constexpr bool read_plain(std::string_view t, read_unit_text& u)
     {
       if (const symbol_match m{match_exact(t)}; m.Atom != std::string_view::npos)
@@ -237,72 +203,46 @@ namespace ins::detail
         u.Terms[u.Size++] = {m.Atom, m.Prefix, 1};
         return true;
       }
-      std::size_t i{0};
-      int         total{0};
-      const auto  term = [&](int sign)
-      {
-        const std::size_t end{symbol_end(t, i)};
-        if (end == i || u.Size == max_unit_atoms)
-          return false;
-        const symbol_match m{match_exact(t.substr(i, end - i))};
-        if (m.Atom == std::string_view::npos)
-          return false;
-        i = end;
-        const int e{read_text_exponent(t, i)};
-        total += e < 0 ? -e : e;
-        if (e == 0 || e > max_text_exponent || e < -max_text_exponent || total > max_text_exponents)
-          return false;
-        u.Terms[u.Size++] = {m.Atom, m.Prefix, static_cast<std::int8_t>(sign * e)};
-        return true;
-      };
-      const auto factors = [&](int sign)
-      {
-        if (!term(sign))
-          return false;
-        while (i < t.size())
-        {
-          const std::size_t s{text_separator(t, i)};
-          if (s == 0)
-            break;
-          i += s;
-          if (!term(sign))
-            return false;
-        }
-        return true;
-      };
-      const bool numerator{!t.starts_with("1/")};
-      if (numerator && !factors(1))
+      const plain_unit_syntax p{read_plain_syntax(t)};
+      if (!p.Expected.empty())
         return false;
-      if (!numerator || (i < t.size() && t[i] == '/'))
+      for (std::size_t k = 0; k < p.Size; ++k)
       {
-        i += numerator ? 1 : 2;
-        if (i < t.size() && t[i] == '(')
-        {
-          ++i;
-          if (!factors(-1) || i >= t.size() || t[i] != ')')
-            return false;
-          ++i;
-        }
-        else if (!term(-1))
+        const symbol_match m{match_exact(p.Terms[k].Symbol)};
+        if (m.Atom == std::string_view::npos || u.Size == max_unit_atoms)
           return false;
+        u.Terms[u.Size++] = {m.Atom, m.Prefix, static_cast<std::int8_t>(p.Terms[k].Sign * p.Terms[k].Exp)};
       }
-      return i == t.size();
+      return true;
     }
 
+    // A unit, or [N/D π^k·unit]: a scale (a number, π with an exponent, or both: 2π, ASCII 2*pi, pi^-1), then a
+    // separator and the unit (the separator a space in older text).
     static constexpr std::expected<read_unit_text, error> read_unit(std::string_view t)
     {
-      read_unit_text u;
+      read_unit_text   u;
+      std::string_view plain{t};
       if (t.starts_with('['))
       {
         if (!t.ends_with(']'))
           return std::unexpected{error::unknown_unit};
-        const std::string_view inner{t.substr(1, t.size() - 2)};
-        const std::size_t      unit{read_scale(inner, u)};
-        if (unit == std::string_view::npos || (unit < inner.size() && !read_plain(inner.substr(unit), u)))
+        const unit_scale_syntax c{read_scale_syntax(t.substr(1, t.size() - 2))};
+        if (!c.Expected.empty())
           return std::unexpected{error::unknown_unit};
-        return u;
+        if (!c.Number.empty())
+        {
+          const auto w{parse_exact<text_scale_limbs>(c.Number.data(), c.Number.data() + c.Number.size())};
+          if (!w || !(wide_rational<text_scale_limbs>{0, 1} < *w))
+            return std::unexpected{error::unknown_unit};
+          u.Scale = *w;
+        }
+        u.ScalePi = static_cast<std::int8_t>(c.Pi);
+        u.Scaled  = true;
+        if (!c.HasUnit)
+          return u;
+        plain = c.Unit;
       }
-      if (!read_plain(t, u))
+      if (!read_plain(plain, u))
         return std::unexpected{error::unknown_unit};
       return u;
     }

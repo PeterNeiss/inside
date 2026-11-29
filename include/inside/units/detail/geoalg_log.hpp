@@ -422,26 +422,18 @@ namespace ins::detail::gaexp
   inline constexpr bool domain_proven_of = Fn == closed_fn::log ? L::domain_proven : L::sqrt_domain_proven;
 
   // The output of log or √ over Domain: deduced as exp's, on [-L, L] with L the part's bound rounded up onto the notch.
-  template <class Domain, ::ins::math::detail::out_spec S, closed_fn Fn>
-  struct closed_deduced
+  template <class Domain, closed_fn Fn>
+  constexpr double closed_bound(std::size_t j)
   {
     using D = log_facts<Domain>;
-    static constexpr grid_number notch = S.HasNotch ? S.Notch : parts_notch<Domain>;
-    static_assert(notch != 0,
+    return j == D::N ? scalar_bound_of<Fn, D> : part_bound_of_fn<Fn, D>;
+  }
+  template <class Domain, ::ins::math::detail::out_spec S, closed_fn Fn>
+  struct closed_deduced : deduced_on<Domain, S, closed_bound<Domain, Fn>>
+  {
+    static_assert(closed_deduced::notch != 0,
                   "math::log, math::sqrt: a deduced output takes the argument's notch - its parts need one, or name "
                   "it: log<per<K>>(x)");
-    static constexpr policy_flag flags = ::ins::math::detail::spec_flags(
-      ::ins::detail::with_default_rounding(::ins::detail::value_policy<num_t<std::tuple_element_t<0, typename D::DP>>>),
-      S);
-    static consteval grid_number limit(double m)
-    {
-      return ::ins::detail::grid_round<::ins::detail::round_mode::ceil>(grid_number{m} / notch) * notch;
-    }
-    template <std::size_t J>
-    using number = id<key{grid{{-limit(J == D::N ? scalar_bound_of<Fn, D> : part_bound_of_fn<Fn, D>),
-                                limit(J == D::N ? scalar_bound_of<Fn, D> : part_bound_of_fn<Fn, D>)},
-                               notch}, flags}>;
-    using type = typename output_parts<Domain, number>::type;
   };
 
   // Whether part Q of a named output C holds every value (as part_fits does for exp).
@@ -450,14 +442,8 @@ namespace ins::detail::gaexp
   {
     using F = facts<Domain, CoDomain>;
     using L = log_facts<Domain>;
-    using O = num_t<std::tuple_element_t<Q, typename F::CP>>;
-    if constexpr (F::src[Q].Kind == part_source::zero || stores_any_value<O>)
-      return true;
-    else
-    {
-      const grid_number m{F::src[Q].Kind == part_source::scalar ? scalar_bound_of<Fn, L> : part_bound_of_fn<Fn, L>};
-      return m <= upper_of<O> && lower_of<O> <= -m;
-    }
+    constexpr double m{F::src[Q].Kind == part_source::scalar ? scalar_bound_of<Fn, L> : part_bound_of_fn<Fn, L>};
+    return part_holds<F, Q, m>();
   }
 
   // log or √ onto CoDomain: CoDomain itself where the domain is proven and (Named) every part holds every value,

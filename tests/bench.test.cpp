@@ -1295,8 +1295,8 @@ static void bench_rational() {
 // would let the compiler close-form the whole loop on both sides).
 //---------------------------------------------------------------------------
 static void bench_range() {
-    using int_range  = inside_range<{0, 999}, unsafe>;
-    using frac_range = inside_range<{{0, 4}, per<256>}, unsafe>; // 1025 slots
+    using int_range  = inside_range<id<"[0..999] unsafe">>;
+    using frac_range = inside_range<id<"[0..4] 1/256 unsafe">>; // 1025 slots
 
     std::vector<std::int16_t> out_n(1000);
     std::vector<std::int16_t> out_b(1000);

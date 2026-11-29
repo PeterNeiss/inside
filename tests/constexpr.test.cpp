@@ -394,7 +394,7 @@ TEST(ConstexprTest, constexpr_inside_range_iterates_the_full_grid) {
     // 0 + 1 + ... + 9 = 45
     constexpr std::int64_t sum = [] {
         std::int64_t s = 0;
-        for (auto i : inside_range<{0, 9}>{})
+        for (auto i : inside_range<id<"[0..9]">>{})
             s += i.to<std::int64_t>();
         return s;
     }();
@@ -403,7 +403,7 @@ TEST(ConstexprTest, constexpr_inside_range_iterates_the_full_grid) {
     // wrap-start: visits every element exactly once, starting mid-range
     constexpr std::int64_t sum_from_5 = [] {
         std::int64_t s = 0;
-        for (auto i : inside_range<{0, 9}>{id<"[0..9]">{5}})
+        for (auto i : inside_range<id<"[0..9]">>{id<"[0..9]">{5}})
             s += i.to<std::int64_t>();
         return s;
     }();
@@ -416,7 +416,7 @@ TEST(ConstexprTest, constexpr_inside_range_on_fractional_notch_grid) {
     // Sum: -1 + -0.5 + 0 + 0.5 + 1 = 0 (so we count instead).
     constexpr int count = [] {
         int n = 0;
-        for (auto v : inside_range<{{-1, 1}, per<2>}>{}) {
+        for (auto v : inside_range<id<"[-1..1] 1/2">>{}) {
             (void)v;
             ++n;
         }
@@ -427,7 +427,7 @@ TEST(ConstexprTest, constexpr_inside_range_on_fractional_notch_grid) {
     // Sum the doubled values (-1 + -0.5 + 0 + 0.5 + 1) * 2 = 0
     constexpr std::int64_t twice_sum = [] {
         std::int64_t s = 0;
-        for (auto v : inside_range<{{-1, 1}, per<2>}>{})
+        for (auto v : inside_range<id<"[-1..1] 1/2">>{})
             s += static_cast<std::int64_t>(2 * v.to<double>());
         return s;
     }();

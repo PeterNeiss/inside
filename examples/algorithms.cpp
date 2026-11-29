@@ -258,7 +258,7 @@ int main()
     std::cout << "\n";
 
     std::cout << "wrap from 7:     ";
-    for (digit i : inside_range<grid_of<digit>>{digit{7}})
+    for (digit i : inside_range<digit>{digit{7}})
       std::cout << i << " ";
     std::cout << "\n";
 

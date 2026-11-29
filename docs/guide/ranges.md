@@ -13,11 +13,11 @@ for (bin b : values<bin>)            // 0, 1, …, 9
 ## Every value of a type: `values<T>`
 
 `values<T>` is every point of `T`'s grid, in order, as `T`s.
-`inside_range<G>` is the same range named by a grid, and it can start at any
+`inside_range<T>` is the same range as a type, and it can start at any
 point and wrap once past the end:
 
 ```cpp
-for (auto i : inside_range<{0, 9}>{5}) std::cout << i;   // 5 6 7 8 9 0 1 2 3 4: a ring in age order
+for (auto i : inside_range<bin>{5}) std::cout << i;   // 5 6 7 8 9 0 1 2 3 4: a ring in age order
 ```
 
 Both are random-access sized ranges, so views and algorithms compose with
@@ -26,7 +26,7 @@ values (`uint64`, `int64`, a grid past 64 bits) gets a bidirectional range
 without a size instead: `begin`, `end`, `++`, `--`, `std::views::take`.
 
 ```cpp
-inside_range<{0, 9}> r;
+inside_range<bin> r;
 for (auto i : std::views::reverse(r)) { /* 9 8 … 0 */ }
 for (auto i : r | std::views::stride(3)) { /* 0 3 6 9 */ }
 auto it = std::ranges::find_if(values<bin>, [](bin b) { return b * b > 50; });   // 8

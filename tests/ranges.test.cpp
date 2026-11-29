@@ -32,8 +32,8 @@ using namespace ins::formats;
 using namespace ins::detail;
 
 namespace {
-using small_grid = inside_range<{0, 4}>;        // 5 slots: 0,1,2,3,4
-using frac_grid  = inside_range<{{0, 2}, 0.5}>; // 5 slots: 0,0.5,1,1.5,2
+using small_grid = inside_range<id<"[0..4]">>;        // 5 slots: 0,1,2,3,4
+using frac_grid  = inside_range<id<"[0..2] 1/2">>; // 5 slots: 0,0.5,1,1.5,2
 using small_it   = small_grid::iterator;
 } // namespace
 
@@ -205,7 +205,7 @@ TEST(RangeTest, inside_range_with_std_views_stride) {
     ASSERT_TRUE(collect(5) == std::vector<std::int64_t>{0});
 
     // Fractional grid strides over notch values too.
-    using quarters = inside_range<{{0, 1}, per<4>}>; // 0,.25,.5,.75,1
+    using quarters = inside_range<id<"[0..1] 1/4">>; // 0,.25,.5,.75,1
     std::vector<rational> fseen;
     for (auto v : quarters{} | std::views::stride(2))
         fseen.push_back(rational{v});
@@ -223,9 +223,9 @@ template <typename T>
 concept has_values = requires { values<T>; };
 } // namespace
 
-static_assert(std::is_same_v<std::remove_const_t<decltype(values<bin>)>, inside_range<{0, 9}>>);
+static_assert(std::is_same_v<std::remove_const_t<decltype(values<bin>)>, inside_range<id<"[0..9]">>>);
 static_assert(
-    std::is_same_v<std::remove_const_t<decltype(values<quarter>)>, inside_range<{{0, 1}, per<4>}, round_half_away>>);
+    std::is_same_v<std::remove_const_t<decltype(values<quarter>)>, inside_range<id<"[0..1] 1/4 round_half_away">>>);
 static_assert(std::ranges::random_access_range<decltype(values<bin>)>);
 static_assert(std::ranges::sized_range<decltype(values<bin>)>);
 static_assert(std::is_same_v<std::ranges::range_value_t<decltype(values<quarter>)>, quarter>);
@@ -282,12 +282,12 @@ void require_decodes_analytically() {
 
 // inside_range: decode agrees with Lower + i*Notch on every storage kind
 TEST(RangeTest, inside_range_decode_agrees_with_lower_plus_i_notch_on_every_storage_kind) {
-    require_decodes_analytically<inside_range<{0, 999}>>();           // value raw
-    require_decodes_analytically<inside_range<{-500, 500}>>();        // value raw, signed
-    require_decodes_analytically<inside_range<{{0, 4}, per<256>}>>(); // index raw
-    require_decodes_analytically<inside_range<{{-2, 2}, per<4>}>>();  // index raw, offset Lower
-    require_decodes_analytically<inside_range<{0, 255}>>();           // full-width uint8 raw
-    require_decodes_analytically<inside_range<{{0, 2}, per<3>}>>();   // index raw, notch 1/3
+    require_decodes_analytically<inside_range<id<"[0..999]">>>();           // value raw
+    require_decodes_analytically<inside_range<id<"[-500..500]">>>();        // value raw, signed
+    require_decodes_analytically<inside_range<id<"[0..4] 1/256">>>(); // index raw
+    require_decodes_analytically<inside_range<id<"[-2..2] 1/4">>>();  // index raw, offset Lower
+    require_decodes_analytically<inside_range<id<"[0..255]">>>();           // full-width uint8 raw
+    require_decodes_analytically<inside_range<id<"[0..2] 1/3">>>();   // index raw, notch 1/3
 }
 
 // inside_range: start ctor inverts the decode on every storage kind
@@ -298,14 +298,14 @@ TEST(RangeTest, inside_range_start_ctor_inverts_the_decode_on_every_storage_kind
         RangeType  r{start};
         ASSERT_EQ(as_rational(*r.begin()), as_rational(start));
     };
-    first_equals_start(inside_range<{0, 999}>{}, 500);
-    first_equals_start(inside_range<{{0, 4}, per<256>}>{}, 2);
-    first_equals_start(inside_range<{{0, 2}, per<3>}>{}, 1);
+    first_equals_start(inside_range<id<"[0..999]">>{}, 500);
+    first_equals_start(inside_range<id<"[0..4] 1/256">>{}, 2);
+    first_equals_start(inside_range<id<"[0..2] 1/3">>{}, 1);
 }
 
 // inside_range: a grid filling its raw type visits every value once
 TEST(RangeTest, inside_range_full_width_raw_visits_every_value_once) {
-    using r_t = inside_range<{0, 255}>;
+    using r_t = inside_range<id<"[0..255]">>;
     static_assert(sizeof(r_t::value_type) == 1);
     int expected = 0;
     for (auto b : r_t{}) {
@@ -319,10 +319,10 @@ TEST(RangeTest, inside_range_full_width_raw_visits_every_value_once) {
 TEST(RangeTest, inside_range_fast_decode_arms_engage_dispatch_pins) {
     // The operator* fast arms are gated on the storage kind; these pins fail if
     // a storage-selection change silently reroutes a type to another arm.
-    static_assert(integer_value_storage<inside_range<{0, 999}>::value_type>);
-    static_assert(index_storage<inside_range<{{0, 4}, per<256>}>::value_type>);
-    static_assert(index_storage<inside_range<{{-2, 2}, per<4>}>::value_type>);
-    static_assert(index_storage<inside_range<{{0, 2}, per<3>}>::value_type>);
+    static_assert(integer_value_storage<inside_range<id<"[0..999]">>::value_type>);
+    static_assert(index_storage<inside_range<id<"[0..4] 1/256">>::value_type>);
+    static_assert(index_storage<inside_range<id<"[-2..2] 1/4">>::value_type>);
+    static_assert(index_storage<inside_range<id<"[0..2] 1/3">>::value_type>);
 }
 
 // inside_range: random access and reverse on a mid-range start
@@ -819,7 +819,7 @@ std::set<rational> sample(int n) {
 TEST(RangeTest, inside_range_sequential) {
     int          count = 0;
     std::int64_t sum   = 0;
-    for (auto i : inside_range<{0, 9}>{}) {
+    for (auto i : inside_range<id<"[0..9]">>{}) {
         sum += i.to<std::int64_t>();
         ++count;
     }
@@ -831,7 +831,7 @@ TEST(RangeTest, inside_range_sequential) {
 TEST(RangeTest, inside_range_wrapping_start) {
     int          count = 0;
     std::int64_t first = -1, last = -1;
-    for (auto i : inside_range<{0, 9}>{7}) {
+    for (auto i : inside_range<id<"[0..9]">>{7}) {
         if (count == 0)
             first = i.to<std::int64_t>();
         last = i.to<std::int64_t>();
@@ -846,7 +846,7 @@ TEST(RangeTest, inside_range_wrapping_start) {
 TEST(RangeTest, inside_range_over_signed_inside) {
     int          count = 0;
     std::int64_t first = 0, last = 0;
-    for (auto i : inside_range<{-2, 2}>{}) {
+    for (auto i : inside_range<id<"[-2..2]">>{}) {
         if (count == 0)
             first = i.to<std::int64_t>();
         last = i.to<std::int64_t>();
@@ -860,7 +860,7 @@ TEST(RangeTest, inside_range_over_signed_inside) {
 // inside_range size 1
 TEST(RangeTest, inside_range_size_1) {
     int count = 0;
-    for (auto i : inside_range<{5, 5}>{}) {
+    for (auto i : inside_range<id<"[5..5]">>{}) {
         ASSERT_EQ(i, 5);
         ++count;
     }
@@ -870,7 +870,7 @@ TEST(RangeTest, inside_range_size_1) {
 // inside_range size 1 with negative point
 TEST(RangeTest, inside_range_size_1_with_negative_point) {
     int count = 0;
-    for (auto i : inside_range<{-3, -3}>{}) {
+    for (auto i : inside_range<id<"[-3..-3]">>{}) {
         ASSERT_EQ(i, -3);
         ++count;
     }
@@ -952,7 +952,7 @@ TEST(RangeTest, values_past_2_to_the_63) {
     EXPECT_TRUE(*std::ranges::next(values<WS>.begin(), 2) == WS{-1180591620717411303422_g});
 
     // A mid-range start wraps past the top, as on a smaller grid.
-    const inside_range<grid_of<uint64>> from_top{uint64{18446744073709551614u}};
+    const inside_range<uint64> from_top{uint64{18446744073709551614u}};
     auto                                it = from_top.begin();
     EXPECT_TRUE(*it++ == 18446744073709551614u);
     EXPECT_TRUE(*it++ == 18446744073709551615u);

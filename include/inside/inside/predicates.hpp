@@ -121,85 +121,80 @@ namespace ins
     inline constexpr std::int64_t integer_floor_of_upper = floor(upper64<B>);
     template <insidable B>
     inline constexpr std::int64_t integer_ceil_of_lower = ceil(lower64<B>);
+
+    // One walk for both predicates: whether value overflows B (Rounds false) or rounds into it.
+    // The two exclude each other: a non-finite double overflows,
+    // and a value out of range rounds only when B's rounding brings it onto the grid (it rounds before its
+    // range check).
+    template <bool Rounds, insidable B, numeric A>
+    constexpr bool conversion_loss(A value) noexcept
+    {
+      if constexpr (std::floating_point<A>)
+        if (!is_finite(value))
+          return !Rounds; // NaN / ±inf fit no grid (and must not raise here)
+      if constexpr (integer_range_test<B, A> && (!Rounds || lattice_codec<B>.Ok))
+      {
+        // Two compares; an integer in range rounds when the slot offset (v·K − M)/S is not whole
+        // (on a Q format, S = 1, it is).
+        const bool out{std::cmp_less(value, integer_ceil_of_lower<B>)
+                       || std::cmp_greater(value, integer_floor_of_upper<B>)};
+        if constexpr (!Rounds)
+          return out;
+        else
+        {
+          if (out) [[unlikely]]
+            return false;
+          constexpr auto c{lattice_codec<B>};
+          return (static_cast<std::int64_t>(value) * c.K - c.M) % c.S != 0;
+        }
+      }
+      // The 64-bit paths below do not compile for a grid (or value) past them.
+      else if constexpr (exact_path_only<B, A>)
+      {
+        const lossy_result e{*exact_lossy_of<B>(value)};
+        return Rounds ? e.Rounds : e.Overflows;
+      }
+      else
+      {
+        if (const auto e = exact_lossy_of<B>(value)) [[unlikely]]
+          return Rounds ? e->Rounds : e->Overflows;
+        const rational r{as_rational(value)};
+        if (!includes(interval_of<B>, r))
+          return round_into_range<B, call_policy<>>(r).Ok == Rounds;
+        if constexpr (!Rounds)
+          return false;
+        else if constexpr (!notched<B>)
+        {
+          // A point: nothing to miss.
+          // Continuous: an in-range value with a denominator past the bound is off the grid.
+          if constexpr (grid_of<B>.MaxDenominator == 0)
+            return false;
+          else
+            return abs_den(r.Den) > to_rational(grid_of<B>.MaxDenominator).Num;
+        }
+        else
+        {
+          // In range: rounding occurs iff (value − Lower) / Notch is not an integer,
+          // exactly when the 64-bit steps overflow.
+          if (const auto d = try_sub(r, lower64<B>))
+            if (const auto q = try_div(*d, notch64<B>))
+              return abs_den(q->Den) != 1;
+          return !exact_index<B, round_mode::floor>(exact_of(r)).Exact;
+        }
+      }
+    }
   } // namespace detail
 
   template <insidable B, detail::numeric A>
   [[nodiscard]] constexpr bool conversion_overflows(A value) noexcept
   {
-    if constexpr (std::floating_point<A>)
-      if (!detail::is_finite(value))
-        return true; // NaN / ±inf fit no grid (and must not raise here)
-    if constexpr (detail::integer_range_test<B, A>)
-      return std::cmp_less(value, detail::integer_ceil_of_lower<B>)
-          || std::cmp_greater(value, detail::integer_floor_of_upper<B>);
-    // The 64-bit paths below do not compile for a grid (or value) past them.
-    else if constexpr (detail::exact_path_only<B, A>)
-      return detail::exact_lossy_of<B>(value)->Overflows;
-    else
-    {
-      if (const auto e = detail::exact_lossy_of<B>(value)) [[unlikely]]
-        return e->Overflows;
-      const detail::rational r{detail::as_rational(value)};
-      if (includes(interval_of<B>, r))
-        return false;
-      // B's policy rounds before it range-checks: a value that rounds onto the grid does not overflow.
-      return !detail::round_into_range<B, detail::call_policy<>>(r).Ok;
-    }
+    return detail::conversion_loss<false, B>(value);
   }
 
   template <insidable B, detail::numeric A>
   [[nodiscard]] constexpr bool conversion_rounds(A value) noexcept
   {
-    if constexpr (std::floating_point<A>)
-      if (!detail::is_finite(value))
-        return false; // non-finite: overflow, not rounding
-    if constexpr (detail::integer_range_test<B, A> && (detail::q_format_fits<B> || detail::lattice_codec<B>.Ok))
-    {
-      // An integer in range: on a 1/K notch over an integer Lower it is a grid point;
-      // elsewhere the slot offset (v·K − M)/S must be whole.
-      if (conversion_overflows<B>(value)) [[unlikely]]
-        return false;
-      if constexpr (detail::q_format_fits<B>)
-        return false;
-      else
-      {
-        constexpr auto c{detail::lattice_codec<B>};
-        return (static_cast<std::int64_t>(value) * c.K - c.M) % c.S != 0;
-      }
-    }
-    // The 64-bit paths below do not compile for a grid (or value) past them.
-    else if constexpr (detail::exact_path_only<B, A>)
-      return detail::exact_lossy_of<B>(value)->Rounds;
-    else
-    {
-      if (const auto e = detail::exact_lossy_of<B>(value)) [[unlikely]]
-        return e->Rounds;
-      const detail::rational r{detail::as_rational(value)};
-      if (!includes(interval_of<B>, r))
-      {
-        // Out of range: a rounding policy that brings it onto the grid rounds
-        // (a grid rounds before the range check); anything else is overflow, not rounding.
-        return detail::round_into_range<B, detail::call_policy<>>(r).Ok;
-      }
-      if constexpr (!detail::notched<B>)
-      {
-        // A point: nothing to miss.
-        // Continuous: an in-range value with a denominator past the bound is off the grid.
-        if constexpr (grid_of<B>.MaxDenominator == 0)
-          return false;
-        else
-          return detail::abs_den(r.Den) > detail::to_rational(grid_of<B>.MaxDenominator).Num;
-      }
-      else
-      {
-        // In range: rounding occurs iff (value − Lower) / Notch is not an integer,
-        // exactly when the 64-bit steps overflow.
-        if (const auto d = try_sub(r, detail::lower64<B>))
-          if (const auto q = try_div(*d, detail::notch64<B>))
-            return detail::abs_den(q->Den) != 1;
-        return !detail::exact_index<B, detail::round_mode::floor>(detail::exact_of(r)).Exact;
-      }
-    }
+    return detail::conversion_loss<true, B>(value);
   }
 
   template <insidable B, detail::numeric A>

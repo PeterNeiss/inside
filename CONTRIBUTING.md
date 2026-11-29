@@ -53,7 +53,7 @@ math functions.
 |---|---|
 | `example` | the 44 programs in `examples/` |
 | `compile-fail` | `tests/fail/`: ill-formed uses that must keep their diagnostics; each case names the expected message on its first line (`// EXPECT: …`) |
-| `fuzz` | the property fuzzer and the differential oracle (`tests/differential`), which recomputes arithmetic, stores and conversions exactly in Python |
+| `fuzz` | the property fuzzer (in an optimized build only: `Release`, `RelWithDebInfo`, `MinSizeRel`) and the differential oracle (`tests/differential`), which recomputes arithmetic, stores and conversions exactly in Python |
 | `accuracy` | the math accuracy sweep |
 | `certify` | the certified math pairs of `docs/certified.md` |
 | `tooling` | the single header is up to date, and no pre-C++26 compatibility code or old name came back |

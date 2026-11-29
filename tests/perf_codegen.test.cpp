@@ -76,9 +76,9 @@ extern "C" long ins_perf_sub_compound(long a, long b) {
 // decode fell back into the rational/assignment engine.
 extern "C" long ins_perf_range_sum() {
     long sum = 0;
-    for (auto whole : inside_range<{0, 999}>{})
+    for (auto whole : inside_range<id<"[0..999]">>{})
         sum += static_cast<long>(whole.raw());
-    for (auto fract : inside_range<{{0, 4}, per<256>}>{})
+    for (auto fract : inside_range<id<"[0..4] 1/256">>{})
         sum += static_cast<long>(fract.raw());
     return sum;
 }

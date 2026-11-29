@@ -96,6 +96,17 @@ namespace ins::math::detail::entry
       return k;
     }
 
+    // The exact value v through Out's policy: Out, or an expected where the store may fail (Checked).
+    template <insidable Out, bool Checked, class V>
+    constexpr auto store_bracket(const V& v)
+    {
+      if constexpr (Checked)
+        return ::ins::detail::try_store<Out, policy_of<Out>>(
+          [&](Out& out, auto&& policy) { out = engine::store_exact<Out>(v, policy); });
+      else
+        return engine::store_exact<Out>(v, make_policy<policy_of<Out>>());
+    }
+
     // fn.operator()<O>(xs...) for an anchored O: Out's result, or its error.
     template <insidable Out, typename Fn, insidable... Ins>
     constexpr auto via_anchored(const Fn& fn, const Ins&... xs)
@@ -150,11 +161,7 @@ namespace ins::math::detail::entry
         const auto v{exact_of(unwrap(lo))
                      + wide_rational<exact_min_limbs>{wide_sint<exact_min_limbs>{1}, wide_sint<exact_min_limbs>{2}}
                          * exact_of<exact_min_limbs>(F)};
-        if constexpr (checked)
-          return try_store<Out, policy_of<Out>>(
-            [&](Out& out, auto&& policy) { out = engine::store_exact<Out>(v, policy); });
-        else
-          return engine::store_exact<Out>(v, make_policy<policy_of<Out>>());
+        return store_bracket<Out, checked>(v);
       }
       else
       {
@@ -173,11 +180,10 @@ namespace ins::math::detail::entry
             return R{std::unexpected{lo.error()}};
           if (!hi)
             return R{std::unexpected{hi.error()}};
-          return ::ins::detail::try_store<Out, policy_of<Out>>(
-            [&](Out& out, auto&& policy) { out = engine::store_exact<Out>(mid(*lo, *hi), policy); });
+          return store_bracket<Out, true>(mid(*lo, *hi));
         }
         else
-          return engine::store_exact<Out>(mid(lo, hi), make_policy<policy_of<Out>>());
+          return store_bracket<Out, false>(mid(lo, hi));
       }
     }
 
@@ -349,6 +355,46 @@ namespace ins::math::detail::entry
   template <insidable InB, insidable InE>
   inline constexpr bool pow_pole = lower_of<InB> == 0 && lower_of<InE> < 0;
 
+  // Each one-input function's integer core over In, named once for its deduced output (results::) and its eval.
+  // KMax bounds the integer part of the reduced argument: from In for a deduced output, from Out for a named one.
+  namespace cores
+  {
+    template <insidable In, int KMax>
+    using exp = engine::exp_core<engine::input_limbs<In>, engine::in_mag<In>, KMax>;
+    template <insidable In, int KMax>
+    using exp2 = engine::exp2_core<engine::input_limbs<In>, engine::in_mag<In>, KMax>;
+    template <insidable In, int KMax>
+    using sinh = engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::sinh, KMax>;
+    template <insidable In, int KMax>
+    using cosh = engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::cosh, KMax>;
+    template <insidable In, int KMax>
+    using tan = engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::tan, KMax>;
+    template <insidable In>
+    using sin = engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::sin, 1>;
+    template <insidable In>
+    using cos = engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::cos, 1>;
+    template <insidable In>
+    using tanh = engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::tanh, 1>;
+    template <insidable In>
+    using log = engine::log_core<engine::input_limbs<In>, engine::input_bits<In>>;
+    template <insidable In>
+    using log2 = engine::logb_core<engine::input_limbs<In>, 2, engine::input_bits<In>>;
+    template <insidable In>
+    using log10 = engine::logb_core<engine::input_limbs<In>, 10, engine::input_bits<In>>;
+    template <insidable In>
+    using sqrt = engine::sqrt_core<engine::input_limbs<In>, engine::input_bits<In>>;
+    template <insidable In>
+    using cbrt = engine::cbrt_core<engine::input_limbs<In>, engine::input_bits<In>>;
+    template <insidable In>
+    using atan = engine::atan_core<engine::input_limbs<In>>;
+    template <insidable In>
+    using asin = engine::asin_core<engine::input_limbs<In>, engine::input_bits<In>>;
+    template <insidable In>
+    using acos = engine::acos_core<engine::input_limbs<In>, engine::input_bits<In>>;
+    template <insidable In, engine::ahyp F>
+    using ahyp = engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, F, engine::input_bits<In>>;
+  } // namespace cores
+
   // Deduced outputs on notch N: the range the function takes over In, rounded outward to N,
   // with In's policy (rounding to nearest unless it names a mode).
   // sin and cos give [-1, 1], tan its range over In's branch, atan2 [-π, π].
@@ -356,58 +402,46 @@ namespace ins::math::detail::entry
   namespace results
   {
     template <grid_number N, insidable In>
-    using exp =
-      engine::increasing_t<In, N, engine::exp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::exp_kmax<In>>>;
+    using exp = engine::increasing_t<In, N, cores::exp<In, engine::exp_kmax<In>>>;
     template <grid_number N, insidable In>
-    using exp2 = engine::increasing_t<
-      In, N, engine::exp2_core<engine::input_limbs<In>, engine::in_mag<In>, engine::exp_kmax<In>>>;
+    using exp2 = engine::increasing_t<In, N, cores::exp2<In, engine::exp_kmax<In>>>;
     template <grid_number N, insidable In>
-    using log = engine::increasing_t<In, N, engine::log_core<engine::input_limbs<In>, engine::input_bits<In>>>;
+    using log = engine::increasing_t<In, N, cores::log<In>>;
     template <grid_number N, insidable In>
-    using log2 = engine::increasing_t<In, N, engine::logb_core<engine::input_limbs<In>, 2, engine::input_bits<In>>>;
+    using log2 = engine::increasing_t<In, N, cores::log2<In>>;
     template <grid_number N, insidable In>
-    using log10 = engine::increasing_t<In, N, engine::logb_core<engine::input_limbs<In>, 10, engine::input_bits<In>>>;
+    using log10 = engine::increasing_t<In, N, cores::log10<In>>;
     template <grid_number N, insidable In>
-    using sqrt = engine::increasing_t<In, N, engine::sqrt_core<engine::input_limbs<In>, engine::input_bits<In>>>;
+    using sqrt = engine::increasing_t<In, N, cores::sqrt<In>>;
     template <grid_number N, insidable In>
-    using cbrt = engine::increasing_t<In, N, engine::cbrt_core<engine::input_limbs<In>, engine::input_bits<In>>>;
+    using cbrt = engine::increasing_t<In, N, cores::cbrt<In>>;
     template <grid_number N, insidable In>
-    using atan = engine::increasing_t<In, N, engine::atan_core<engine::input_limbs<In>>>;
+    using atan = engine::increasing_t<In, N, cores::atan<In>>;
     template <grid_number N, insidable In>
-    using asin = engine::increasing_t<In, N, engine::asin_core<engine::input_limbs<In>, engine::input_bits<In>>>;
+    using asin = engine::increasing_t<In, N, cores::asin<In>>;
     template <grid_number N, insidable In>
-    using acos = engine::decreasing_t<In, N, engine::acos_core<engine::input_limbs<In>, engine::input_bits<In>>>;
+    using acos = engine::decreasing_t<In, N, cores::acos<In>>;
     template <grid_number N, insidable In>
-    using sinh = engine::increasing_t<
-      In, N, engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::sinh, engine::exp_kmax<In>>>;
+    using sinh = engine::increasing_t<In, N, cores::sinh<In, engine::exp_kmax<In>>>;
     template <grid_number N, insidable In>
-    using tanh =
-      engine::increasing_t<In, N, engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::tanh, 1>>;
+    using tanh = engine::increasing_t<In, N, cores::tanh<In>>;
     template <grid_number N, insidable In>
-    using asinh = engine::increasing_t<
-      In, N,
-      engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::ahyp::asinh, engine::input_bits<In>>>;
+    using asinh = engine::increasing_t<In, N, cores::ahyp<In, engine::ahyp::asinh>>;
     template <grid_number N, insidable In>
-    using acosh = engine::increasing_t<
-      In, N,
-      engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::ahyp::acosh, engine::input_bits<In>>>;
+    using acosh = engine::increasing_t<In, N, cores::ahyp<In, engine::ahyp::acosh>>;
     template <grid_number N, insidable In>
-    using atanh = engine::increasing_t<
-      In, N,
-      engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::ahyp::atanh, engine::input_bits<In>>>;
+    using atanh = engine::increasing_t<In, N, cores::ahyp<In, engine::ahyp::atanh>>;
     template <grid_number N, insidable In>
     using sin = id<key{grid{{-1, 1}, N}, engine::result_policy<In>}>;
     template <grid_number N, insidable In>
     using cos = sin<N, In>;
     // tan is increasing on its branch (tan_domain).
     template <grid_number N, insidable In>
-    using tan = engine::increasing_t<
-      In, N, engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::tan, tan_kmax<In>>>;
+    using tan = engine::increasing_t<In, N, cores::tan<In, tan_kmax<In>>>;
 
     // cosh is even: its least value is 1 when In spans 0, else at the end nearer 0.
     template <insidable In>
-    using cosh_core =
-      engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::cosh, engine::exp_kmax<In>>;
+    using cosh_core = cores::cosh<In, engine::exp_kmax<In>>;
     template <grid_number N, insidable In>
     inline constexpr grid_number cosh_lo =
         (lower_of<In> <= 0 && upper_of<In> >= 0) ? grid_number{1}
@@ -544,53 +578,27 @@ namespace ins::math::detail::entry
     }                                                                                                            \
   };
 
-  INSIDE_ENGINE_UNARY(
-    exp, true, "", engine::in_max<In> <= 700,
-    engine::exp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::exp_out_kmax<Out, In>>)
-  INSIDE_ENGINE_UNARY(
-    exp2, true, "", engine::in_max<In> <= 1000,
-    engine::exp2_core<engine::input_limbs<In>, engine::in_mag<In>, engine::exp_out_kmax<Out, In>>)
-  INSIDE_ENGINE_UNARY(
-    sin, true, "", engine::in_max<In> <= 0x1p20,
-    engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::sin, 1>)
-  INSIDE_ENGINE_UNARY(
-    cos, true, "", engine::in_max<In> <= 0x1p20,
-    engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::cos, 1>)
-  INSIDE_ENGINE_UNARY(atan, true, "", true, engine::atan_core<engine::input_limbs<In>>)
-  INSIDE_ENGINE_UNARY(
-    sinh, true, "", engine::in_max<In> <= 700,
-    engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::sinh, engine::exp_out_kmax<Out, In>>)
-  INSIDE_ENGINE_UNARY(
-    cosh, true, "", engine::in_max<In> <= 700,
-    engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::cosh, engine::exp_out_kmax<Out, In>>)
-  INSIDE_ENGINE_UNARY(
-    tanh, true, "", engine::in_max<In> <= 300,
-    engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::tanh, 1>)
-  INSIDE_ENGINE_UNARY(
-    asinh, true, "", engine::in_max<In> <= 0x1p500,
-    engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::ahyp::asinh, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(cbrt, true, "", true, engine::cbrt_core<engine::input_limbs<In>, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    log, (lower_of<In0> > 0), "input must be strictly positive", true,
-    engine::log_core<engine::input_limbs<In>, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    log2, (lower_of<In0> > 0), "input must be strictly positive", true,
-    engine::logb_core<engine::input_limbs<In>, 2, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    log10, (lower_of<In0> > 0), "input must be strictly positive", true,
-    engine::logb_core<engine::input_limbs<In>, 10, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    asin, (lower_of<In0> >= -1 && upper_of<In0> <= 1), "input must be in [-1, 1]", true,
-    engine::asin_core<engine::input_limbs<In>, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    acos, (lower_of<In0> >= -1 && upper_of<In0> <= 1), "input must be in [-1, 1]", true,
-    engine::acos_core<engine::input_limbs<In>, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    acosh, (lower_of<In0> >= 1), "input must be at least 1", engine::in_max<In> <= 0x1p500,
-    engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::ahyp::acosh, engine::input_bits<In>>)
-  INSIDE_ENGINE_UNARY(
-    atanh, (lower_of<In0> > -1 && upper_of<In0> < 1), "input must be in (-1, 1)", true,
-    engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::ahyp::atanh, engine::input_bits<In>>)
+  INSIDE_ENGINE_UNARY(exp, true, "", engine::in_max<In> <= 700, cores::exp<In, engine::exp_out_kmax<Out, In>>)
+  INSIDE_ENGINE_UNARY(exp2, true, "", engine::in_max<In> <= 1000, cores::exp2<In, engine::exp_out_kmax<Out, In>>)
+  INSIDE_ENGINE_UNARY(sin, true, "", engine::in_max<In> <= 0x1p20, cores::sin<In>)
+  INSIDE_ENGINE_UNARY(cos, true, "", engine::in_max<In> <= 0x1p20, cores::cos<In>)
+  INSIDE_ENGINE_UNARY(atan, true, "", true, cores::atan<In>)
+  INSIDE_ENGINE_UNARY(sinh, true, "", engine::in_max<In> <= 700, cores::sinh<In, engine::exp_out_kmax<Out, In>>)
+  INSIDE_ENGINE_UNARY(cosh, true, "", engine::in_max<In> <= 700, cores::cosh<In, engine::exp_out_kmax<Out, In>>)
+  INSIDE_ENGINE_UNARY(tanh, true, "", engine::in_max<In> <= 300, cores::tanh<In>)
+  INSIDE_ENGINE_UNARY(asinh, true, "", engine::in_max<In> <= 0x1p500, cores::ahyp<In, engine::ahyp::asinh>)
+  INSIDE_ENGINE_UNARY(cbrt, true, "", true, cores::cbrt<In>)
+  INSIDE_ENGINE_UNARY(log, (lower_of<In0> > 0), "input must be strictly positive", true, cores::log<In>)
+  INSIDE_ENGINE_UNARY(log2, (lower_of<In0> > 0), "input must be strictly positive", true, cores::log2<In>)
+  INSIDE_ENGINE_UNARY(log10, (lower_of<In0> > 0), "input must be strictly positive", true, cores::log10<In>)
+  INSIDE_ENGINE_UNARY(asin, (lower_of<In0> >= -1 && upper_of<In0> <= 1), "input must be in [-1, 1]", true,
+                      cores::asin<In>)
+  INSIDE_ENGINE_UNARY(acos, (lower_of<In0> >= -1 && upper_of<In0> <= 1), "input must be in [-1, 1]", true,
+                      cores::acos<In>)
+  INSIDE_ENGINE_UNARY(acosh, (lower_of<In0> >= 1), "input must be at least 1", engine::in_max<In> <= 0x1p500,
+                      cores::ahyp<In, engine::ahyp::acosh>)
+  INSIDE_ENGINE_UNARY(atanh, (lower_of<In0> > -1 && upper_of<In0> < 1), "input must be in (-1, 1)", true,
+                      cores::ahyp<In, engine::ahyp::atanh>)
 #undef INSIDE_ENGINE_UNARY
 
   // sqrt of a non-negative input.
@@ -616,7 +624,7 @@ namespace ins::math::detail::entry
         INSIDE_ENGINE_KERNEL_TIERS(
           Out, In, sqrt, x, true,
           engine::evaluate<Out, engine::start_bits<Out>>(
-            engine::sqrt_core<engine::input_limbs<In>, engine::input_bits<In>>{engine::exact_input(x)}))
+            cores::sqrt<In>{engine::exact_input(x)}))
       }
     }
   };
@@ -642,8 +650,7 @@ namespace ins::math::detail::entry
         return anchoring::via_anchored<Out>([]<insidable O>(auto v) { return tan_fn::eval<O>(v); }, x);
       else
       {
-        using core =
-          engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::tan, engine::out_kmax<Out>>;
+        using core = cores::tan<In, engine::out_kmax<Out>>;
         INSIDE_ENGINE_TIERS(Out,
                             (engine::fp_tier<Out, engine::fp_tan, In> && engine::in_max<In> <= 0x1p20),
                             (engine::dd_tier<Out, In> && engine::in_max<In> <= 0x1p20),

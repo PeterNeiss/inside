@@ -112,13 +112,15 @@ namespace ins::detail
     }
   }
 
+  // L's limits as a two-point grid {Lower, Upper} (a point L: the point).
+  template <insidable L>
+  inline constexpr grid limits_grid{lower_of<L> == upper_of<L>
+                                      ? grid{lower_of<L>}
+                                      : grid{interval{lower_of<L>, upper_of<L>}, upper_of<L> - lower_of<L>}};
   template <insidable L, typename R>
   constexpr grid clamp_overshoot_grid()
   {
-    constexpr grid limits{lower_of<L> == upper_of<L>
-                            ? grid{lower_of<L>}
-                            : grid{interval{lower_of<L>, upper_of<L>}, upper_of<L> - lower_of<L>}};
-    return overshoot_source_grid<R>() - limits;
+    return overshoot_source_grid<R>() - limits_grid<L>;
   }
   template <insidable L, typename R>
   using clamp_overshoot_t = ins::id<ins::key{clamp_overshoot_grid<L, R>()}>;
@@ -284,6 +286,21 @@ namespace ins::detail
   // It rounds first, then checks the range, as the builtin paths do; out of range runs the usual policy cascade.
   // R is the source type, so an on_clamp action gets the overshoot and an on_wrap action the carry
   // in the builtin paths' shape.
+  // x past [lo, hi] folded into [lo, hi): x − q·span with q = ⌊(x − lo)/span⌋, and q (the wrap carry).
+  template <std::size_t K>
+  struct wide_folded
+  {
+    wide_rational<K> Value;
+    wide_sint<K>     Carry;
+  };
+  template <std::size_t K>
+  constexpr wide_folded<K> wide_fold(const wide_rational<K>& x, const wide_rational<K>& lo, const wide_rational<K>& hi)
+  {
+    const wide_rational<K> span{hi + -lo}, t{(x + -lo) / span};
+    const auto             q{floor_divmod(t.Num, t.Den).Quot};
+    return {x + -(wide_rational<K>{q, wide_sint<K>{1}} * span), q};
+  }
+
   template <typename R, insidable L, typename P, typename A, std::size_t K>
   constexpr L& assign_exact(L& lhs, const wide_rational<K>& v, P&& policy, A&& action)
   {
@@ -328,12 +345,10 @@ namespace ins::detail
           },
           [&]
           {
-            // x − q·span with q = ⌊(x − lo)/span⌋: into [lo, hi).
-            const wide_rational<KK> span{hi + -lo}, t{(x + -lo) / span};
-            const auto              q{floor_divmod(t.Num, t.Den).Quot};
-            store(x + -(wide_rational<KK>{q, wide_sint<KK>{1}} * span));
+            const auto f{wide_fold(x, lo, hi)};
+            store(f.Value);
             if constexpr (wrap_action<plain_t<A>>)
-              action.Fn(lhs, make_wrap_carry<L, R>(q));
+              action.Fn(lhs, make_wrap_carry<L, R>(f.Carry));
           });
         return lhs;
       }
@@ -376,15 +391,14 @@ namespace ins::detail
             },
             [&]
             {
-              // x − q·span with q = ⌊(x − lo)/span⌋: into [lo, hi), within 64 bits unless x is off the bound.
-              const wide_rational<KK> span{hi + -lo}, t{(x + -lo) / span};
-              const auto              q{floor_divmod(t.Num, t.Den).Quot};
-              const auto              f{try_rational(x + -(wide_rational<KK>{q, wide_sint<KK>{1}} * span))};
-              if (!f)
+              // Folded into [lo, hi): within 64 bits unless x is off the bound.
+              const auto f{wide_fold(x, lo, hi)};
+              const auto r{try_rational(f.Value)};
+              if (!r)
                 return fail(error::rounding_error);
-              assignment<L, rational>::assign(lhs, *f, policy, no_action{});
+              assignment<L, rational>::assign(lhs, *r, policy, no_action{});
               if constexpr (wrap_action<plain_t<A>>)
-                action.Fn(lhs, make_wrap_carry<L, R>(q));
+                action.Fn(lhs, make_wrap_carry<L, R>(f.Carry));
             });
           return lhs;
         }

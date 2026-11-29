@@ -80,6 +80,11 @@ leaves it out), and kind and origin references are plain pointers.
 - Two units equal in every respect with one symbol (a unit declared twice,
   as a named definition and as a one-liner) are one quantity type: a type
   spells its unit by its symbol.
+- `inside_range<T>` takes the inside type, as `values<T>` does:
+  `inside_range<id<"[0..9]">>{5}` for `inside_range<{0, 9}>{5}`, and
+  `inside_range<T>` for `inside_range<grid_of<T>, policy_of<T>>`. Its second
+  parameter is the value type (a quantity on T's number); a range of
+  `grid_of<T>` alone, which dropped T's policy, is now `T`'s own.
 - `grid`'s members are `Lower`, `Upper`, `Notch` and `MaxDenominator`; the
   nested `Interval` is gone. `g.interval()` gives the limits as an interval,
   and a structured binding of a grid takes four names. `grid{{lo, hi}, notch}`
@@ -163,13 +168,19 @@ leaves it out), and kind and origin references are plain pointers.
   value, the bound of a grid's magnitudes, a store that takes any value), one
   helper for each repeated computation, macro families for the overload sets
   that differed only in their operator, and a proxy (`with<F>()`, `on_*()`)
-  that holds one action instead of a tuple. The library is about 870 lines
+  that holds one action instead of a tuple. One integer codec covers every
+  64-bit lattice (a Q format is its notch-1/K case), a unit's text has one
+  grammar for the compile-time and the run-time reader, and `/`, `%` and
+  `divmod` test a zero divisor once. The library is about 1,100 lines
   shorter. The `_r` literal, which no library code used, is the tests' own now
-  (`tests/rational_literal.hpp`). Compile time: `inside.hpp` −0.7 %,
-  `units.hpp` −0.5 %, 200 plain expressions −1.6 %, 200 quantity expressions
-  −0.9 %, the test files −0.1 to −0.4 %; run time unchanged (instruction counts
-  identical on all 13 gate benchmarks); diagnostics of 12 injected errors
-  −10 %.
+  (`tests/rational_literal.hpp`). Compile time: `inside.hpp` −1.0 %,
+  `units.hpp` −0.8 %, 200 plain expressions −3.9 %, 200 quantity expressions
+  −1.8 %, `arithmetic.test.cpp` −0.7 %, `units.test.cpp` +0.2 %; run time
+  unchanged (instruction counts identical on all 13 gate benchmarks);
+  diagnostics of 12 injected errors −10 %.
+- `%` of integers past 64 bits is twice as fast (1394 → 683 instructions
+  each): the remainder is stored by its index instead of through a reduced
+  wide fraction.
 
 ### Fixed
 

@@ -75,12 +75,6 @@ namespace ins
       using type = std::extents<std::size_t, extent_of_index<Is>...>;
     };
 
-    // 0 … n − 1 in steps of 1 (id<key{grid{0, n − 1}}>, also for n = 1).
-    consteval grid index_range_grid(std::size_t n)
-    {
-      return grid{interval{grid_number{0}, grid_number{n - 1}}, grid_number{1}};
-    }
-
     template <class E>
     inline constexpr bool is_extents_v = false;
     template <class I, std::size_t... Ns>
@@ -101,7 +95,7 @@ namespace ins
   template <class E, std::size_t R>
     requires detail::is_extents_v<E> && (R < E::rank()) && (E::static_extent(R) != std::dynamic_extent)
           && (E::static_extent(R) > 0)
-  using extent_index_t = id<key{detail::index_range_grid(E::static_extent(R))}>;
+  using extent_index_t = id<key{grid{grid_number{0}, grid_number{E::static_extent(R) - 1}}}>;
 
   // I indexes rank R of E within bounds, proven by the types:
   // I is an index and its Upper lies below E's static extent (a dynamic extent proves nothing).
@@ -343,25 +337,27 @@ namespace ins
       return static_cast<mdspan_value_t<M>>(m[static_cast<typename M::index_type>(i)...]);
     }
 
-    // Each rank: equal static extents, or one dynamic (checked at run time).
+    // Extents R1 of E1 and R2 of E2 compatible: equal static extents, or one dynamic (checked at run time);
+    // the static one of the two (dynamic_extent when neither is).
+    template <class E1, std::size_t R1, class E2, std::size_t R2>
+    inline constexpr bool extent_compatible =
+      E1::static_extent(R1) == E2::static_extent(R2) || E1::static_extent(R1) == std::dynamic_extent
+      || E2::static_extent(R2) == std::dynamic_extent;
+    template <class E1, std::size_t R1, class E2, std::size_t R2>
+    inline constexpr std::size_t static_extent_of =
+      E1::static_extent(R1) != std::dynamic_extent ? E1::static_extent(R1) : E2::static_extent(R2);
+    // Every rank compatible.
     template <class E1, class E2>
     inline constexpr bool extents_compatible = []
     {
       if constexpr (E1::rank() != E2::rank())
         return false;
       else
-        return [&]<std::size_t... R>(std::index_sequence<R...>)
+        return []<std::size_t... R>(std::index_sequence<R...>)
         {
-          return ((E1::static_extent(R) == E2::static_extent(R) || E1::static_extent(R) == std::dynamic_extent
-                   || E2::static_extent(R) == std::dynamic_extent)
-                  && ...);
+          return (extent_compatible<E1, R, E2, R> && ...);
         }(std::make_index_sequence<E1::rank()>{});
     }();
-    // Extents R1 of E1 and R2 of E2 compatible.
-    template <class E1, std::size_t R1, class E2, std::size_t R2>
-    inline constexpr bool extent_compatible =
-      E1::static_extent(R1) == E2::static_extent(R2) || E1::static_extent(R1) == std::dynamic_extent
-      || E2::static_extent(R2) == std::dynamic_extent;
 
     constexpr void require_extent(bool same, const char* what)
     {
@@ -577,7 +573,7 @@ namespace ins
   {
     detail::require_extent(x.extent(0) == y.extent(0), "dot: the extents differ");
     using I = typename X::index_type;
-    constexpr std::size_t K{X::static_extent(0) != std::dynamic_extent ? X::static_extent(0) : Y::static_extent(0)};
+    constexpr std::size_t K{detail::static_extent_of<typename X::extents_type, 0, typename Y::extents_type, 0>};
     return detail::sum_of_products<Target, detail::products_proven<Target, X, Y, K>>(
       x.extent(0), [&](I k) { return detail::element_at(x, k); }, [&](I k) { return detail::element_at(y, k); });
   }
@@ -605,7 +601,7 @@ namespace ins
                            "matrix_vector_product: the extents differ");
     using Out = detail::mdspan_value_t<Y>;
     using I   = typename MA::index_type;
-    constexpr std::size_t K{MA::static_extent(1) != std::dynamic_extent ? MA::static_extent(1) : X::static_extent(0)};
+    constexpr std::size_t K{detail::static_extent_of<typename MA::extents_type, 1, typename X::extents_type, 0>};
     constexpr bool        proven{detail::products_proven<Out, MA, X, K>};
     for (I i = 0; i < a.extent(0); ++i)
     {
@@ -613,14 +609,10 @@ namespace ins
         a.extent(1),
         [&](I j) { return detail::element_at(a, i, j); },
         [&](I j) { return detail::element_at(x, j); })};
-      if constexpr (proven)
-        y[static_cast<typename Y::index_type>(i)] = t;
-      else
-      {
+      if constexpr (!proven) // the first failure, the elements before it written
         if (!t)
           return std::expected<void, error>{std::unexpect, t.error()};
-        y[static_cast<typename Y::index_type>(i)] = *t;
-      }
+      y[static_cast<typename Y::index_type>(i)] = detail::lift_unwrap(t);
     }
     if constexpr (!proven)
       return std::expected<void, error>{};
@@ -638,7 +630,7 @@ namespace ins
     using Out = detail::mdspan_value_t<MC>;
     using I   = typename MA::index_type;
     using CI  = typename MC::index_type;
-    constexpr std::size_t K{MA::static_extent(1) != std::dynamic_extent ? MA::static_extent(1) : MB::static_extent(0)};
+    constexpr std::size_t K{detail::static_extent_of<typename MA::extents_type, 1, typename MB::extents_type, 0>};
     constexpr bool        proven{detail::products_proven<Out, MA, MB, K>};
     for (I i = 0; i < a.extent(0); ++i)
       for (I j = 0; j < b.extent(1); ++j)
@@ -647,14 +639,10 @@ namespace ins
           a.extent(1),
           [&](I k) { return detail::element_at(a, i, k); },
           [&](I k) { return detail::element_at(b, k, j); })};
-        if constexpr (proven)
-          c[static_cast<CI>(i), static_cast<CI>(j)] = t;
-        else
-        {
+        if constexpr (!proven)
           if (!t)
             return std::expected<void, error>{std::unexpect, t.error()};
-          c[static_cast<CI>(i), static_cast<CI>(j)] = *t;
-        }
+        c[static_cast<CI>(i), static_cast<CI>(j)] = detail::lift_unwrap(t);
       }
     if constexpr (!proven)
       return std::expected<void, error>{};
