@@ -19,7 +19,7 @@ using namespace ins::formats;
 
 namespace
 {
-  inline constexpr auto smp = base_unit<"smp", "latency_samples">; // one latency sample
+  inline constexpr auto sps = base_unit<"sps", "latency_samples">; // one latency sample
 } // namespace
 
 constexpr auto ms = si::milli(si::second);
@@ -27,8 +27,8 @@ constexpr auto ms = si::milli(si::second);
 int main()
 {
   // Ten bins, 0–9.9, 10–19.9, …, 90–100 ms; a count saturates at a bar height of 9.
-  using bar_height = id<quantity_key<smp, clamp_counter<9>>>;
-  std::vector<bar_height> bins(10, bar_height{0, smp});
+  using bar_height = id<quantity_key<sps, clamp_counter<9>>>;
+  std::vector<bar_height> bins(10, bar_height{0, sps});
 
   // In-range samples, outliers, and values off the 0.1 ms notch.
   double samples[] = {
@@ -39,9 +39,9 @@ int main()
 
   using milliseconds = id<"[0..100] 1/10 [ms] round_half_away">;
   using bin          = id<"[0..9] clamp|round_floor">; // 100 ms → the last bin; bins takes it as an index
-  using tally        = id<quantity_key<smp, clamp_counter<1'000'000>>>;
-  tally rejected{0, smp};
-  tally lossy   {0, smp};
+  using tally        = id<quantity_key<sps, clamp_counter<1'000'000>>>;
+  tally rejected{0, sps};
+  tally lossy   {0, sps};
 
   for (double s : samples)
   {
@@ -73,14 +73,14 @@ int main()
   {
     const auto lo{b * (10_q * ms)}; // {0,9}×{10,10} ms → {0,90} ms
     bin_label  hi{lo + 9_q * ms};   // {9,99} ms: fits bin_label statically
-    std::cout << " " << lo << "-" << hi << "  " << bins[b] << "\n";
+    std::cout << " " << lo << " - " << hi << "  " << bins[b] << "\n";
   }
 
   std::cout << "\nrejected outliers: " << rejected << "\n";
   std::cout << "lossy (off-notch): " << lossy << "\n";
   std::cout << "bin capacity (numeric_limits<bar_height>::max()): " << std::numeric_limits<bar_height>::max()
             << "\n";
-  if (rejected != 2_q * smp || lossy != 7_q * smp || bins[9] != smp)
+  if (rejected != 2_q * sps || lossy != 7_q * sps || bins[9] != sps)
     return 1;
   return 0;
 }

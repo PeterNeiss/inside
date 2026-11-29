@@ -31,7 +31,11 @@ namespace
 int main()
 {
   // 1. Hamilton's rules, i² = j² = k² = ijk = -1 and ij = k = -ji, at compile time.
-  static_assert(one_i * one_i == -one && one_j * one_j == -one && one_k * one_k == -one);
+  static_assert(i * i == -one);
+  static_assert(i * i == j * j);
+  static_assert(j * j == k * k);
+  static_assert(i * i == k * k);
+ // static_assert(i * i == j * j == k * k = i * j * k == -1_q);
   static_assert(one_i * one_j * one_k == -one);
   static_assert(one_i * one_j == one_k && one_j * one_i == -one_k);
   static_assert(one_j * one_k == one_i && one_k * one_i == one_j);
