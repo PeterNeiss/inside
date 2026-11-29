@@ -80,6 +80,11 @@ leaves it out), and kind and origin references are plain pointers.
 - Two units equal in every respect with one symbol (a unit declared twice,
   as a named definition and as a one-liner) are one quantity type: a type
   spells its unit by its symbol.
+- `inside_range<T>` takes the inside type, as `values<T>` does:
+  `inside_range<id<"[0..9]">>{5}` for `inside_range<{0, 9}>{5}`, and
+  `inside_range<T>` for `inside_range<grid_of<T>, policy_of<T>>`. Its second
+  parameter is the value type (a quantity on T's number); a range of
+  `grid_of<T>` alone, which dropped T's policy, is now `T`'s own.
 - `grid`'s members are `Lower`, `Upper`, `Notch` and `MaxDenominator`; the
   nested `Interval` is gone. `g.interval()` gives the limits as an interval,
   and a structured binding of a grid takes four names. `grid{{lo, hi}, notch}`

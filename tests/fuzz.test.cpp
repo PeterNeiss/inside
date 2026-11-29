@@ -956,7 +956,7 @@ void prop_range(fuzz_state& s, long iters) {
         constexpr std::uint64_t N = max_index_of<B> + 1;
         if constexpr (N <= 100000) {
             s.current_prop                                  = "range";
-            using R                                         = inside_range<grid_of<B>>;
+            using R                                         = inside_range<B>;
             long                                         it = std::min<long>(iters, 200);
             std::uniform_int_distribution<std::uint64_t> kdist(0, N - 1);
             for (long i = 0; i < it; ++i) {

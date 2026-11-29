@@ -362,8 +362,8 @@ using namespace ins::formats;
 namespace {
 template <class A, class B>
 void check_all() {
-    for (const A a : inside_range<grid_of<A>, policy_of<A>>{})
-        for (const B b : inside_range<grid_of<B>, policy_of<B>>{}) {
+    for (const A a : inside_range<A>{})
+        for (const B b : inside_range<B>{}) {
             if (b == 0)
                 continue;
             const exact ea{a}, eb{b};

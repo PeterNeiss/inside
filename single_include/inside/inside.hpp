@@ -14508,8 +14508,8 @@ struct std::common_type<ins::id<K1>, ins::id<K2>> : ins::detail::common_inside<i
 
 
 
-// inside_range: a range over a grid,
-// and values<T>, the same range named by a type (every value of T; of a quantity type, its values as quantities).
+// inside_range<N>: the values of the inside type N as a range, from any start,
+// and values<T>, every value of T from Lower (of a quantity type, its values as quantities).
 // Walks by notch index (any non-zero notch), each `*it` computing the exact `Lower + index·Notch`;
 // the iterator wraps modulo the slot count so a mid-range start visits every slot once.
 // Up to PTRDIFF_MAX values a random-access sized view (view_interface adds [], front, back, empty):
@@ -14520,15 +14520,15 @@ struct std::common_type<ins::id<K1>, ins::id<K2>> : ins::detail::common_inside<i
 // iterator_category is input_iterator_tag because operator* returns by value; iterator_concept carries the capability.
 namespace ins
 {
-  template <grid G, policy_flag P = checked, class V = id<key{G, P}>>
-    requires(G.Notch != 0)
-  struct inside_range : std::ranges::view_interface<inside_range<G, P, V>>
+  template <insidable N, class V = N>
+    requires(notch_of<N> != 0)
+  struct inside_range : std::ranges::view_interface<inside_range<N, V>>
   {
-    using number_type = id<key{G, P}>;
+    using number_type = N;
     using value_type  = V; // number_type, or a quantity on it
     // Random access while end() − begin(), a std::ptrdiff_t, can be the count.
     static constexpr bool random_access =
-      detail::max_index_representable(G)
+      detail::max_index_representable(grid_of<N>)
       && detail::max_index_of<number_type> < static_cast<std::uint64_t>(std::numeric_limits<std::ptrdiff_t>::max());
     static constexpr std::size_t slot_count =
       random_access ? static_cast<std::size_t>(detail::max_index_of<number_type> + 1) : 0;
@@ -14638,8 +14638,8 @@ namespace ins
 
     // Past PTRDIFF_MAX values: the slot and position in a signed wide integer
     // that holds the slot count (2^64 for uint64), stepping by one.
-    using wide_pos_t = detail::wide_sint<detail::limbs_for_bits(G.slot_bits() + 2)>;
-    static constexpr wide_pos_t pos_count = static_cast<wide_pos_t>(G.step_count() + detail::grid_int{1});
+    using wide_pos_t = detail::wide_sint<detail::limbs_for_bits(grid_of<N>.slot_bits() + 2)>;
+    static constexpr wide_pos_t pos_count = static_cast<wide_pos_t>(grid_of<N>.step_count() + detail::grid_int{1});
 
     struct stepping_iterator
     {
@@ -14728,12 +14728,12 @@ namespace ins
   template <detail::steppable T>
     requires(notch_of<detail::step_number_t<T>> != 0
              && !has_flag(policy_of<detail::step_number_t<T>>, detail::cursor_marker))
-  inline constexpr inside_range<grid_of<detail::step_number_t<T>>, policy_of<detail::step_number_t<T>>, T> values{};
+  inline constexpr inside_range<detail::step_number_t<T>, T> values{};
 
 } // namespace ins
 
-template <ins::grid G, ins::policy_flag P, class V>
-inline constexpr bool std::ranges::enable_borrowed_range<ins::inside_range<G, P, V>> = true;
+template <class N, class V>
+inline constexpr bool std::ranges::enable_borrowed_range<ins::inside_range<N, V>> = true;
 
 
 // ======================================================================

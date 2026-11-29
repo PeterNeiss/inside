@@ -400,7 +400,7 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `inside/policy_flag.hpp` | the flags (each a `detail::flag<V>`), `has_flag` (and `detail::is_checked`, `detail::has_any_flag`), the policy validation bits, the rounding precedence, the internal `on_*` factories and `is_*_action` traits |
 | `inside/casts.hpp` | `exact_cast` (the other one-shot stores are the flag constructor, `B{v, clamp}`) |
 | `inside/arithmetic.hpp` | `add`, `sub`, `mul`, `div`, `mod`, `divmod`, `mul<Out>`, `div<Out>`, `add_all`, `mul_all`, `sum`, `min`/`max`/`midpoint`, `lerp`, `common_inside_t`, the operators and the expected-lift overloads |
-| `inside/range.hpp` | `inside_range<G, P>`, `values<T>` |
+| `inside/range.hpp` | `inside_range<T>`, `values<T>` |
 | `inside/cursor.hpp` | `cursor<T, Step>`, `end(t)` |
 | `inside/predicates.hpp` | `conversion_overflows`, `conversion_rounds`, `conversion_loses` |
 | `inside/generic.hpp` | the `inside_assignable` concept, `explain_assignable` (and `detail::inside_assignable_why` behind it) |
