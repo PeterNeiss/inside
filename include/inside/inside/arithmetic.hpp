@@ -378,10 +378,8 @@ namespace ins
       const std::int64_t slot{qr.Quotient - jlo};
       if (slot >= 0 && std::cmp_less_equal(slot, max_index_of<Out>)) [[likely]]
         return {static_cast<std::uint64_t>(slot), lattice_status::ok};
-      if constexpr (has_flag(P, clamp))
-        return {slot < 0 ? std::uint64_t{0} : max_index_of<Out>, lattice_status::ok};
-      else if constexpr (has_flag(P, wrap))
-        return {fold_slot<Out>(slot), lattice_status::ok};
+      if constexpr (has_flag(P, clamp) || has_flag(P, wrap))
+        return {past_range_slot<Out, has_flag(P, clamp)>(slot), lattice_status::ok};
       else if constexpr (is_checked(P))
         return {0, lattice_status::overflow};
       else
@@ -394,6 +392,25 @@ namespace ins
       const std::int64_t ja{value_index<std::int64_t>(a)};
       const std::int64_t jb{value_index<std::int64_t>(b)};
       return lattice_round_slot<Out, P>(Div ? ja * L::Cp : ja * jb * L::Cp, Div ? jb * L::Cq : L::Cq);
+    }
+    // a·b (Div: a/b) on two lattices through its slot: stored, an overflow reported (Out{}),
+    // or off the grid without a mode, where the general store decides.
+    template <insidable Out, bool Div, insidable A, insidable B, typename Pol>
+    [[gnu::always_inline]] constexpr Out lattice_op_store(const A& a, const B& b, Pol& policy)
+    {
+      constexpr policy_flag P{policy_of<Pol>};
+      const auto            s{lattice_op_slot<Out, P, Div>(a, b)};
+      if (s.Status == lattice_status::ok) [[likely]]
+        return Out::from_raw(raw_from_offset<Out>(s.Slot), unsafe);
+      if (s.Status == lattice_status::overflow)
+      {
+        policy.report(error::overflow);
+        return Out{};
+      }
+      if constexpr (Div)
+        return reported(div_reduced_cold<Out, P>(a, b), policy);
+      else
+        return reported(mul_general_cold<Out, P>(a, b), policy);
     }
     // A count of units U onto Out (sum's total): Out's value index is count·Cp/Cq, C = U/Notch_Out,
     // while the product fits int64.
@@ -450,18 +467,7 @@ namespace ins
       else
       {
         if constexpr (detail::lattice_op<Out, A, B, false>::ok)
-        {
-          const auto s{detail::lattice_op_slot<Out, policy_of<decltype(policy)>, false>(a, b)};
-          if (s.Status == detail::lattice_status::ok) [[likely]]
-            return Out::from_raw(detail::raw_from_offset<Out>(s.Slot), unsafe);
-          if (s.Status == detail::lattice_status::overflow)
-          {
-            policy.report(error::overflow);
-            return Out{};
-          }
-          // off the grid without a mode: the general store decides
-          return detail::reported(detail::mul_general_cold<Out, policy_of<decltype(policy)>>(a, b), policy);
-        }
+          return detail::lattice_op_store<Out, false>(a, b, policy);
         else
         {
           if constexpr (detail::rational_operands<A, B>)
@@ -492,18 +498,7 @@ namespace ins
       if constexpr (detail::lattice_op<Out, A, B, true>::ok
                     && !(detail::rational_operands<A, B> && detail::unreduced_store<Out> && detail::binary_notch<A>
                          && detail::binary_notch<B>))
-      {
-        const auto s{detail::lattice_op_slot<Out, policy_of<decltype(policy)>, true>(a, b)};
-        if (s.Status == detail::lattice_status::ok) [[likely]]
-          return Out::from_raw(detail::raw_from_offset<Out>(s.Slot), unsafe);
-        if (s.Status == detail::lattice_status::overflow)
-        {
-          policy.report(error::overflow);
-          return Out{};
-        }
-        // off the grid without a mode: the general store decides
-        return detail::reported(detail::div_reduced_cold<Out, policy_of<decltype(policy)>>(a, b), policy);
-      }
+        return detail::lattice_op_store<Out, true>(a, b, policy);
       else if constexpr (detail::rational_operands<A, B> && detail::unreduced_store<Out>)
       {
         if (const auto q = detail::unreduced_quotient(detail::as_rational(a), detail::as_rational(b)); q.Den != 0)

@@ -971,9 +971,7 @@ namespace ins::detail
       // which is what rhs minus that limit as an inside computes in integers.
       if constexpr (clamp_action<plain_t<A>>)
       {
-        using limits = id<key{lower_of<L> == upper_of<L>
-                                ? grid{lower_of<L>}
-                                : grid{interval{lower_of<L>, upper_of<L>}, upper_of<L> - lower_of<L>}}>;
+        using limits = id<key{limits_grid<L>}>;
         if constexpr (!wide_valued<R> && !wide_valued<L>
                       && requires(const R& r, const limits& l)
                          {
@@ -1146,23 +1144,14 @@ namespace ins::detail
             lhs = L::from_raw(static_cast<raw_t<L>>(raw), unsafe);
             return lhs;
           }
-          else if constexpr (uses_flag<L, P, clamp> && no_range_hook<A> && !wide_valued<L>)
+          else if constexpr ((uses_flag<L, P, clamp>
+                              || (uses_flag<L, P, wrap>
+                                  && max_index_of<L> < std::uint64_t{std::numeric_limits<std::int64_t>::max()}))
+                             && no_range_hook<A> && !wide_valued<L>)
           {
-            lhs = L::from_raw(endpoint_raw<L>(raw < static_cast<W>(raw_lo_exact<L>)), unsafe);
-            return lhs;
-          }
-          else if constexpr (uses_flag<L, P, wrap> && no_range_hook<A> && !wide_valued<L>
-                             && max_index_of<L> < std::uint64_t{std::numeric_limits<std::int64_t>::max()})
-          {
-            // A wrap folds the slot raw − raw_lo (the period fits int64):
-            // in int64 when the slot fits (a step a little past a limit), else in W.
-            const W o{raw - static_cast<W>(raw_lo_exact<L>)};
-            lhs = L::from_raw(
-              raw_from_offset<L>(o >= W{std::numeric_limits<std::int64_t>::min()}
-                                         && o <= W{std::numeric_limits<std::int64_t>::max()}
-                                     ? fold_slot<L>(static_cast<std::int64_t>(o))
-                                     : fold_wide_slot<L>(o)),
-              unsafe);
+            // The endpoint, or the slot raw − raw_lo folded (the period fits int64).
+            const W slot{raw - static_cast<W>(raw_lo_exact<L>)};
+            lhs = L::from_raw(raw_from_offset<L>(past_range_slot<L, uses_flag<L, P, clamp>>(slot)), unsafe);
             return lhs;
           }
         }
@@ -1270,10 +1259,8 @@ namespace ins::detail
                   return lhs;
                 }
               }
-              if constexpr (uses_flag<L, P, clamp>)
-                lhs = L::from_raw(endpoint_raw<L>(slot < 0), unsafe);
-              else if constexpr (uses_flag<L, P, wrap>)
-                lhs = L::from_raw(raw_from_offset<L>(fold_slot<L>(slot)), unsafe);
+              if constexpr (uses_flag<L, P, clamp> || uses_flag<L, P, wrap>)
+                lhs = L::from_raw(raw_from_offset<L>(past_range_slot<L, uses_flag<L, P, clamp>>(slot)), unsafe);
               else if (clamp_or_fail(lhs, rhs, policy, action)) // a report, or on_error
                 return lhs;
               return lhs;

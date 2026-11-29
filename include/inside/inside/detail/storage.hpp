@@ -354,6 +354,21 @@ namespace ins::detail
       return static_cast<std::uint64_t>(floor_divmod(offset, static_cast<W>(slot_period<L>)).Rem);
   }
 
+  // The slot a clamp (Clamp) or a wrap without a hook takes for a slot past L's 0 … max_index:
+  // the nearer end, or the slot folded onto the period (in int64 when it fits there).
+  template <insidable L, bool Clamp, typename W>
+  constexpr std::uint64_t past_range_slot(W slot) noexcept
+  {
+    if constexpr (Clamp)
+      return slot < W{0} ? std::uint64_t{0} : max_index_of<L>;
+    else if constexpr (std::same_as<W, std::int64_t>)
+      return fold_slot<L>(slot);
+    else
+      return slot >= W{std::numeric_limits<std::int64_t>::min()} && slot <= W{std::numeric_limits<std::int64_t>::max()}
+             ? fold_slot<L>(static_cast<std::int64_t>(slot))
+             : fold_wide_slot<L>(slot);
+  }
+
   // value → raw, integer math only.
   template <insidable B>
     requires q_format_fits<B>

@@ -421,14 +421,11 @@ namespace ins::math
     // factorial
     template <insidable N>
       requires detail::count<N> && (detail::factorial_grid<N>.Fits)
-    [[nodiscard]] constexpr auto factorial_of(N n) noexcept
+    [[nodiscard]] constexpr auto factorial_of([[maybe_unused]] N n) noexcept
     {
       using R = id<key{detail::factorial_grid<N>.Grid}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        (void)n;
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else
       {
         // A result within max_count_bits has n ≤ 1754: a builtin count.
@@ -447,14 +444,11 @@ namespace ins::math
     // falling_factorial, rising_factorial
     template <insidable N, insidable K>
       requires detail::count<N> && detail::count<K> && (detail::falling_grid<N, K>.Fits)
-    [[nodiscard]] constexpr auto falling_factorial_of(N n, K k) noexcept
+    [[nodiscard]] constexpr auto falling_factorial_of([[maybe_unused]] N n, [[maybe_unused]] K k) noexcept
     {
       using R = id<key{detail::falling_grid<N, K>.Grid}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        (void)n, (void)k;
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else
       {
         using W = detail::count_work_t<detail::result_bits<R>>;
@@ -469,14 +463,11 @@ namespace ins::math
 
     template <insidable N, insidable K>
       requires detail::count<N> && detail::count<K> && (detail::rising_grid<N, K>.Fits)
-    [[nodiscard]] constexpr auto rising_factorial_of(N n, K k) noexcept
+    [[nodiscard]] constexpr auto rising_factorial_of([[maybe_unused]] N n, [[maybe_unused]] K k) noexcept
     {
       using R = id<key{detail::rising_grid<N, K>.Grid}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        (void)n, (void)k;
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else
       {
         using W = detail::count_work_t<detail::result_bits<R>>;
@@ -493,14 +484,11 @@ namespace ins::math
     // binomial, multinomial
     template <insidable N, insidable K>
       requires detail::count<N> && detail::count<K> && (detail::binomial_grid<N, K>.Fits)
-    [[nodiscard]] constexpr auto binomial_of(N n, K k) noexcept
+    [[nodiscard]] constexpr auto binomial_of([[maybe_unused]] N n, [[maybe_unused]] K k) noexcept
     {
       using R = id<key{detail::binomial_grid<N, K>.Grid}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        (void)n, (void)k;
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else
       {
         // c·(n − t + i) before the division by i: the limit times a factor.
@@ -520,14 +508,11 @@ namespace ins::math
 
     template <insidable... Ks>
       requires(sizeof...(Ks) >= 1) && (detail::count<Ks> && ...) && (detail::multinomial_grid<Ks...>.Fits)
-    [[nodiscard]] constexpr auto multinomial_of(Ks... ks) noexcept
+    [[nodiscard]] constexpr auto multinomial_of([[maybe_unused]] Ks... ks) noexcept
     {
       using R = id<key{detail::multinomial_grid<Ks...>.Grid}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        ((void)ks, ...);
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else
       {
         // r·(s − t + i) before the division by i: the limit times a partial sum.
@@ -584,14 +569,11 @@ namespace ins::math
     // the largest common divisor and the least common multiple on the lattice uℤ.
     template <insidable A, insidable B>
       requires detail::has_lattice<A> && detail::has_lattice<B>
-    [[nodiscard]] constexpr auto gcd_of(A a, B b) noexcept
+    [[nodiscard]] constexpr auto gcd_of([[maybe_unused]] A a, [[maybe_unused]] B b) noexcept
     {
       using R = id<key{detail::gcd_grid<A, B>}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        (void)a, (void)b;
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else if constexpr (!detail::integer_operands<A, B>)
       {
         constexpr grid_number u{detail::gcd_unit<A, B>};
@@ -615,14 +597,11 @@ namespace ins::math
 
     template <insidable A, insidable B>
       requires detail::has_lattice<A> && detail::has_lattice<B> && detail::lcm_fits<A, B>
-    [[nodiscard]] constexpr auto lcm_of(A a, B b) noexcept
+    [[nodiscard]] constexpr auto lcm_of([[maybe_unused]] A a, [[maybe_unused]] B b) noexcept
     {
       using R = id<key{detail::lcm_grid<A, B>}>;
-      if constexpr (detail::point_grid<R>)
-      {
-        (void)a, (void)b;
-        return R::from_raw({}, unsafe);
-      }
+      if constexpr (detail::point_grid<R>) // its one value
+        return R{};
       else if constexpr (!detail::integer_operands<A, B>)
       {
         // |a| / gcd · |b| in units of u, in a type that holds the limit's units.

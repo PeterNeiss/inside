@@ -51,6 +51,33 @@ namespace ins::math::detail::engine
   // below them no other fast tier runs.
   inline constexpr int fp_only_bits = 36;
 
+  // A directed mode's index from the floor of the value (not an integer):
+  // ceil the next one up, trunc the next one toward zero.
+  template <round_mode M, class J>
+  [[gnu::always_inline]] constexpr J from_floor(J f) noexcept
+  {
+    if constexpr (M == round_mode::ceil)
+      return f + 1;
+    else if constexpr (M == round_mode::trunc)
+      return f < 0 ? f + 1 : f;
+    else
+      return f;
+  }
+
+  // A value decided past Out's end (low: below it): a clamp Out takes that end;
+  // any other policy reports or wraps on the integer path (false).
+  template <insidable Out>
+  [[gnu::always_inline]] inline bool decided_past_end([[maybe_unused]] bool low, [[maybe_unused]] Out& out) noexcept
+  {
+    if constexpr (has_flag(policy_of<Out>, clamp))
+    {
+      out = at_slot<Out>(low ? std::uint64_t{0} : max_index_of<Out>);
+      return true;
+    }
+    else
+      return false;
+  }
+
   // Bits of Out's value indices: every |index| < 2^index_bits.
   template <insidable Out>
   inline constexpr int index_bits = []
@@ -153,33 +180,10 @@ namespace ins::math::detail::engine
         j -= 1; // floor(t)
       if (!(t - j > bt && j + 1 - t > bt))
         return false;
-      if constexpr (M == round_mode::ceil)
-        j += 1;
-      if constexpr (M == round_mode::trunc)
-      {
-        if (j < 0)
-          j += 1;
-      }
+      j = from_floor<M>(j);
     }
     if (!InRange && !(j >= lo && j <= hi))
-    {
-      // Decided past an end: a clamp Out takes the end here;
-      // any other policy reports or wraps on the integer path.
-      if constexpr (has_flag(policy_of<Out>, clamp))
-      {
-        if (j < lo)
-        {
-          out = at_slot<Out>(0);
-          return true;
-        }
-        if (j > hi)
-        {
-          out = at_slot<Out>(static_cast<std::uint64_t>(static_cast<std::int64_t>(hi - lo)));
-          return true;
-        }
-      }
-      return false; // NaN too
-    }
+      return (j < lo || j > hi) && decided_past_end(j < lo, out); // NaN: neither
     out = at_slot<Out>(static_cast<std::uint64_t>(static_cast<std::int64_t>(j - lo)));
     return true;
   }
@@ -315,25 +319,10 @@ namespace ins::math::detail::engine
       }
       if (!(d > bt && 1 - d > bt))
         return false;
-      if constexpr (M == round_mode::ceil)
-        j2 += 1;
     }
-    std::int64_t j{static_cast<std::int64_t>(j1) + static_cast<std::int64_t>(j2)};
-    if constexpr (M == round_mode::trunc)
-    {
-      if (j < 0)
-        j += 1;
-    }
+    const std::int64_t j{from_floor<M>(static_cast<std::int64_t>(j1) + static_cast<std::int64_t>(j2))};
     if (!InRange && (j < first || j > last))
-    {
-      if constexpr (has_flag(policy_of<Out>, clamp)) // as fp_decide
-      {
-        out = at_slot<Out>(j < first ? std::uint64_t{0}
-                                     : static_cast<std::uint64_t>(last) - static_cast<std::uint64_t>(first));
-        return true;
-      }
-      return false;
-    }
+      return decided_past_end(j < first, out);
     out = at_slot<Out>(static_cast<std::uint64_t>(j) - static_cast<std::uint64_t>(first));
     return true;
   }
