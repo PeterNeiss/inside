@@ -9,6 +9,10 @@ takes, measured against an ideal twin.
     perfmap.py run [regex]   generate, compile and measure the kernels whose
                              id matches; results in build/perf-gate/map/
     perfmap.py report        the CSV, a summary per family, the flagged rows
+    perfmap.py emit <file> [regex]
+                             the generated source of the first kernel of each
+                             family (or of every kernel whose id matches), for a
+                             compile check (tests/tools_check.cmake)
 
 A kernel pair is k_<n> (the library) and t_<n> (its ideal twin: plain
 integer or double code with the same checks and rounding, twins.hpp, or a
@@ -339,7 +343,7 @@ def f_step():
 def f_out():
     for s in NOTCHED:
         C = T(s)
-        yield Pair("conversion out", f"to_double/{s}", [X(s)], "return double(a);", f"return twin::to_double<{C}>(a);")
+        yield Pair("conversion out", f"to_double/{s}", [X(s)], "return a.to<double>();", f"return twin::to_double<{C}>(a);")
         yield Pair("conversion out", f"to_float/{s}", [X(s)], "return a.to<float>();",
                    f"return static_cast<float>(twin::to_double<{C}>(a));", note="twin rounds twice")
         for m in ["trunc", "half_away", "floor"]:
@@ -530,11 +534,10 @@ def f_units():
                               "multivector::member operator=", "multivector::member parts"])
 def f_ga():
     F = "geometric algebra"
-    pre = ("inline constexpr auto e1 = iu::basis_vector<\"e1\", +1>; inline constexpr auto e2 = iu::basis_vector<\"e2\", +1>; "
-           "inline constexpr auto e3 = iu::basis_vector<\"e3\", +1>;")
+    pre = "e1, e2, e3: basis_vector<\"eN\", geometric<+1>> in q::units (the prelude)"
     P = "num<{-100, 100}>"
-    cx = f"iu::multivector<{P}, iu::quantity<e1 * e2, {P}>>"
-    vec = f"iu::multivector<iu::quantity<e1, {P}>, iu::quantity<e2, {P}>, iu::quantity<e3, {P}>>"
+    cx = f"multivector<{P}, quantity<e1 * e2, {P}>>"
+    vec = f"multivector<quantity<e1, {P}>, quantity<e2, {P}>, quantity<e3, {P}>>"
     def mk(t, n):
         parts = ", ".join(f"r{c}[j]" for c in "abcd"[:n])
         return t, parts
@@ -606,7 +609,7 @@ def f_text():
 def f_wide():
     F = "grids past 64 bits"
     for bits in [100, 200, 1000]:
-        t = f"num<{{0, bd::grid_rational{{bd::big_int{{1}} << {bits}}}}}>"
+        t = f"num<{{0, q::grid_number{{bd::big_int{{1}} << {bits}}}}}>"
         mp = ("custom", (f"{t} a", "const __mpz_struct* a",
                          f"std::vector<{t}> xa(1024); std::vector<mpz_t> ra(1024); for (int j = 0; j < 1024; ++j) {{ "
                          f"xa[j] = sample<{t}>(g); mpz_init(ra[j]); mpz_import(ra[j], sizeof(xa[j].raw()) / 8, -1, 8, 0, 0, &xa[j].raw()); }}",
@@ -626,7 +629,7 @@ def f_wide():
         yield Pair(F, f"wide_to_string/{bits}", [mp], "return to_string(a);",
                    "static char buf[400]; mpz_get_str(buf, 10, a); return std::string(buf);", "gmp")
     for bits in [65, 100, 127]:
-        t = f"num<{{0, bd::grid_rational{{bd::big_int{{1}} << {bits}}}}}>"
+        t = f"num<{{0, q::grid_number{{bd::big_int{{1}} << {bits}}}}}>"
         u = ("custom", (f"{t} a", "unsigned __int128 a",
                         f"std::vector<{t}> xa(1024); std::vector<unsigned __int128> ra(1024); for (int j = 0; j < 1024; ++j) {{ "
                         f"xa[j] = sample<{t}>(g); std::memcpy(&ra[j], &xa[j].raw(), 16); }}", "xa[j]", "ra[j]"))
@@ -870,9 +873,15 @@ struct unexp<std::expected<T, E>> {
 };
 template <class T>
 using unexp_t = typename unexp<std::remove_cvref_t<T>>::type;
-inline constexpr auto e1 = iu::basis_vector<"e1", geometric<+1>>;
-inline constexpr auto e2 = iu::basis_vector<"e2", geometric<+1>>;
-inline constexpr auto e3 = iu::basis_vector<"e3", geometric<+1>>;
+namespace q::units // a text reads its units in q::units
+{
+  inline constexpr auto e1 = basis_vector<"e1", geometric<+1>>;
+  inline constexpr auto e2 = basis_vector<"e2", geometric<+1>>;
+  inline constexpr auto e3 = basis_vector<"e3", geometric<+1>>;
+}
+using q::units::e1;
+using q::units::e2;
+using q::units::e3;
 '''
 
 
@@ -954,7 +963,7 @@ def cpp_args(p):
     return real, ideal, setup, real_call, ideal_call
 
 
-def gen_batch(pairs, base):
+def gen_batch(pairs, base, out_dir=None):
     src = [PRELUDE]
     drv = []
     line = PRELUDE.count("\n") + 1
@@ -991,7 +1000,7 @@ int main(int argc, char** argv) {
 ''')
     src.append("\n".join(drv))
     src.append("\n}\n")
-    path = OUT / f"{base}.cpp"
+    path = (out_dir or OUT) / f"{base}.cpp"
     path.write_text("".join(src))
     return path
 
@@ -1180,7 +1189,7 @@ MEMBER_FILES = {"num::member": "include/q/id/detail/core.hpp",
                 "quantity::member": "include/q/units/detail/quantity.hpp",
                 "point::member": "include/q/units/detail/point.hpp",
                 "multivector::member": "include/q/units/geoalg.hpp"}
-CLASS_OF = {"num::member": "num", "quantity::member": "quantity", "point::member": "quantity_point",
+CLASS_OF = {"num::member": "id", "quantity::member": "id", "point::member": "id",
             "multivector::member": "multivector"}
 
 # Names with no run-time cost of their own, and why.
@@ -1208,7 +1217,7 @@ def scan_members():
     for scope, f in MEMBER_FILES.items():
         cls, acc = None, "public:"
         for line in (R / f).read_text().splitlines():
-            m = re.match(r"^(struct|class) ([a-z_]+)\b", line)
+            m = re.match(r"^  (struct|class) ([a-z_]+)\b", line)
             if m:
                 cls, acc = m.group(2), ("public:" if m.group(1) == "struct" else "private:")
             m = re.match(r"^  (public|private|protected):", line)
@@ -1223,6 +1232,7 @@ def scan_members():
 
 def inventory():
     binary = R / "build/perf-gate/bin/inventory"
+    binary.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["g++-16", "-std=c++26", "-freflection", f"-I{R}/include",
                     str(R / "tools/perf_gate/inventory.cpp"), "-o", str(binary)], check=True)
     names = set(subprocess.run([str(binary)], capture_output=True, text=True, check=True).stdout.splitlines())
@@ -1400,8 +1410,24 @@ def show(pattern=".", sort=None):
               f"{r['flags']}")
 
 
+def emit(target, pattern=None):
+    if pattern:
+        pairs = [p for name in GENERATORS for p in FAMILIES[name][1]() if re.search(pattern, p.ident)]
+    else:
+        pairs = [next(iter(FAMILIES[name][1]())) for name in GENERATORS]
+    for i, p in enumerate(pairs):
+        p.n = i
+    target = pathlib.Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(gen_batch(pairs, target.stem, target.parent).read_text())
+    print(f"{len(pairs)} pairs in {target}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
+    if cmd == "emit":
+        emit(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+        sys.exit(0)
     OUT.mkdir(parents=True, exist_ok=True)
     if cmd == "inventory":
         sys.exit(1 if inventory() else 0)

@@ -191,7 +191,7 @@ def grid_text(t):
 
 def spelling(t):
     raw = ", ".join(f"{n}ull, {d}ll" for n, d in t["fields"])
-    return f"bi::num<bi::certify::grid_from({raw}), {t['flags']}ull>"
+    return f"bi::id<bi::key{{bi::certify::grid_from({raw}), {t['flags']}ull}}>"
 
 
 def scan(folders, nm):
