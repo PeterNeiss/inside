@@ -33,7 +33,7 @@ namespace ins::detail
     std::size_t            Size{0};
   };
 
-  // The namespaces searched: all but std, detail and reserved names. Unnamed namespaces are searched.
+  // The namespaces searched within ins::units: all but detail and reserved names. Unnamed namespaces are searched.
   consteval bool searched_namespace(std::meta::info ns)
   {
     if (std::meta::is_namespace_alias(ns))
@@ -41,7 +41,15 @@ namespace ins::detail
     if (!std::meta::has_identifier(ns))
       return true;
     const std::string_view name{std::meta::identifier_of(ns)};
-    return name != "std" && name != "detail" && !name.starts_with('_');
+    return name != "detail" && !name.starts_with('_');
+  }
+  // The catalog's namespaces in ins::units (units/systems.hpp, units/constants.hpp), which its tables hold.
+  consteval bool catalog_namespace(std::meta::info ns)
+  {
+    if (!std::meta::has_identifier(ns) || std::meta::parent_of(ns) != ^^ins::units)
+      return false;
+    const std::string_view name{std::meta::identifier_of(ns)};
+    return name == "isq" || name == "si" || name == "si2019" || name == "international" || name == "codata2022";
   }
 
   // The tags' definitions a key's text may name: the units (each with its prefix: a tag of km names km), kinds and
@@ -83,14 +91,15 @@ namespace ins::detail
   // (unit_def cent_def{"ct", 0.01_q * euro}) would read that object before its value exists. A tag's value is in
   // its type, and a tag exists only once its definition does. Every catalog definition has its tag.
   // Basis vectors and polynomial variables are units too here.
-  // (skip: a namespace already read, the catalog's; nested: whether to read the namespaces within ns too.)
-  consteval void collect_tags(std::meta::info ns, tag_vectors& out, std::meta::info skip = {}, bool nested = true)
+  // (but_catalog: leave the catalog's namespaces out, its tables read them; nested: whether to read the
+  // namespaces within ns too.)
+  consteval void collect_tags(std::meta::info ns, tag_vectors& out, bool but_catalog = false, bool nested = true)
   {
     for (const std::meta::info m : std::meta::members_of(ns, std::meta::access_context::unchecked()))
       if (std::meta::is_namespace(m))
       {
-        if (nested && m != skip && searched_namespace(m))
-          collect_tags(m, out, skip);
+        if (nested && searched_namespace(m) && !(but_catalog && catalog_namespace(m)))
+          collect_tags(m, out, but_catalog);
       }
       else if (std::meta::is_variable(m))
       {
@@ -102,7 +111,15 @@ namespace ins::detail
         {
           const unit_value u{std::meta::extract<unit_value>(std::meta::template_arguments_of(t)[0])};
           for (std::int8_t i = 0; i < u.size(); ++i)
+          {
+            // (A unit's kind and origin come with it: base_unit's kind has no tag of its own.)
+            const unit_def& d{*u.Atoms[i].U};
             out.add(u.Atoms[i]);
+            if (has(d.Kind))
+              out.add(d.Kind);
+            if (has(d.Origin))
+              out.add(d.Origin);
+          }
         }
         else if (of == ^^kind_t)
           out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));

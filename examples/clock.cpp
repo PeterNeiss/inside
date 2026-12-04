@@ -13,13 +13,13 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   // Calendar units of our own: a 30-day month (for clarity), a 12-month year, a 7-day week.
   inline constexpr auto month = unit<"mo", 30_q * si::day>;
   inline constexpr auto year  = unit<"yr", 12_q * month>;
   inline constexpr auto week  = unit<"wk", 7_q  * si::day>;
-} // namespace
+} // namespace ins::units
 
 // A 24-hour clock: seconds → minutes → hours, wrapping at 24.
 struct clock24

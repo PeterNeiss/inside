@@ -21,7 +21,7 @@ of the bounds. `extents_of`
 turns index types into extents, so the two agree by construction:
 
 ```cpp
-inline constexpr auto DN = base_unit<"DN", "pixel_value">;   // a raw pixel value
+namespace ins::units { inline constexpr auto DN = base_unit<"DN", "pixel_value">; }   // a raw pixel value
 using pixel = id<"[0..255] [DN]">;                           // an element may be a quantity…
 using row   = id<"[0..479]">;                                // … an index is a plain inside
 using col   = id<"[0..639]">;
@@ -107,7 +107,7 @@ E, so every operator applies to it. A writable view gives a small reference
 object: assign to it, read it with `.get()` or by converting to E.
 
 ```cpp
-inline constexpr auto cts = base_unit<"cts", "count">;          // an ADC count
+namespace ins::units { inline constexpr auto cts = base_unit<"cts", "count">; }   // an ADC count
 using adc = id<"[0..4095] [cts]">;                              // 12 bits in a uint16_t
 std::array<std::uint16_t, 64> dma{};                            // filled by the hardware
 std::mdspan<adc, std::extents<std::size_t, 64>, std::layout_right,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A quantity's type spelled as text: the unit, kind and origin of id<"[0..100] [m]{height} @sea_level">, read
-// among the tags visible where the type is named, and written back as their canonical text:
+// among the tags in ins::units (the catalog's and your own) where the type is named, and written back as their
+// canonical text:
 //   unit    its symbols (kg*m^2/s^2, us, [1/381*ft], e1*e2), ASCII where the unit has an ASCII symbol (GCC prints
 //           the other bytes of a key as octal escapes)
 //   kind    in braces after the unit, when it is not the unit's own: {height}, {any length*duration}, {none}
@@ -116,7 +117,7 @@ namespace ins::detail
       ends.push_back(units.size());
     }
     tag_vectors others;
-    collect_tags(^^::, others, c.Size != 0 ? ^^ins : std::meta::info{});
+    collect_tags(^^ins::units, others, c.Size != 0);
     for (const unit_atom& a : others.Units)
       add(a.U, a.Prefix);
     ends.push_back(units.size());
@@ -129,8 +130,9 @@ namespace ins::detail
   // ---- Names ----
 
   // What a name names: the catalog's unit (kind, origin) of that name, from the first of its tables that has it
-  // (catalog_table), else the program's own tag (every tag visible, but the catalog's once its tables have been
-  // read). Read once per name, where it is first read: the walk over the program's tags costs most of a lookup,
+  // (catalog_table), else the program's own tag (every tag in ins::units and the namespaces in it, but the
+  // catalog's namespaces once its tables have been read). Read once per name, where it is first read: the walk
+  // over the program's tags costs most of a lookup,
   // and copying the catalog's tables much of the rest; both run once for each name, not for each text.
   // Hits counts what has the name where it is found (more than one: several have this one).
   template <class T>
@@ -184,7 +186,7 @@ namespace ins::detail
     if (f.Hits != 0)
       return f;
     tag_vectors own;
-    collect_tags(^^::, own, c.Size != 0 ? ^^ins : std::meta::info{});
+    collect_tags(^^ins::units, own, c.Size != 0);
     if constexpr (std::is_same_v<T, unit_atom>)
     {
       std::vector<const unit_def*> u;
@@ -236,8 +238,8 @@ namespace ins::detail
   // A symbol is a whole one: a unit's own, or a prefixed unit's that a tag names (the catalog's km, ms, kHz, …;
   // a tag of your own, inline constexpr auto kftm = si::kilo(ftm)). No prefix is read into a symbol (rd is no
   // ronto-day). A symbol or name is looked up in the catalog first: one the catalog has names the catalog's. Only
-  // one it does not have reads the program's own tags; inside the catalog, before its table, every one does. Each
-  // name is looked up once (unit_named, kind_named, origin_named).
+  // one it does not have reads the program's own tags in ins::units; inside the catalog, before its table, every
+  // one does. Each name is looked up once (unit_named, kind_named, origin_named).
   struct quantity_key_reader
   {
     std::string_view Expected{};
@@ -274,9 +276,10 @@ namespace ins::detail
         unit_atom a{};
         bool      ambiguous{false};
         if (!match_symbol(p.Terms[k].Symbol, a, ambiguous))
-          return fail(ambiguous ? "a symbol one visible unit has (several have this one)"
-                                : "a unit visible here: its symbol, or a prefixed unit's that a tag names (the "
-                                  "catalog's km, ms, us; your own: inline constexpr auto kftm = si::kilo(ftm))");
+          return fail(ambiguous ? "a symbol one unit in ins::units has (several have this one)"
+                                : "a unit in ins::units: its symbol, or a prefixed unit's that a tag names (the "
+                                  "catalog's km, ms, us; your own, in namespace ins::units: inline constexpr auto "
+                                  "kftm = si::kilo(ftm))");
         if (u.size() == static_cast<std::int8_t>(max_unit_atoms))
           return fail("at most 6 units in a product");
         a.Exp = static_cast<std::int8_t>(p.Terms[k].Exp);
@@ -324,7 +327,8 @@ namespace ins::detail
       bool ambiguous{false};
       if (match(^^kind_named, w, k, ambiguous))
         return true;
-      return fail(ambiguous ? "a name one visible kind has (several have this one)" : "a kind visible here");
+      return fail(ambiguous ? "a name one kind in ins::units has (several have this one)"
+                            : "a kind in ins::units (your own: in namespace ins::units)");
     }
 
     // The kind of a quantity on unit u: r, its reference.
@@ -394,8 +398,8 @@ namespace ins::detail
       bool ambiguous{false};
       if (match(^^origin_named, t, o, ambiguous))
         return true;
-      return fail(ambiguous ? "a name one visible origin has (several have this one)"
-                            : "an origin visible here (its name, or 0)");
+      return fail(ambiguous ? "a name one origin in ins::units has (several have this one)"
+                            : "an origin in ins::units (its name, or 0; your own: in namespace ins::units)");
     }
   };
 
@@ -654,7 +658,7 @@ namespace ins::detail
   consteval quantity_read checked_quantity(const quantity_read& q)
   {
     if (!q.Ok)
-      constexpr_error<"units: a quantity's unit, kind or origin is none visible here (it names none, or several)">();
+      constexpr_error<"units: a quantity's unit, kind or origin is none in ins::units (it names none, or several)">();
     return q;
   }
   // The reference (and origin) of a key with a unit.

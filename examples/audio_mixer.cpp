@@ -14,14 +14,14 @@
 using namespace ins;
 using namespace ins::formats;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto level_kind = kind<"level", isq::dimensionless, {.distinct = true}>;
   inline constexpr auto dB         = unit<"dB", one, {.kind = level_kind}>;
   inline constexpr auto turn       = unit<"tr", 2_q * pi * si::radian>; // 1 tr = 2π rad
   inline constexpr auto FS         = base_unit<"FS", "amplitude">;         // full scale: a sample's peak
   inline constexpr auto clip       = base_unit<"clip", "clipping">;        // one clipped frame
-} // namespace
+} // namespace ins::units
 
 using sample = id<"[-1..1] 1/16384 [FS] round_half_away|clamp">; // Q1.14 in FS
 static_assert(sizeof(sample) == 2);

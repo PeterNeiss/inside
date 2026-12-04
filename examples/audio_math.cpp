@@ -12,14 +12,14 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto level_kind = kind<"level", isq::dimensionless, {.distinct = true}>;
   // an octave: log₂ of a frequency ratio
   inline constexpr auto oct = unit<"oct", one, {.kind = level_kind}>;
   // full scale: a sample's peak
   inline constexpr auto Pk  = base_unit<"Pk", "peak">;
-} // namespace
+} // namespace ins::units
 
 int main()
 {

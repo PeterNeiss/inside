@@ -18,11 +18,11 @@
 namespace rng = std::ranges;
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto DN  = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
   inline constexpr auto pts = base_unit<"pts", "score">;
-} // namespace
+} // namespace ins::units
 
 constexpr auto deg_C = si::degree_Celsius;
 constexpr auto m     = si::metre;

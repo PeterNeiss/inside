@@ -12,7 +12,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace id_quantity_tests {
+namespace ins::units::id_quantity_tests {
 using namespace ins;
 
 inline constexpr auto cts = base_unit<"cts", "count">;
@@ -196,4 +196,4 @@ TEST(IdQuantityTest, a_literal_with_a_unit) {
     static_assert("7 [0..4095] [cts]"_q == 7_q * cts);
     EXPECT_EQ(to_string("42 [1..100) [km/h]"_q), "42 km/h");
 }
-} // namespace id_quantity_tests
+} // namespace ins::units::id_quantity_tests

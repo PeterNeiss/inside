@@ -17,12 +17,12 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto USD  = base_unit<"USD" , "dollar">;
   inline constexpr auto cent = unit<"¢", 0.01_q * USD, {.ascii = "c"}>;
   inline constexpr auto item = base_unit<"item", "count">;
-} // namespace
+} // namespace ins::units
 
 // A flat JSON object of numbers, key → the number's text:
 // no nesting, strings or escapes, just enough for parse.

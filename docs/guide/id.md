@@ -69,8 +69,9 @@ A unit in brackets, after the step, makes the type a quantity:
 `id<"[0..300] [km/h]">` is `id<quantity_key<si::kilo(si::metre) / si::hour, id<"[0..300]">>>`,
 the same type. The unit is read as a quantity's text reads one, by symbols
 with powers (`km/h`, `kg*m^2/s^2`, `µs`, `[1/381 ft]` for a scaled unit),
-among the unit tags visible where the type is named: the catalog's and your
-own (`base_unit<"cts", "count">`, `defined_by<cent_def>`, `unit<"ftm", …>`).
+among the unit tags in `ins::units`: the catalog's and your own
+(`base_unit<"cts", "count">`, `defined_by<cent_def>`, `unit<"ftm", …>`),
+declared in `namespace ins::units` or a namespace in it.
 The canonical text is ASCII (`us`, not `µs`).
 
 A symbol is a whole one: a unit's own, or a prefixed unit's that a tag names.
@@ -79,8 +80,11 @@ The catalog names the prefixed units in wide use (`km`, `mm`, `ms`, `us`,
 (`rd` is no ronto-day). A prefixed unit of your own is a tag of your own:
 
 ```cpp
-inline constexpr auto fathom     = ins::unit<"ftm", 1.8288_q * ins::si::metre>;
-inline constexpr auto kilofathom = ins::si::kilo(fathom);   // [kftm]
+namespace ins::units
+{
+  inline constexpr auto fathom     = unit<"ftm", 1.8288_q * si::metre>;
+  inline constexpr auto kilofathom = si::kilo(fathom);   // [kftm]
+}
 ```
 
 Results read the same way:
@@ -130,7 +134,8 @@ A symbol is looked up in the catalog first, every table of it (the constants'
 too, where `<inside/units/constants.hpp>` is included): a symbol the catalog
 reads (`km`, `Pa`, `ms`, `R`) names the catalog's unit, wherever the type is
 first named. Only a symbol the catalog does not read is looked up among the
-other units, where the type is first named.
+other units in `ins::units`, where it is first read; a unit declared anywhere
+else is not read by a text.
 
 A unit is read by its ASCII symbol, and by its symbol where that is not ASCII
 (`µs`, `Ω`, `℃`). A unit whose plain symbol has an ASCII one of its own is

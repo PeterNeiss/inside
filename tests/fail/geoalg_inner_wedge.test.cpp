@@ -5,8 +5,11 @@
 #include <inside/units/geoalg.hpp>
 using namespace ins::literals;
 
+namespace ins::units {
 inline constexpr auto b1 = ins::basis_vector<"b1", ins::inner>;
 inline constexpr auto b2 = ins::basis_vector<"b2", ins::inner>;
+} // namespace ins::units
+using namespace ins::units;
 
 int main() {
     auto w = ins::wedge(1_q * b1, 1_q * b2);

@@ -12,7 +12,7 @@
 #include <expected>
 #include <type_traits>
 
-namespace polynomial_tests {
+namespace ins::units::polynomial_tests {
 using namespace ins;
 
 namespace {
@@ -115,4 +115,4 @@ TEST(PolynomialTest, divmod_checks_a_leading_coefficient_that_can_be_0) {
     ASSERT_FALSE(zero.has_value());
     EXPECT_EQ(zero.error(), error::division_by_zero);
 }
-} // namespace polynomial_tests
+} // namespace ins::units::polynomial_tests

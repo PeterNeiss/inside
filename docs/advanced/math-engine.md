@@ -205,7 +205,7 @@ angle onto 2⁻²⁰); `value_cast` across π takes the same tier:
 #include <inside/units/math.hpp>
 using namespace ins;
 
-inline constexpr auto       slot = unit<"slot", "1/32768"_q * pi * si::radian>;           // 2π/65536 rad
+namespace ins::units { inline constexpr auto slot = unit<"slot", "1/32768"_q * pi * si::radian>; }   // 2π/65536 rad
 
 id<"[0..65535] [slot] wrap"> phase{0, slot};                   // wraps at exactly one turn
 phase += 16384_q * slot;                                       // a quarter turn

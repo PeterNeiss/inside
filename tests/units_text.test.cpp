@@ -13,7 +13,7 @@
 #include <string>
 #include <string_view>
 
-namespace units_text_tests {
+namespace ins::units::units_text_tests {
 using namespace ins;
 
 namespace {
@@ -214,4 +214,4 @@ TEST(UnitsTextTest, each_call_sees_the_units_declared_before_it) {
     EXPECT_EQ(units_text_other::parse_dollars("150 ¢").error(), error::unknown_unit);
     EXPECT_EQ(to_string(*units_text_other::parse_dollars("1.5 USD")), "1.50 USD");
 }
-} // namespace units_text_tests
+} // namespace ins::units::units_text_tests

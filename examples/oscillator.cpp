@@ -12,10 +12,10 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto slot = unit<"slot", "1/32768"_q * pi * si::radian>; // 65536 slots are a full turn
-} // namespace
+} // namespace ins::units
 
 int main()
 {

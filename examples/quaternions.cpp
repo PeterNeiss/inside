@@ -13,7 +13,7 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
@@ -26,7 +26,7 @@ namespace
   inline constexpr auto one_i = 1_q * i;
   inline constexpr auto one_j = 1_q * j;
   inline constexpr auto one_k = 1_q * k;
-} // namespace
+} // namespace ins::units
 
 int main()
 {

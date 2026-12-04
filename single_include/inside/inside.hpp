@@ -24779,6 +24779,13 @@ namespace ins
 {
   using ins::grid_number;
 
+  // The units, kinds, origins and basis vectors a text names live in ins::units and the namespaces in it: the
+  // catalog's (ins::units::si, …) and your own. A text reads nothing elsewhere. ins sees them all: si::metre.
+  namespace units
+  {
+  }
+  using namespace units;
+
   // dimension: a product of base dimensions to integer powers.
   // Every base dimension is a base_dimension<"name">: the SI ones (length, mass, time…) and yours (currency,
   // information) alike. Angle is dimensionless, as in SI.
@@ -26459,7 +26466,8 @@ namespace ins
 //  inside/units/detail/unit_key.hpp
 // ======================================================================
 // A quantity's type spelled as text: the unit, kind and origin of id<"[0..100] [m]{height} @sea_level">, read
-// among the tags visible where the type is named, and written back as their canonical text:
+// among the tags in ins::units (the catalog's and your own) where the type is named, and written back as their
+// canonical text:
 //   unit    its symbols (kg*m^2/s^2, us, [1/381*ft], e1*e2), ASCII where the unit has an ASCII symbol (GCC prints
 //           the other bytes of a key as octal escapes)
 //   kind    in braces after the unit, when it is not the unit's own: {height}, {any length*duration}, {none}
@@ -26501,7 +26509,7 @@ namespace ins::detail
     std::size_t            Size{0};
   };
 
-  // The namespaces searched: all but std, detail and reserved names. Unnamed namespaces are searched.
+  // The namespaces searched within ins::units: all but detail and reserved names. Unnamed namespaces are searched.
   consteval bool searched_namespace(std::meta::info ns)
   {
     if (std::meta::is_namespace_alias(ns))
@@ -26509,7 +26517,15 @@ namespace ins::detail
     if (!std::meta::has_identifier(ns))
       return true;
     const std::string_view name{std::meta::identifier_of(ns)};
-    return name != "std" && name != "detail" && !name.starts_with('_');
+    return name != "detail" && !name.starts_with('_');
+  }
+  // The catalog's namespaces in ins::units (units/systems.hpp, units/constants.hpp), which its tables hold.
+  consteval bool catalog_namespace(std::meta::info ns)
+  {
+    if (!std::meta::has_identifier(ns) || std::meta::parent_of(ns) != ^^ins::units)
+      return false;
+    const std::string_view name{std::meta::identifier_of(ns)};
+    return name == "isq" || name == "si" || name == "si2019" || name == "international" || name == "codata2022";
   }
 
   // The tags' definitions a key's text may name: the units (each with its prefix: a tag of km names km), kinds and
@@ -26551,14 +26567,15 @@ namespace ins::detail
   // (unit_def cent_def{"ct", 0.01_q * euro}) would read that object before its value exists. A tag's value is in
   // its type, and a tag exists only once its definition does. Every catalog definition has its tag.
   // Basis vectors and polynomial variables are units too here.
-  // (skip: a namespace already read, the catalog's; nested: whether to read the namespaces within ns too.)
-  consteval void collect_tags(std::meta::info ns, tag_vectors& out, std::meta::info skip = {}, bool nested = true)
+  // (but_catalog: leave the catalog's namespaces out, its tables read them; nested: whether to read the
+  // namespaces within ns too.)
+  consteval void collect_tags(std::meta::info ns, tag_vectors& out, bool but_catalog = false, bool nested = true)
   {
     for (const std::meta::info m : std::meta::members_of(ns, std::meta::access_context::unchecked()))
       if (std::meta::is_namespace(m))
       {
-        if (nested && m != skip && searched_namespace(m))
-          collect_tags(m, out, skip);
+        if (nested && searched_namespace(m) && !(but_catalog && catalog_namespace(m)))
+          collect_tags(m, out, but_catalog);
       }
       else if (std::meta::is_variable(m))
       {
@@ -26570,7 +26587,15 @@ namespace ins::detail
         {
           const unit_value u{std::meta::extract<unit_value>(std::meta::template_arguments_of(t)[0])};
           for (std::int8_t i = 0; i < u.size(); ++i)
+          {
+            // (A unit's kind and origin come with it: base_unit's kind has no tag of its own.)
+            const unit_def& d{*u.Atoms[i].U};
             out.add(u.Atoms[i]);
+            if (has(d.Kind))
+              out.add(d.Kind);
+            if (has(d.Origin))
+              out.add(d.Origin);
+          }
         }
         else if (of == ^^kind_t)
           out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));
@@ -26983,7 +27008,7 @@ namespace ins::detail
       ends.push_back(units.size());
     }
     tag_vectors others;
-    collect_tags(^^::, others, c.Size != 0 ? ^^ins : std::meta::info{});
+    collect_tags(^^ins::units, others, c.Size != 0);
     for (const unit_atom& a : others.Units)
       add(a.U, a.Prefix);
     ends.push_back(units.size());
@@ -26996,8 +27021,9 @@ namespace ins::detail
   // ---- Names ----
 
   // What a name names: the catalog's unit (kind, origin) of that name, from the first of its tables that has it
-  // (catalog_table), else the program's own tag (every tag visible, but the catalog's once its tables have been
-  // read). Read once per name, where it is first read: the walk over the program's tags costs most of a lookup,
+  // (catalog_table), else the program's own tag (every tag in ins::units and the namespaces in it, but the
+  // catalog's namespaces once its tables have been read). Read once per name, where it is first read: the walk
+  // over the program's tags costs most of a lookup,
   // and copying the catalog's tables much of the rest; both run once for each name, not for each text.
   // Hits counts what has the name where it is found (more than one: several have this one).
   template <class T>
@@ -27051,7 +27077,7 @@ namespace ins::detail
     if (f.Hits != 0)
       return f;
     tag_vectors own;
-    collect_tags(^^::, own, c.Size != 0 ? ^^ins : std::meta::info{});
+    collect_tags(^^ins::units, own, c.Size != 0);
     if constexpr (std::is_same_v<T, unit_atom>)
     {
       std::vector<const unit_def*> u;
@@ -27103,8 +27129,8 @@ namespace ins::detail
   // A symbol is a whole one: a unit's own, or a prefixed unit's that a tag names (the catalog's km, ms, kHz, …;
   // a tag of your own, inline constexpr auto kftm = si::kilo(ftm)). No prefix is read into a symbol (rd is no
   // ronto-day). A symbol or name is looked up in the catalog first: one the catalog has names the catalog's. Only
-  // one it does not have reads the program's own tags; inside the catalog, before its table, every one does. Each
-  // name is looked up once (unit_named, kind_named, origin_named).
+  // one it does not have reads the program's own tags in ins::units; inside the catalog, before its table, every
+  // one does. Each name is looked up once (unit_named, kind_named, origin_named).
   struct quantity_key_reader
   {
     std::string_view Expected{};
@@ -27141,9 +27167,10 @@ namespace ins::detail
         unit_atom a{};
         bool      ambiguous{false};
         if (!match_symbol(p.Terms[k].Symbol, a, ambiguous))
-          return fail(ambiguous ? "a symbol one visible unit has (several have this one)"
-                                : "a unit visible here: its symbol, or a prefixed unit's that a tag names (the "
-                                  "catalog's km, ms, us; your own: inline constexpr auto kftm = si::kilo(ftm))");
+          return fail(ambiguous ? "a symbol one unit in ins::units has (several have this one)"
+                                : "a unit in ins::units: its symbol, or a prefixed unit's that a tag names (the "
+                                  "catalog's km, ms, us; your own, in namespace ins::units: inline constexpr auto "
+                                  "kftm = si::kilo(ftm))");
         if (u.size() == static_cast<std::int8_t>(max_unit_atoms))
           return fail("at most 6 units in a product");
         a.Exp = static_cast<std::int8_t>(p.Terms[k].Exp);
@@ -27191,7 +27218,8 @@ namespace ins::detail
       bool ambiguous{false};
       if (match(^^kind_named, w, k, ambiguous))
         return true;
-      return fail(ambiguous ? "a name one visible kind has (several have this one)" : "a kind visible here");
+      return fail(ambiguous ? "a name one kind in ins::units has (several have this one)"
+                            : "a kind in ins::units (your own: in namespace ins::units)");
     }
 
     // The kind of a quantity on unit u: r, its reference.
@@ -27261,8 +27289,8 @@ namespace ins::detail
       bool ambiguous{false};
       if (match(^^origin_named, t, o, ambiguous))
         return true;
-      return fail(ambiguous ? "a name one visible origin has (several have this one)"
-                            : "an origin visible here (its name, or 0)");
+      return fail(ambiguous ? "a name one origin in ins::units has (several have this one)"
+                            : "an origin in ins::units (its name, or 0; your own: in namespace ins::units)");
     }
   };
 
@@ -27521,7 +27549,7 @@ namespace ins::detail
   consteval quantity_read checked_quantity(const quantity_read& q)
   {
     if (!q.Ok)
-      constexpr_error<"units: a quantity's unit, kind or origin is none visible here (it names none, or several)">();
+      constexpr_error<"units: a quantity's unit, kind or origin is none in ins::units (it names none, or several)">();
     return q;
   }
   // The reference (and origin) of a key with a unit.
@@ -27571,7 +27599,7 @@ namespace ins
   {
     // The key of a quantity on R, its number Rep: id<"[0..100] [km/h]">, the type every quantity is
     // (units/detail/unit_key.hpp writes and reads its text). A reference whose text names another one where the
-    // type is formed (a symbol of your own the catalog reads, a symbol several visible units share) has no type.
+    // type is formed (a symbol of your own the catalog reads, a symbol several units in ins::units share) has no type.
     template <reference R, insidable Rep, origin_ref O = &origin_def::none, bool Point = false>
     consteval key quantity_key_of()
     {
@@ -29672,12 +29700,13 @@ namespace ins
 
 #include <initializer_list>
 
-namespace ins
+// In ins::units, where a text reads its units, kinds and origins; ins sees them (si::metre).
+namespace ins::units
 {
 
   // The catalog: ISQ kinds, SI units and prefixes, international units.
   // Each entry is a named definition and its name, as one of your own can be (units/detail/define.hpp):
-  // diagnostics and symbols spell si::volt as (& ins::si::volt_def).
+  // diagnostics and symbols spell si::volt as (& ins::units::si::volt_def).
   // A scaled unit is spelled detail::mag<N> * u here, not the quantity N * u:
   // a quantity type costs about thirty times as much to compile, and the catalog has thirty of them.
 
@@ -30089,12 +30118,12 @@ namespace ins
   inline constexpr unit_def per_mille_def{"‰", detail::mag<0.001_g> * one, {.ascii = "permille"}};
   inline constexpr auto     per_mille = defined_by<per_mille_def>;
 
-} // namespace ins
+} // namespace ins::units
 
 // The catalog's units, kinds and origins, read once here after the catalog: a quantity type's unit, kind and origin
 // are looked up here first (units/detail/unit_key.hpp), so a type of the catalog's searches nothing else.
-// Its tags are in ins itself (one, percent, …), ins::isq, ins::si and ins::international; the constants of
-// ins::si2019 come after them.
+// Its tags are in ins::units itself (percent, per_mille), ins::units::isq, ins::units::si and
+// ins::units::international; the constants of ins::units::si2019 come after them.
 namespace ins::detail::catalog_index
 {
   // The widely used prefixed units, which a quantity's text names by their symbols (km, ms, kHz, mV). No other
@@ -30109,10 +30138,10 @@ namespace ins::detail::catalog_index
   inline constexpr catalog_sets table = []
   {
     tag_vectors tags;
-    collect_tags(^^ins, tags, {}, false);
-    collect_tags(^^ins::isq, tags);
-    collect_tags(^^ins::si, tags);
-    collect_tags(^^ins::international, tags);
+    collect_tags(^^ins::units, tags, false, false);
+    collect_tags(^^ins::units::isq, tags);
+    collect_tags(^^ins::units::si, tags);
+    collect_tags(^^ins::units::international, tags);
     add_prefixed(tags, si::metre_def, {3, -2, -3, -6, -9, -12});
     add_prefixed(tags, si::gram_def, {-3, -6, -9});
     add_prefixed(tags, si::second_def, {-3, -6, -9, -12});
@@ -30142,7 +30171,7 @@ namespace ins::detail::catalog_index
   inline constexpr catalog_sets si2019_table = []
   {
     tag_vectors tags;
-    collect_tags(^^ins::si2019, tags);
+    collect_tags(^^ins::units::si2019, tags);
     return intern_tags(tags);
   }();
 } // namespace ins::detail::catalog_index
@@ -30170,8 +30199,8 @@ namespace ins::detail::catalog_index
 namespace ins
 {
   // The constants' units. Each is a named unit whose magnitude is the constant, in the namespace of its source,
-  // next to si2019's defining constants.
-  namespace si2019
+  // next to si2019's defining constants (in ins::units, where a text reads them).
+  namespace units::si2019
   {
     inline constexpr unit_def standard_atmosphere_def{"atm", detail::mag<101'325> * si::pascal};
     inline constexpr auto     standard_atmosphere = defined_by<standard_atmosphere_def>;
@@ -30209,10 +30238,10 @@ namespace ins
     inline constexpr unit_def second_radiation_constant_def{
       "c₂", si2019::planck_constant * si2019::speed_of_light_in_vacuum / si2019::boltzmann_constant, {.ascii = "c_2"}};
     inline constexpr auto     second_radiation_constant = defined_by<second_radiation_constant_def>;
-  } // namespace si2019
+  } // namespace units::si2019
 
   // CODATA 2022 recommended values (Mohr et al., Rev. Mod. Phys. 97, 025002).
-  namespace codata2022
+  namespace units::codata2022
   {
     inline constexpr unit_def gravitational_constant_def{
       "G", detail::mag<6.67430e-11_g> * cubic(si::metre) / (si::kilogram * square(si::second))};
@@ -30243,7 +30272,7 @@ namespace ins
                                                                detail::mag<8.8541878188e-12_g> * si::farad / si::metre,
                                                                {.ascii = "epsilon_0"}};
     inline constexpr auto     vacuum_electric_permittivity = defined_by<vacuum_electric_permittivity_def>;
-  } // namespace codata2022
+  } // namespace units::codata2022
 
   // The constants declared here, read once after them (before any quantity of them is formed), after the catalog's
   // tables (units/detail/unit_key.hpp).
@@ -30252,8 +30281,8 @@ namespace ins
     inline constexpr catalog_sets constants_table = []
     {
       tag_vectors tags;
-      collect_tags(^^ins::si2019, tags);
-      collect_tags(^^ins::codata2022, tags);
+      collect_tags(^^ins::units::si2019, tags);
+      collect_tags(^^ins::units::codata2022, tags);
       return intern_tags(tags);
     }();
   } // namespace detail::catalog_index

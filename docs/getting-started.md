@@ -172,7 +172,7 @@ math::sin<per<1000>>(30_q * si::degree);   // 0.500
 An audio sample, in full scale (FS), through a gain (a ratio) and a bias (a sample):
 
 ```cpp
-inline constexpr auto FS = base_unit<"FS", "amplitude">;
+namespace ins::units { inline constexpr auto FS = base_unit<"FS", "amplitude">; }   // units of your own: in ins::units
 using sample = id<"[-1..1] 1/16384 [FS]">;
 using mix    = id<"[-4..4] 1/16384 [FS] round_half_away|clamp">;
 sample s = read_input();                         // 1. enter the bounded world once

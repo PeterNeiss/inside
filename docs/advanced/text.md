@@ -120,7 +120,7 @@ parse<minutes>("90", si::second); // a unit named in code
 | `parse<Q, F>(number, u)` | a bare number in the unit `u`, named in code; a `u` that does not convert exactly does not compile |
 | `is >> e`, `e` a `std::expected<Q, error>` | a number token and a unit token; `e` holds the value or the error, and the stream stays good on a parse error (only running out of input sets failbit). There is no `>>` into a plain quantity. |
 
-**Which units.** Any unit visible where `parse` is called that converts
+**Which units.** Any unit in `ins::units` where `parse` is called that converts
 **exactly** to Q's: the factor between them is a rational (km→m ×1000,
 h→min ×60, ‰→% ×1/10, ℉→℃ ×5/9 and a shift), so the value in Q's unit is
 computed with no rounding, and Q's number type then stores it (by its
@@ -128,8 +128,8 @@ policy and the flags `F`; `parse_exact` only where it is on the grid). A
 factor of π (° into rad) is not exact. A symbol reads as in a type's text
 ([which unit a symbol names](../guide/id.md#which-unit-a-symbol-names)): the
 catalog's tables first (its constants too, `c_0`, `g_0`), then every unit
-tag of your own declared at namespace scope before the call, in any
-namespace (unnamed ones too), found by reflection. Each call site gets the
+tag of your own declared before the call in `ins::units` or a namespace in it
+(unnamed ones too), found by reflection. Each call site gets the
 set it sees as a template argument, so two translation units that see
 different units get different specializations.
 

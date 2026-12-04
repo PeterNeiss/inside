@@ -15,11 +15,11 @@
 using namespace ins;
 using namespace ins::formats;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto pkt   = base_unit<"pkt", "packets">;
   inline constexpr auto epoch = base_unit<"epoch", "sequence_wraps">;
-} // namespace
+} // namespace ins::units
 
 int main()
 {

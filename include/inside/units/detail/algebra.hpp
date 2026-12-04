@@ -33,6 +33,13 @@ namespace ins
 {
   using ins::grid_number;
 
+  // The units, kinds, origins and basis vectors a text names live in ins::units and the namespaces in it: the
+  // catalog's (ins::units::si, …) and your own. A text reads nothing elsewhere. ins sees them all: si::metre.
+  namespace units
+  {
+  }
+  using namespace units;
+
   // dimension: a product of base dimensions to integer powers.
   // Every base dimension is a base_dimension<"name">: the SI ones (length, mass, time…) and yours (currency,
   // information) alike. Angle is dimensionless, as in SI.

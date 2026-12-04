@@ -12,8 +12,11 @@ all of it exact.
 ```cpp
 #include <inside/units/polynomial.hpp>
 
-inline constexpr auto x = basis_vector<"x", polynomial>;
-inline constexpr auto y = basis_vector<"y", polynomial>;
+namespace ins::units
+{
+  inline constexpr auto x = basis_vector<"x", polynomial>;
+  inline constexpr auto y = basis_vector<"y", polynomial>;
+}
 
 auto p = 3_q + 2_q * x + x * x;   // 3 + 2 x + 1 x²
 auto s = (1_q + x) * (1_q - x);   // 1 + 0 x - 1 x²

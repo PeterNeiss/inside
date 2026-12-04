@@ -32,7 +32,7 @@ namespace ins
   {
     // The key of a quantity on R, its number Rep: id<"[0..100] [km/h]">, the type every quantity is
     // (units/detail/unit_key.hpp writes and reads its text). A reference whose text names another one where the
-    // type is formed (a symbol of your own the catalog reads, a symbol several visible units share) has no type.
+    // type is formed (a symbol of your own the catalog reads, a symbol several units in ins::units share) has no type.
     template <reference R, insidable Rep, origin_ref O = &origin_def::none, bool Point = false>
     consteval key quantity_key_of()
     {

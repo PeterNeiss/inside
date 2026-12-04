@@ -20,10 +20,10 @@ using integral_kelvins = id<"[-200..200] 1/16 [K] round_half_away|clamp">;      
 using percent_per_kelvin = id<"[0..4] 1/256 [%/K] round_half_away">;
 using command_percent    = id<"[-100..100] [%] clamp|round_half_away">; // saturates and rounds
 
-namespace
+namespace ins::units
 {
   inline constexpr auto windup = base_unit<"windup", "integrator_saturations">; // one step at the integrator's limit
-} // namespace
+} // namespace ins::units
 
 struct pid
 {

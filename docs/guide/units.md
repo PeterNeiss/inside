@@ -109,10 +109,16 @@ std::vector<celsius> temps = {{21.5, si::degree_Celsius}, {-5, si::degree_Celsiu
 ## Units of your own
 
 A unit of your own is one declaration: its symbol, and the quantity it
-equals. Then it works like the catalog's:
+equals. Then it works like the catalog's. It goes in `namespace ins::units`
+(or a namespace in it), where the catalog is too: a quantity's type names
+its unit by text (`id<"[0..100] [ftm]">`), and the text is read there only.
+`ins` sees everything in it, so `fathom` reads like `si::metre`:
 
 ```cpp
-inline constexpr auto fathom = unit<"ftm", 1.8288_q * si::metre>;   // a fathom is 1.8288 m
+namespace ins::units
+{
+  inline constexpr auto fathom = unit<"ftm", 1.8288_q * si::metre>;   // a fathom is 1.8288 m
+}
 
 auto depth = 3_q * fathom;
 depth.in(si::metre);                                       // 5.4864 m
@@ -127,14 +133,18 @@ points, pixels or ADC counts, declare a **base unit** with a dimension of its
 own. It then never mixes with anything else:
 
 ```cpp
-inline constexpr auto EUR = base_unit<"EUR", "currency">;   // a new dimension, and its unit
-inline constexpr auto ct  = unit<"ct", 0.01_q * EUR>;
+namespace ins::units
+{
+  inline constexpr auto EUR = base_unit<"EUR", "currency">;   // a new dimension, and its unit
+  inline constexpr auto ct  = unit<"ct", 0.01_q * EUR>;
+}
 
 auto price = 5_q * EUR + 20_q * ct;                // 520 ct
 ```
 
 A kind of your own is `kind<"depth", isq::length>`, an origin
-`origin<"ice_point", si::absolute_zero + 273.15_q * si::kelvin>`.
+`origin<"ice_point", si::absolute_zero + 273.15_q * si::kelvin>`, both in
+`ins::units` too.
 
 A quantity's type prints as its text either way (`id<"[0..100] [ftm]">`).
 Where a unit itself shows (a unit tag's type, a diagnostic that spells a
@@ -143,8 +153,11 @@ definition and take its unit with `defined_by`, as the catalog does, and it
 shows by name ([named definitions](../advanced/units-model.md#named-definitions-short-symbols)):
 
 ```cpp
-inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
-inline constexpr auto     fathom = defined_by<fathom_def>;   // printed as (& fathom_def)
+namespace ins::units
+{
+  inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
+  inline constexpr auto     fathom = defined_by<fathom_def>;   // printed as (& fathom_def)
+}
 ```
 [`own_units.cpp`](../../examples/own_units.cpp) adds a depth kind, °R with an
 origin, and bytes; [`money.cpp`](../../examples/money.cpp) a currency with a
@@ -159,10 +172,12 @@ sign. With `<inside/units/geoalg.hpp>`, a sum of different blades is a
 multivector, and complex numbers, quaternions and vectors follow:
 
 ```cpp
-inline constexpr auto         e1 = basis_vector<"e₁", geometric<+1>>;
-inline constexpr auto         e2 = basis_vector<"e₂", geometric<+1>>;
-// i·i = -1 follows
-inline constexpr auto         i = unit<"i", e1 * e2>;
+namespace ins::units
+{
+  inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>>;
+  inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>>;
+  inline constexpr auto i  = unit<"i", e1 * e2>;                 // i·i = -1 follows
+}
 
 auto z = (3_q + 4_q * i) * (1_q - 2_q * i);                // 11 - 2 i
 auto v = (2_q * si::metre * e1 + si::metre * e2) * i;      // -1 m·e₁ + 2 m·e₂

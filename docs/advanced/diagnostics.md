@@ -92,8 +92,11 @@ Declare it as a named definition, as the catalog does, and it prints by name
 ([units of your own](../guide/units.md#units-of-your-own)):
 
 ```cpp
-inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
-inline constexpr auto     fathom = defined_by<fathom_def>;   // unit_atom{(& fathom_def), 0, 1}
+namespace ins::units
+{
+  inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
+  inline constexpr auto     fathom = defined_by<fathom_def>;   // unit_atom{(& ins::units::fathom_def), 0, 1}
+}
 ```
 
 ## Values in the message

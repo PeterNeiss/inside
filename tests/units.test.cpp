@@ -385,7 +385,7 @@ TEST(UnitsTest, point_in_and_value_cast_on_points) {
 // The units API review before 0.4: identity of specs and units, honest
 // constraints with reasons, spec queries, value_cast to a quantity type,
 // unit · magnitude, canonical common units, text, points.
-namespace units_api_tests {
+namespace ins::units::units_api_tests {
 using namespace ins;
 
 namespace {
@@ -790,13 +790,13 @@ TEST(UnitsApiTest, adc_counts) {
     static_assert(!(dimension_of((cts / si::volt).value) == dimension_of((one / si::volt).value)));
     static_assert(!std::constructible_from<id<"[0..5] [A]">, decltype(v)>);
 }
-} // namespace units_api_tests
+} // namespace ins::units::units_api_tests
 
 // inside's algorithms on quantities: policy hooks, ++/--, try_make,
 // mul<C>/div<C>, add_all/mul_all/sum, parse, the conversion predicates,
 // the clamp constructor/the wrap constructor, dot/cross/lerp, and sin/cos of an angle in
 // a unit with a factor of π.
-namespace units_algorithms_tests {
+namespace ins::units::units_algorithms_tests {
 using namespace ins;
 
 namespace {
@@ -987,7 +987,7 @@ TEST(UnitsAlgorithmsTest, math_of_a_dimensionless_quantity_and_lifted_chains) {
     ASSERT_TRUE(fine);
     EXPECT_EQ(to_string(*fine), "2 V");
 }
-} // namespace units_algorithms_tests
+} // namespace ins::units::units_algorithms_tests
 
 // units/math.hpp: pi conversions and math on quantities.
 namespace units_math_tests {

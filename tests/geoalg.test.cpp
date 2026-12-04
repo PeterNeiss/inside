@@ -17,7 +17,7 @@
 #include <string>
 #include <type_traits>
 
-namespace geoalg_tests {
+namespace ins::units::geoalg_tests {
 using namespace ins;
 
 namespace {
@@ -404,4 +404,4 @@ TEST(GeoalgTest, text) {
     os << z1 << ' ' << multivector<>{};
     EXPECT_EQ(os.str(), "3 - 4 xy 0");
 }
-} // namespace geoalg_tests
+} // namespace ins::units::geoalg_tests

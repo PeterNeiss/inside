@@ -100,8 +100,28 @@ leaves it out), and kind and origin references are plain pointers.
 - `unit_value::Size` is `size()`.
 - A zero grid number is `grid_number{0, 0, 0}`, and a value past 64 bits
   `grid_number{1, 0, …}`, for code that reads `Num` and `Den` itself.
+- Units, kinds, origins and basis vectors of your own are declared in
+  `namespace ins::units` or a namespace in it: a quantity's text (its type,
+  a `"…"_q` literal, `parse`) reads them there and nowhere else. Move them
+  there (`namespace ins::units { inline constexpr auto fathom = unit<…>; }`);
+  one declared elsewhere is "expected a unit in ins::units". The catalog
+  lives there too (`ins::units::si`, `ins::units::isq`,
+  `ins::units::international`, `ins::units::si2019`,
+  `ins::units::codata2022`, `ins::units::percent`), and `ins` has
+  `using namespace units;`, so `si::metre` and `ins::si::metre` are
+  unchanged. Diagnostics and symbols spell the catalog's definitions
+  `ins::units::si::metre_def`.
 
 ### Changed
+
+- A text looks each name up once, not once per text: the catalog's tables,
+  then the tags in `ins::units` (instead of every namespace of the program);
+  a unit found brings its kind and default origin (a `base_unit`'s kind has
+  no tag of its own). Compile time (`perf stat`, instructions, against
+  main at 9c8460aa): `units.hpp` −9 % (14.23 → 12.90 G),
+  200 quantity expressions −4 %, `units.test.cpp` −34 % (265.6 → 176.0 G),
+  30 texts over 5 catalog symbols 4.67 → 0.49 G above `units.hpp`, 5 symbols
+  of your own 3.92 → 0.48 G above their definitions. Run time unchanged.
 
 - Every type holds its grid, policy, unit, kind and origin as text
   (`ins::key`), so it prints as it is spelled. `tools/symbol_lengths.sh`,

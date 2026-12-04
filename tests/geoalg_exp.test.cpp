@@ -23,7 +23,7 @@
 #include <tuple>
 #include <type_traits>
 
-namespace geoalg_exp_tests {
+namespace ins::units::geoalg_exp_tests {
 using namespace ins;
 using ins::math::driver;
 
@@ -597,4 +597,4 @@ TEST(GeoalgSqrtTest, complex_quaternion_boost_and_exact_roots) {
     EXPECT_EQ(bad_h, 0);
 }
 
-} // namespace geoalg_exp_tests
+} // namespace ins::units::geoalg_exp_tests

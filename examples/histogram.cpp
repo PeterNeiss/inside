@@ -17,10 +17,10 @@
 using namespace ins;
 using namespace ins::formats;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto sps = base_unit<"sps", "latency_samples">; // one latency sample
-} // namespace
+} // namespace ins::units
 
 constexpr auto ms = si::milli(si::second);
 

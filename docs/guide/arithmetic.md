@@ -38,7 +38,7 @@ result where the type allows it. Money is a quantity in a currency of your own
 ([Units](units.md)):
 
 ```cpp
-inline constexpr auto USD = base_unit<"USD", "dollar">;
+namespace ins::units { inline constexpr auto USD = base_unit<"USD", "dollar">; }
 using money = id<"[0..1'000'000] 1/100 [USD] round_half_away">;
 money subtotal{45.07, USD};
 money tax{subtotal * 0.08_q};   // 3.61 USD: 8 %, rounded once to the cent
@@ -80,7 +80,7 @@ result on a type of your choice, round the exact result straight into it,
 once:
 
 ```cpp
-inline constexpr auto ETH = base_unit<"ETH", "ether">;   // USD as above
+namespace ins::units { inline constexpr auto ETH = base_unit<"ETH", "ether">; }   // USD as above
 using ether   = id<"[0..1'000'000'000] 1e-18 [ETH]">;   // to the wei
 using price   = id<"[0..100'000'000] 1/100 [USD/ETH]">;
 using dollars = id<"[0..100'000'000'000'000'000] 1/100 [USD] round_half_away">;   // holds every product

@@ -3,7 +3,9 @@
 // Two points counted from unrelated absolute origins have no difference.
 #include <inside/units.hpp>
 
+namespace ins::units {
 inline constexpr auto other_zero = ins::origin<"other_zero", ins::base_dimension<"thermodynamic_temperature">>;
+} // namespace ins::units
 
 int main() {
     using namespace ins;

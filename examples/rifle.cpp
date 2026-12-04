@@ -17,12 +17,15 @@
 using namespace ins;
 using namespace ins::formats;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto rd     = base_unit<"rd", "ammunition">;
   inline constexpr auto pull   = base_unit<"pull", "trigger_pulls">;
   inline constexpr auto reload = base_unit<"reload", "reloads">;
+} // namespace ins::units
 
+namespace
+{
   using pulls        = id<quantity_key<pull, clamp_counter<1'000'000>>>; // saturating event tallies
   using reload_count = id<quantity_key<reload, clamp_counter<1'000'000>>>;
 } // namespace

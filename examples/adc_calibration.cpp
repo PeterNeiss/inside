@@ -11,14 +11,17 @@
 
 using namespace ins;
 
+namespace ins::units
+{
+  // dimensions
+  inline constexpr auto cts = base_unit<"cts", "count">;
+} // namespace ins::units
+
 namespace
 {
   // concepts
   template <class A, class B>
   concept addable = requires(const A& a, const B& b) { a + b; };
-
-  // dimensions
-  inline constexpr auto cts = base_unit<"cts", "count">;
 
   // quantities
   using adc_counts    = id<"[0..4095] [cts]">;
