@@ -41,6 +41,15 @@ github.com/PeterNeiss/libq.
   variable) is ambiguous with the namespace where both are visible: rename it.
   A local variable `q` is fine.
 
+### Changed
+
+- The benchmarks (`libq.bench`, docs/performance.md, tools/perf_gate) are
+  measured by a harness of the repository's own, tests/bench_harness.hpp,
+  instead of nanobench: the same method (11 epochs of about 1 ms, medians,
+  the loop and the counter reads taken off), with no download. Its `instr/op`
+  column counts the call alone; nanobench's `ins/op` took off one instruction
+  of the two the loop costs, so small rows read one or two instructions lower.
+
 ### Fixed
 
 - An installed library compiles: the header file set left out

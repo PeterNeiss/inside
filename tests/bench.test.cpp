@@ -1,23 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //---------------------------------------------------------------------------
-// num<> microbenchmarks — ankerl::nanobench.
+// num microbenchmarks, measured by tests/bench_harness.hpp.
 //
-// Every group is one nanobench table with the NATIVE implementation as its
-// first row, so the `relative` column reads directly as "num costs X% of
-// native" (100% = parity, >100% = faster than native). Hardware perf
-// counters (instructions, cycles, branch misses) appear when the kernel
-// grants perf_event access; otherwise the table degrades to wall time.
+// Every group is one table with the NATIVE implementation as its first row,
+// so the `relative` column reads directly as "num costs X% of native" (100% =
+// parity, >100% = faster than native). Hardware perf counters (instructions,
+// cycles, branches) appear when the kernel grants perf_event access;
+// otherwise the table has the time columns only.
 //
 //   ./bench                     # tables to stdout
 //   ./bench <file.md>           # write tables to <file.md> (docs/performance.md)
-//   ./bench <file.md> <file.json>  # additionally dump raw JSON per group
 //
 // The `libq.perf_report` CMake target (LIBQ_BUILD_TOOLS=ON) regenerates docs/performance.md with it.
-// Unlike its ctrack predecessor this needs no print-and-clear memory
-// workaround: nanobench aggregates per epoch (constant memory).
 //---------------------------------------------------------------------------
-#define ANKERL_NANOBENCH_IMPLEMENT
-#include <nanobench.h>
+#include "bench_harness.hpp"
 
 #include <q/id.hpp>
 #include <q/math.hpp>
@@ -37,26 +33,17 @@
 
 using namespace q;
 using namespace q::detail;
-using ankerl::nanobench::Bench;
-using ankerl::nanobench::doNotOptimizeAway;
+using bench::do_not_optimize;
 
 namespace {
-std::ostream* g_out  = &std::cout;
-std::ostream* g_json = nullptr;
+std::ostream* g_out = &std::cout;
 
 // One table per operation; the first row is the native baseline for the
 // `relative` column. minIters pins enough work per epoch that sub-ns rows
 // measure stably even on a laptop governor (batched groups pass a small
 // count: their unit of work is already `batch` elements).
-Bench group(const char* title, std::uint64_t minIters = 300'000) {
-    Bench bench;
-    bench.output(g_out).title(title).unit("op").relative(true).performanceCounters(true).minEpochIterations(minIters);
-    return bench;
-}
-
-void finish(Bench& bench) {
-    if (g_json != nullptr)
-        bench.render(ankerl::nanobench::templates::json(), *g_json);
+bench::table group(const char* title, std::uint64_t minIters = 300'000) {
+    return bench::table{g_out, title, minIters};
 }
 
 //-------------------------------------------------------------------------
@@ -134,116 +121,111 @@ static void bench_scalar_u8() {
     bench.run("native uint8", [&] {
         ++i;
         auto v = static_cast<std::uint8_t>(in.a[i & kMask]);
-        doNotOptimizeAway(v);
+        do_not_optimize(v);
     });
     bench.run("native clamped", [&] {
         ++i;
         auto v = static_cast<std::uint8_t>(std::clamp(in.a[i & kMask], 0, 200));
-        doNotOptimizeAway(v);
+        do_not_optimize(v);
     });
     bench.run("checked (exceptions)", [&] {
         ++i;
         checked_u8 v(in.a[i & kMask]);
-        doNotOptimizeAway(v.value);
+        do_not_optimize(v.value);
     });
     bench.run("num<unsafe>", [&] {
         ++i;
         u200 v(in.a[i & kMask]);
-        doNotOptimizeAway(v.raw());
+        do_not_optimize(v.raw());
     });
-    finish(bench);
 
     auto add = group("add (u8 [0,200])");
     add.run("native uint8", [&] {
         ++i;
         auto c = static_cast<std::uint8_t>(in.a[i & kMask] + in.b[i & kMask]);
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     add.run("native clamped", [&] {
         ++i;
         auto c = static_cast<std::uint8_t>(std::clamp(in.a[i & kMask] + in.b[i & kMask], 0, 200));
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     add.run("checked (exceptions)", [&] {
         ++i;
         checked_u8 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway((a + b).value);
+        do_not_optimize((a + b).value);
     });
     add.run("num<unsafe>", [&] {
         ++i;
         u200 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
-    finish(add);
 
     static const scalar_inputs sub_in{100, 190, 0, 90}; // difference in [10, 190]
     auto                       sub = group("sub (u8 [0,200])");
     sub.run("native uint8", [&] {
         ++i;
         auto c = static_cast<std::uint8_t>(sub_in.a[i & kMask] - sub_in.b[i & kMask]);
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     sub.run("num<unsafe>", [&] {
         ++i;
         u200 a(sub_in.a[i & kMask]), b(sub_in.b[i & kMask]);
-        doNotOptimizeAway((a - b).raw());
+        do_not_optimize((a - b).raw());
     });
-    finish(sub);
 
     static const scalar_inputs min{1, 14, 1, 14}; // product ≤ 196
     auto                       mul = group("mul (u8 [0,200])");
     mul.run("native uint8", [&] {
         ++i;
         auto c = static_cast<std::uint8_t>(min.a[i & kMask] * min.b[i & kMask]);
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     mul.run("checked (exceptions)", [&] {
         ++i;
         checked_u8 a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway((a * b).value);
+        do_not_optimize((a * b).value);
     });
     mul.run("num<unsafe>", [&] {
         ++i;
         u200 a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway((a * b).raw());
+        do_not_optimize((a * b).raw());
     });
     mul.run("num mul<u200>", [&] {
         ++i;
         u200 a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway(q::mul<u200>(a, b).raw());
+        do_not_optimize(q::mul<u200>(a, b).raw());
     });
-    finish(mul);
 
     static const scalar_inputs din{20, 200, 1, 9};
     auto                       dv = group("div (u8 [0,200])");
     dv.run("native uint8", [&] {
         ++i;
         auto c = static_cast<std::uint8_t>(din.a[i & kMask] / din.b[i & kMask]);
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     dv.run("num a / b (rational result)", [&] {
         ++i;
         u200 a(din.a[i & kMask]), b(din.b[i & kMask]);
-        doNotOptimizeAway((a / b)->raw());
+        do_not_optimize((a / b)->raw());
     });
     dv.run("num div(a, b, round_toward_zero)", [&] {
         ++i;
         u200 a(din.a[i & kMask]), b(din.b[i & kMask]);
-        doNotOptimizeAway(div(a, b, round_toward_zero)->raw());
+        do_not_optimize(div(a, b, round_toward_zero)->raw());
     });
     using q16 = id<"[0..200] 1/16 round_half_away">;
     dv.run("num div<1/16> (divisor excludes 0)", [&] {
         ++i;
         u200                   a(din.a[i & kMask]);
         id<"[1..9] unsafe"> b(din.b[i & kMask]);
-        doNotOptimizeAway(div<q16>(a, b).raw());
+        do_not_optimize(div<q16>(a, b).raw());
     });
     dv.run("num div<1/16> (expected)", [&] {
         ++i;
         u200 a(din.a[i & kMask]), b(din.b[i & kMask]);
-        doNotOptimizeAway(div<q16>(a, b)->raw());
+        do_not_optimize(div<q16>(a, b)->raw());
     });
-    finish(dv);
 
     // divisor grid [1,9] excludes zero -> `%` returns a plain num; a [0,200]
     // divisor keeps the zero check and the expected vocabulary.
@@ -252,20 +234,19 @@ static void bench_scalar_u8() {
     md.run("native %", [&] {
         ++i;
         auto c = static_cast<std::uint8_t>(din.a[i & kMask] % din.b[i & kMask]);
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     md.run("num % (divisor excludes 0)", [&] {
         ++i;
         u200 a(din.a[i & kMask]);
         d9   b(din.b[i & kMask]);
-        doNotOptimizeAway((a % b).raw());
+        do_not_optimize((a % b).raw());
     });
     md.run("num mod(a, b, round_toward_zero) (zero-checked)", [&] {
         ++i;
         u200 a(din.a[i & kMask]), b(din.b[i & kMask]);
-        doNotOptimizeAway(mod(a, b, round_toward_zero)->raw());
+        do_not_optimize(mod(a, b, round_toward_zero)->raw());
     });
-    finish(md);
 }
 
 //---------------------------------------------------------------------------
@@ -286,7 +267,7 @@ static void bench_compound() {
             if (v > 199'999)
                 v = 0;
         }
-        doNotOptimizeAway(v);
+        do_not_optimize(v);
     });
     inc.run("num ++", [&] {
         u200k v{cin.a[++ci & kMask]};
@@ -295,9 +276,8 @@ static void bench_compound() {
             if (v.raw() > 199'999)
                 v = 0;
         }
-        doNotOptimizeAway(v.raw());
+        do_not_optimize(v.raw());
     });
-    finish(inc);
 
     static const scalar_inputs sub_in{100, 190, 0, 90}; // difference in [10, 190]
     std::size_t                i = 0;
@@ -307,15 +287,14 @@ static void bench_compound() {
         ++i;
         auto a = static_cast<std::uint8_t>(sub_in.a[i & kMask]);
         a      = static_cast<std::uint8_t>(a - static_cast<std::uint8_t>(sub_in.b[i & kMask]));
-        doNotOptimizeAway(a);
+        do_not_optimize(a);
     });
     sba.run("num -=", [&] {
         ++i;
         u200 a(sub_in.a[i & kMask]);
         a -= u200(sub_in.b[i & kMask]);
-        doNotOptimizeAway(a.raw());
+        do_not_optimize(a.raw());
     });
-    finish(sba);
 
     // Q8.8 is index-backed: negating the rhs shifts its Lower, so `-= (+= -rhs)`
     // cannot ride the raw-level += fast path — the row this table pins.
@@ -325,15 +304,14 @@ static void bench_compound() {
         ++i;
         std::int32_t a = sub_in.a[i & kMask] << 8;
         a -= sub_in.b[i & kMask] << 8;
-        doNotOptimizeAway(a);
+        do_not_optimize(a);
     });
     sbq.run("num -=", [&] {
         ++i;
         fp88 a(sub_in.a[i & kMask]);
         a -= fp88(sub_in.b[i & kMask]);
-        doNotOptimizeAway(a.raw());
+        do_not_optimize(a.raw());
     });
-    finish(sbq);
 
     static const scalar_inputs min_in{1, 14, 1, 14}; // product ≤ 196
     auto                       mla = group("compound *= (u8 [0,200])");
@@ -341,15 +319,14 @@ static void bench_compound() {
         ++i;
         auto a = static_cast<std::uint8_t>(min_in.a[i & kMask]);
         a      = static_cast<std::uint8_t>(a * static_cast<std::uint8_t>(min_in.b[i & kMask]));
-        doNotOptimizeAway(a);
+        do_not_optimize(a);
     });
     mla.run("num *=", [&] {
         ++i;
         u200 a(min_in.a[i & kMask]);
         a *= u200(min_in.b[i & kMask]);
-        doNotOptimizeAway(a.raw());
+        do_not_optimize(a.raw());
     });
-    finish(mla);
 
     static const scalar_inputs din{20, 200, 2, 9};
     auto                       dva = group("compound /= (u8 [0,200])");
@@ -357,15 +334,14 @@ static void bench_compound() {
         ++i;
         auto a = static_cast<std::uint8_t>(din.a[i & kMask]);
         a      = static_cast<std::uint8_t>(a / static_cast<std::uint8_t>(din.b[i & kMask]));
-        doNotOptimizeAway(a);
+        do_not_optimize(a);
     });
     dva.run("num /=", [&] {
         ++i;
         u200 a(din.a[i & kMask]);
         a /= u200(din.b[i & kMask]);
-        doNotOptimizeAway(a.raw());
+        do_not_optimize(a.raw());
     });
-    finish(dva);
 }
 
 //---------------------------------------------------------------------------
@@ -388,26 +364,25 @@ static void bench_accumulate() {
         std::uint32_t sum = 0;
         for (auto v : nv)
             sum += v;
-        doNotOptimizeAway(sum);
+        do_not_optimize(sum);
     });
     bench.run("num<unsafe> loop", [&] {
         u200k sum{0};
         for (auto v : bv)
             sum += v;
-        doNotOptimizeAway(sum.raw());
+        do_not_optimize(sum.raw());
     });
     bench.run("num<checked> loop", [&] {
         u200k_checked sum{0};
         for (auto v : bvc)
             sum.on_error(g_checked_ec) += v; // a checked += names its channel
-        doNotOptimizeAway(sum.raw());
+        do_not_optimize(sum.raw());
     });
-    bench.run("q::sum<checked> (bulk check)", [&] { doNotOptimizeAway(q::sum<u200k_checked>(bvc)->raw()); });
+    bench.run("q::sum<checked> (bulk check)", [&] { do_not_optimize(q::sum<u200k_checked>(bvc)->raw()); });
     bench.run("std::accumulate native",
-              [&] { doNotOptimizeAway(std::accumulate(nv.begin(), nv.end(), std::uint32_t{0})); });
+              [&] { do_not_optimize(std::accumulate(nv.begin(), nv.end(), std::uint32_t{0})); });
     bench.run("std::accumulate num",
-              [&] { doNotOptimizeAway(std::accumulate(bv.begin(), bv.end(), u200k{0}, std::plus<>{}).raw()); });
-    finish(bench);
+              [&] { do_not_optimize(std::accumulate(bv.begin(), bv.end(), u200k{0}, std::plus<>{}).raw()); });
 }
 
 //---------------------------------------------------------------------------
@@ -421,54 +396,50 @@ static void bench_signed() {
     add.run("native int", [&] {
         ++i;
         int c = in.a[i & kMask] + in.b[i & kMask];
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     add.run("num<unsafe>", [&] {
         ++i;
         s100k a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
-    finish(add);
 
     static const scalar_inputs min{-14, 14, -14, 14};
     auto                       mul = group("mul (signed [-100k,100k])");
     mul.run("native int", [&] {
         ++i;
         int c = min.a[i & kMask] * min.b[i & kMask];
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     mul.run("num<unsafe>", [&] {
         ++i;
         s100k a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway((a * b).raw());
+        do_not_optimize((a * b).raw());
     });
-    finish(mul);
 
     auto sb = group("sub (signed [-100k,100k])");
     sb.run("native int", [&] {
         ++i;
         int c = in.a[i & kMask] - in.b[i & kMask];
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     sb.run("num<unsafe>", [&] {
         ++i;
         s100k a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway((a - b).raw());
+        do_not_optimize((a - b).raw());
     });
-    finish(sb);
 
     auto ng = group("negate (signed [-100k,100k])");
     ng.run("native int", [&] {
         ++i;
         int c = -in.a[i & kMask];
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     ng.run("num unary -", [&] {
         ++i;
         s100k a(in.a[i & kMask]);
-        doNotOptimizeAway((-a).raw());
+        do_not_optimize((-a).raw());
     });
-    finish(ng);
 
     // mixed integer-grid + quarter-notch-grid add (Tier-3 fast path): the
     // native pairing is the same math on a hand-scaled 1/4 fixed-point lattice.
@@ -478,15 +449,14 @@ static void bench_signed() {
     mixed.run("native int<<2 + q2", [&] {
         ++i;
         std::int32_t a = in.a[i & kMask] << 2, b = static_cast<std::int32_t>(i & 3);
-        doNotOptimizeAway(a + b);
+        do_not_optimize(a + b);
     });
     mixed.run("num", [&] {
         ++i;
         whole    a(in.a[i & kMask]);
         quarters b = quarters::from_raw(static_cast<quarters::raw_type>(i & 3), unsafe);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
-    finish(mixed);
 
     constexpr std::size_t SZ = 1000;
     std::vector<int>      iv(SZ);
@@ -502,15 +472,14 @@ static void bench_signed() {
         int sum = 0;
         for (auto v : iv)
             sum += v;
-        doNotOptimizeAway(sum);
+        do_not_optimize(sum);
     });
     acc.run("num<unsafe> loop", [&] {
         s100k sum{0};
         for (auto v : bv)
             sum += v;
-        doNotOptimizeAway(sum.raw());
+        do_not_optimize(sum.raw());
     });
-    finish(acc);
 }
 
 //---------------------------------------------------------------------------
@@ -526,84 +495,79 @@ static void bench_fixed_point() {
     ctor.run("native int<<8", [&] {
         ++i;
         std::int32_t v = in.a[i & kMask] << 8;
-        doNotOptimizeAway(v);
+        do_not_optimize(v);
     });
     ctor.run("num<unsafe>", [&] {
         ++i;
         fp v(in.a[i & kMask]);
-        doNotOptimizeAway(v.raw());
+        do_not_optimize(v.raw());
     });
     ctor.run("num<checked>", [&] {
         ++i;
         const auto v = input<fp_c>(in.a[i & kMask]);
-        doNotOptimizeAway(v.raw());
+        do_not_optimize(v.raw());
     });
-    finish(ctor);
 
     auto add = group("Q8.8 add");
     add.run("native", [&] {
         ++i;
         std::int32_t a = in.a[i & kMask] << 8, b = in.b[i & kMask] << 8;
-        doNotOptimizeAway(a + b);
+        do_not_optimize(a + b);
     });
     add.run("num<unsafe>", [&] {
         ++i;
         fp a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
     add.run("num<checked>", [&] {
         ++i;
         const auto a = input<fp_c>(in.a[i & kMask]), b = input<fp_c>(in.b[i & kMask]);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
-    finish(add);
 
     static const scalar_inputs sub_in{100, 190, 0, 90};
     auto                       subq = group("Q8.8 sub");
     subq.run("native", [&] {
         ++i;
         std::int32_t a = sub_in.a[i & kMask] << 8, b = sub_in.b[i & kMask] << 8;
-        doNotOptimizeAway(a - b);
+        do_not_optimize(a - b);
     });
     subq.run("num<unsafe>", [&] {
         ++i;
         fp a(sub_in.a[i & kMask]), b(sub_in.b[i & kMask]);
-        doNotOptimizeAway((a - b).raw());
+        do_not_optimize((a - b).raw());
     });
-    finish(subq);
 
     static const scalar_inputs min{1, 15, 1, 15};
     auto                       mul = group("Q8.8 mul");
     mul.run("native (a*b)>>8", [&] {
         ++i;
         std::int32_t a = min.a[i & kMask] << 8, b = min.b[i & kMask] << 8;
-        doNotOptimizeAway((a * b) >> 8);
+        do_not_optimize((a * b) >> 8);
     });
     mul.run("num<unsafe>", [&] {
         ++i;
         fp a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway((a * b).raw());
+        do_not_optimize((a * b).raw());
     });
     mul.run("num mul<Q8.8>(a, b, round_half_away)", [&] {
         ++i;
         fp a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway(q::mul<id<key{grid{{0, 255}, 1.0 / 256}, round_half_away}>>(a, b)->raw());
+        do_not_optimize(q::mul<id<key{grid{{0, 255}, 1.0 / 256}, round_half_away}>>(a, b)->raw());
     });
-    finish(mul);
 
     static const scalar_inputs din{16, 200, 1, 8};
     auto                       dv = group("Q8.8 div (toward zero)");
     dv.run("native (a<<8)/b", [&] {
         ++i;
         std::int32_t a = din.a[i & kMask] << 8, b = din.b[i & kMask] << 8;
-        doNotOptimizeAway((a << 8) / b);
+        do_not_optimize((a << 8) / b);
     });
     dv.run("num div(a, b, round_toward_zero)", [&] {
         ++i;
         fp a(din.a[i & kMask]), b(din.b[i & kMask]);
-        doNotOptimizeAway(div(a, b, round_toward_zero)->raw());
+        do_not_optimize(div(a, b, round_toward_zero)->raw());
     });
-    finish(dv);
 
     constexpr std::size_t     SZ = 1000;
     std::vector<std::int32_t> nv(SZ);
@@ -619,15 +583,14 @@ static void bench_fixed_point() {
         std::int32_t sum = 0;
         for (auto v : nv)
             sum += v;
-        doNotOptimizeAway(sum);
+        do_not_optimize(sum);
     });
     acc.run("num<unsafe> loop", [&] {
         fp sum{0};
         for (auto v : bv)
             sum += v;
-        doNotOptimizeAway(sum.raw());
+        do_not_optimize(sum.raw());
     });
-    finish(acc);
 
     // signed Q1.14 audio grid
     using q14 = id<"[-1..1] 1/16384 unsafe">;
@@ -636,15 +599,14 @@ static void bench_fixed_point() {
     q14g.run("native int", [&] {
         ++i;
         std::int32_t a = 5000, b = -3000 + static_cast<int>(i & 63);
-        doNotOptimizeAway(a + b);
+        do_not_optimize(a + b);
     });
     q14g.run("num (raw-level)", [&] {
         auto a = q14::from_raw(20000, unsafe);
         ++i;
         auto b = q14::from_raw(static_cast<std::uint16_t>(10000 + (i & 63)), unsafe);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
-    finish(q14g);
 
     // Q16.16
     using q16 = id<"[0..65535] 1/65536 unsafe">;
@@ -654,14 +616,13 @@ static void bench_fixed_point() {
         ++i;
         std::int64_t a = static_cast<std::int64_t>(in.a[i & kMask]) << 16;
         std::int64_t b = static_cast<std::int64_t>(in.b[i & kMask]) << 16;
-        doNotOptimizeAway(a + b);
+        do_not_optimize(a + b);
     });
     q16g.run("num<unsafe>", [&] {
         ++i;
         q16 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway((a + b).raw());
+        do_not_optimize((a + b).raw());
     });
-    finish(q16g);
 }
 
 //---------------------------------------------------------------------------
@@ -678,15 +639,14 @@ static void bench_store_convert() {
         ++i;
         double     val = -40.0 + static_cast<double>(i % 200) * 0.5 + 0.3;
         const auto c   = input<celsius_trunc>(val);
-        doNotOptimizeAway(c.raw());
+        do_not_optimize(c.raw());
     });
     assign.run("round_half_away", [&] {
         ++i;
         double     val = -40.0 + static_cast<double>(i % 200) * 0.5 + 0.3;
         const auto c   = input<celsius_round>(val);
-        doNotOptimizeAway(c.raw());
+        do_not_optimize(c.raw());
     });
-    finish(assign);
 
     using fp   = id<key{grid{{0, 255}, 1.0 / 256}, round_half_away}>;
     auto store = group("Q8.8 store");
@@ -694,15 +654,14 @@ static void bench_store_convert() {
         ++i;
         rational   q{static_cast<std::int64_t>(i & 0xFFF), 256};
         const auto v = input<fp>(q);
-        doNotOptimizeAway(v.raw());
+        do_not_optimize(v.raw());
     });
     store.run("from double", [&] {
         ++i;
         double     d = static_cast<double>(i & 0xFFF) / 256.0;
         const auto v = input<fp>(d);
-        doNotOptimizeAway(v.raw());
+        do_not_optimize(v.raw());
     });
-    finish(store);
 
     // cross-grid assignment
     using narrow   = id<"[0..100] unsafe">;
@@ -713,13 +672,13 @@ static void bench_store_convert() {
         ++i;
         s9k a(static_cast<int>(i % 9000) - 500);
         s9k b = a;
-        doNotOptimizeAway(b.raw());
+        do_not_optimize(b.raw());
     });
     cga.run("integer mapping ([0,100] -> [-500,9000])", [&] {
         ++i;
         narrow a(static_cast<int>(i % 101));
         s9k    b = a;
-        doNotOptimizeAway(b.raw());
+        do_not_optimize(b.raw());
     });
     // The sources are built beforehand: constructing each from a rational
     // cost more than the rounding measured.
@@ -729,9 +688,8 @@ static void bench_store_convert() {
     cga.run("non-integer round_toward_zero (1/10 -> 1/4 grid)", [&] {
         ++i;
         quarters b = tv[i & kMask].with<round_toward_zero>();
-        doNotOptimizeAway(b.raw());
+        do_not_optimize(b.raw());
     });
-    finish(cga);
 
     // comparison
     using q14a = id<"[-8..8] 1/16384 unsafe">;
@@ -751,19 +709,18 @@ static void bench_store_convert() {
     cmp.run("native int16", [&] {
         ++i;
         bool r = ni[i & kMask] < ni[(i + 7) & kMask];
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
     cmp.run("num same grid", [&] {
         ++i;
         bool r = bi[i & kMask] < bi[(i + 7) & kMask];
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
     cmp.run("num index raw, same notch, cross interval", [&] {
         ++i;
         bool r = ia[i & kMask] < ib[i & kMask];
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
-    finish(cmp);
 
     // equality — same-grid raw compare, plus the num-vs-raw-scalar overloads
     // (value-raw compares in int64; index-raw Q8.8 goes through rational).
@@ -775,24 +732,23 @@ static void bench_store_convert() {
     eq.run("native int16", [&] {
         ++i;
         bool r = ni[i & kMask] == ni[(i + 7) & kMask];
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
     eq.run("num same grid", [&] {
         ++i;
         bool r = bi[i & kMask] == bi[(i + 7) & kMask];
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
     eq.run("num == int scalar (value raw)", [&] {
         ++i;
         bool r = bi[i & kMask] == 42;
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
     eq.run("num Q8.8 == int scalar (index raw)", [&] {
         ++i;
         bool r = qv[i & kMask] == 42;
-        doNotOptimizeAway(r);
+        do_not_optimize(r);
     });
-    finish(eq);
 
     // casts
     auto casts = group("casts (s9k value into u200)");
@@ -800,34 +756,32 @@ static void bench_store_convert() {
         ++i;
         int  v = static_cast<int>(i % 9000) - 500;
         auto c = static_cast<std::uint8_t>(std::clamp(v, 0, 200));
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     casts.run("the clamp constructor", [&] {
         ++i;
         s9k v(static_cast<int>(i % 9000) - 500);
-        doNotOptimizeAway(u200{v, clamp}.raw());
+        do_not_optimize(u200{v, clamp}.raw());
     });
     casts.run("checked construction (in range)", [&] {
         ++i;
         using u200c = id<"[0..200]">;
         s9k v(static_cast<int>(i % 200));
-        doNotOptimizeAway(input<u200c>(v).raw());
+        do_not_optimize(input<u200c>(v).raw());
     });
-    finish(casts);
 
     auto wrp = group("the wrap constructor (s9k value into u200)");
     wrp.run("native euclidean mod", [&] {
         ++i;
         int  v = static_cast<int>(i % 9000) - 500;
         auto c = static_cast<std::uint8_t>((v % 201 + 201) % 201);
-        doNotOptimizeAway(c);
+        do_not_optimize(c);
     });
     wrp.run("the wrap constructor", [&] {
         ++i;
         s9k v(static_cast<int>(i % 9000) - 500);
-        doNotOptimizeAway(u200{v, wrap}.raw());
+        do_not_optimize(u200{v, wrap}.raw());
     });
-    finish(wrp);
 
     // conversions OUT of num — the API-boundary direction (stores are above).
     using dyadic_real = id<"[-8..8] 1/16384 round_half_away">;
@@ -841,25 +795,24 @@ static void bench_store_convert() {
     conv.run("native int passthrough", [&] {
         ++i;
         int v = ni[i & kMask];
-        doNotOptimizeAway(v);
+        do_not_optimize(v);
     });
     conv.run("as<int64_t> (integer grid)", [&] {
         ++i;
-        doNotOptimizeAway(bi[i & kMask].to<std::int64_t>());
+        do_not_optimize(bi[i & kMask].to<std::int64_t>());
     });
     conv.run("to<uint8_t> (expected)", [&] {
         ++i;
-        doNotOptimizeAway(uv[i & kMask].to<std::uint8_t>());
+        do_not_optimize(uv[i & kMask].to<std::uint8_t>());
     });
     conv.run("static_cast<double> (dyadic index)", [&] {
         ++i;
-        doNotOptimizeAway(to<double>(rv[i & kMask]));
+        do_not_optimize(to<double>(rv[i & kMask]));
     });
     conv.run("numerator() (Q8.8)", [&] {
         ++i;
-        doNotOptimizeAway(qv[i & kMask].numerator());
+        do_not_optimize(qv[i & kMask].numerator());
     });
-    finish(conv);
 
     // dot
     static const scalar_inputs din{-90, 90, -90, 90};
@@ -868,16 +821,15 @@ static void bench_store_convert() {
         ++i;
         int ax = din.a[i & kMask], ay = din.b[i & kMask];
         int bx = din.b[(i + 3) & kMask], by = din.a[(i + 5) & kMask];
-        doNotOptimizeAway(ax * bx + ay * by);
+        do_not_optimize(ax * bx + ay * by);
     });
     dg.run("q::dot", [&] {
         using c100 = id<"[-100..100] unsafe">;
         ++i;
         c100 ax(din.a[i & kMask]), ay(din.b[i & kMask]);
         c100 bx(din.b[(i + 3) & kMask]), by(din.a[(i + 5) & kMask]);
-        doNotOptimizeAway((ax * bx + ay * by).raw());
+        do_not_optimize((ax * bx + ay * by).raw());
     });
-    finish(dg);
 }
 
 //---------------------------------------------------------------------------
@@ -893,13 +845,12 @@ static void bench_boundaries() {
     tm.run("native range check", [&] {
         ++i;
         const int n = in.a[i & kMask];
-        doNotOptimizeAway(n < 0 || n > 200 ? -1 : n);
+        do_not_optimize(n < 0 || n > 200 ? -1 : n);
     });
     tm.run("num try_make", [&] {
         ++i;
-        doNotOptimizeAway(u200::try_make(in.a[i & kMask]));
+        do_not_optimize(u200::try_make(in.a[i & kMask]));
     });
-    finish(tm);
 
     // Seconds into whole minutes: an integer onto a notch of 60.
     using minutes_in_s = id<"[0..36000] 60 round_floor">;
@@ -907,13 +858,12 @@ static void bench_boundaries() {
     coarse.run("native n / 60", [&] {
         ++i;
         const int n = in.a[i & kMask] * 60 + in.b[i & kMask];
-        doNotOptimizeAway(n < 0 || n > 36000 ? -1 : n / 60);
+        do_not_optimize(n < 0 || n > 36000 ? -1 : n / 60);
     });
     coarse.run("num try_make", [&] {
         ++i;
-        doNotOptimizeAway(minutes_in_s::try_make(in.a[i & kMask] * 60 + in.b[i & kMask]));
+        do_not_optimize(minutes_in_s::try_make(in.a[i & kMask] * 60 + in.b[i & kMask]));
     });
-    finish(coarse);
 
     using q88 = id<"[0..255] 1/256">;
     std::vector<q88>           qv(kMask + 1);
@@ -925,13 +875,12 @@ static void bench_boundaries() {
     auto out = group("convert out with rounding (Q8.8 -> int, half away)");
     out.run("native (r + 128) >> 8", [&] {
         ++i;
-        doNotOptimizeAway((nq[i & kMask] + 128) >> 8);
+        do_not_optimize((nq[i & kMask] + 128) >> 8);
     });
     out.run("num to<int, round_half_away>", [&] {
         ++i;
-        doNotOptimizeAway(qv[i & kMask].to<int, round_half_away>());
+        do_not_optimize(qv[i & kMask].to<int, round_half_away>());
     });
-    finish(out);
 
     using s100k = id<"[-100000..100000]">;
     std::vector<s100k> sv(kMask + 1);
@@ -944,13 +893,12 @@ static void bench_boundaries() {
     narrow.run("native range check", [&] {
         ++i;
         const int n = ns[i & kMask];
-        doNotOptimizeAway(n < 0 || n > 255 ? -1 : n);
+        do_not_optimize(n < 0 || n > 255 ? -1 : n);
     });
     narrow.run("num to<uint8_t> (expected)", [&] {
         ++i;
-        doNotOptimizeAway(sv[i & kMask].to<std::uint8_t>());
+        do_not_optimize(sv[i & kMask].to<std::uint8_t>());
     });
-    finish(narrow);
 
     // A phase accumulator: the sum of two values is at most one period past.
     using deg = id<"[0..359] wrap">;
@@ -959,15 +907,14 @@ static void bench_boundaries() {
     wr.run("native conditional subtract", [&] {
         ++i;
         int s = din.a[i & kMask] + din.b[i & kMask];
-        doNotOptimizeAway(s > 359 ? s - 360 : s);
+        do_not_optimize(s > 359 ? s - 360 : s);
     });
     wr.run("num +=", [&] {
         ++i;
         deg a{din.a[i & kMask], unsafe};
         a += deg{din.b[i & kMask], unsafe};
-        doNotOptimizeAway(a.raw());
+        do_not_optimize(a.raw());
     });
-    finish(wr);
 }
 
 //---------------------------------------------------------------------------
@@ -982,19 +929,18 @@ static void bench_helpers() {
     auto mn = group("min / max (same grid)");
     mn.run("native std::min", [&] {
         ++i;
-        doNotOptimizeAway(std::min(in.a[i & kMask], in.b[i & kMask]));
+        do_not_optimize(std::min(in.a[i & kMask], in.b[i & kMask]));
     });
     mn.run("q::min", [&] {
         ++i;
         c100 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway(q::min(a, b).raw());
+        do_not_optimize(q::min(a, b).raw());
     });
     mn.run("q::max", [&] {
         ++i;
         c100 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway(q::max(a, b).raw());
+        do_not_optimize(q::max(a, b).raw());
     });
-    finish(mn);
 
     // mixed grids: both operands convert into the hull type ([0,100] 1/10 grid).
     using narrow = id<"[0..100] unsafe">;
@@ -1007,27 +953,25 @@ static void bench_helpers() {
     mm.run("native int on 1/10 lattice", [&] {
         ++i;
         int a = pin.a[i & kMask] * 10, b = static_cast<int>((i * 13 + 5) % 1001);
-        doNotOptimizeAway(std::min(a, b));
+        do_not_optimize(std::min(a, b));
     });
     mm.run("q::min(narrow, tenths)", [&] {
         ++i;
         narrow a(pin.a[i & kMask]);
-        doNotOptimizeAway(q::min(a, tv[i & kMask]).raw());
+        do_not_optimize(q::min(a, tv[i & kMask]).raw());
     });
-    finish(mm);
 
     static const scalar_inputs uin{0, 90, 0, 90};
     auto                       mp = group("midpoint (u8 [0,200])");
     mp.run("native (a+b)/2", [&] {
         ++i;
-        doNotOptimizeAway((uin.a[i & kMask] + uin.b[i & kMask]) / 2);
+        do_not_optimize((uin.a[i & kMask] + uin.b[i & kMask]) / 2);
     });
     mp.run("q::midpoint", [&] {
         ++i;
         u200 a(uin.a[i & kMask]), b(uin.b[i & kMask]);
-        doNotOptimizeAway(q::midpoint(a, b).raw());
+        do_not_optimize(q::midpoint(a, b).raw());
     });
-    finish(mp);
 
     // lerp on Q8.8 endpoints with a [0,1] 1/256 parameter.
     using fp88 = id<key{grid{{0, 255}, 1.0 / 256}, unsafe}>;
@@ -1037,57 +981,53 @@ static void bench_helpers() {
         ++i;
         std::int32_t a = uin.a[i & kMask] << 8, b = uin.b[i & kMask] << 8;
         std::int32_t t = static_cast<std::int32_t>(i & 255);
-        doNotOptimizeAway(a + (((b - a) * t) >> 8));
+        do_not_optimize(a + (((b - a) * t) >> 8));
     });
     lp.run("q::lerp", [&] {
         ++i;
         fp88 a(uin.a[i & kMask]), b(uin.b[i & kMask]);
         t256 t = t256::from_raw(static_cast<t256::raw_type>(i & 255), unsafe);
-        doNotOptimizeAway(q::lerp(a, b, t).raw());
+        do_not_optimize(q::lerp(a, b, t).raw());
     });
-    finish(lp);
 
     auto cg = group("cross (2D, signed)");
     cg.run("native int", [&] {
         ++i;
         int ax = in.a[i & kMask], ay = in.b[i & kMask];
         int bx = in.b[(i + 3) & kMask], by = in.a[(i + 5) & kMask];
-        doNotOptimizeAway(ax * by - ay * bx);
+        do_not_optimize(ax * by - ay * bx);
     });
     cg.run("q::cross", [&] {
         ++i;
         c100 ax(in.a[i & kMask]), ay(in.b[i & kMask]);
         c100 bx(in.b[(i + 3) & kMask]), by(in.a[(i + 5) & kMask]);
-        doNotOptimizeAway((ax * by - ay * bx).raw());
+        do_not_optimize((ax * by - ay * bx).raw());
     });
-    finish(cg);
 
     auto aa = group("add_all (4 operands)");
     aa.run("native a+b+c+d", [&] {
         ++i;
-        doNotOptimizeAway(in.a[i & kMask] + in.b[i & kMask] + in.a[(i + 3) & kMask] + in.b[(i + 5) & kMask]);
+        do_not_optimize(in.a[i & kMask] + in.b[i & kMask] + in.a[(i + 3) & kMask] + in.b[(i + 5) & kMask]);
     });
     aa.run("q::add_all", [&] {
         ++i;
         c100 a(in.a[i & kMask]), b(in.b[i & kMask]);
         c100 c(in.a[(i + 3) & kMask]), d(in.b[(i + 5) & kMask]);
-        doNotOptimizeAway(add_all(a, b, c, d).raw());
+        do_not_optimize(add_all(a, b, c, d).raw());
     });
-    finish(aa);
 
     using c15 = id<"[1..15] unsafe">;
     static const scalar_inputs min_in{1, 14, 1, 14};
     auto                       ma = group("mul_all (3 operands)");
     ma.run("native a*b*c", [&] {
         ++i;
-        doNotOptimizeAway(min_in.a[i & kMask] * min_in.b[i & kMask] * min_in.a[(i + 3) & kMask]);
+        do_not_optimize(min_in.a[i & kMask] * min_in.b[i & kMask] * min_in.a[(i + 3) & kMask]);
     });
     ma.run("q::mul_all", [&] {
         ++i;
         c15 a(min_in.a[i & kMask]), b(min_in.b[i & kMask]), c(min_in.a[(i + 3) & kMask]);
-        doNotOptimizeAway(mul_all(a, b, c).raw());
+        do_not_optimize(mul_all(a, b, c).raw());
     });
-    finish(ma);
 }
 
 //---------------------------------------------------------------------------
@@ -1111,24 +1051,22 @@ static void bench_dyadic() {
     auto add = group("dyadic add (1/16384 grid)");
     add.run("native double", [&] {
         ++i;
-        doNotOptimizeAway(da[i & kMask] + db[i & kMask]);
+        do_not_optimize(da[i & kMask] + db[i & kMask]);
     });
     add.run("num (index raw)", [&] {
         ++i;
-        doNotOptimizeAway((va[i & kMask] + vb[i & kMask]).raw());
+        do_not_optimize((va[i & kMask] + vb[i & kMask]).raw());
     });
-    finish(add);
 
     auto mul = group("dyadic mul (1/16384 grid)");
     mul.run("native double", [&] {
         ++i;
-        doNotOptimizeAway(da[i & kMask] * db[i & kMask]);
+        do_not_optimize(da[i & kMask] * db[i & kMask]);
     });
     mul.run("num (index raw)", [&] {
         ++i;
-        doNotOptimizeAway((va[i & kMask] * vb[i & kMask]).raw());
+        do_not_optimize((va[i & kMask] * vb[i & kMask]).raw());
     });
-    finish(mul);
 }
 
 //---------------------------------------------------------------------------
@@ -1192,51 +1130,47 @@ static void bench_rational() {
     auto add = group("rational add (continuous grid)", kIters);
     add.run("native fraction", [&] {
         ++i;
-        doNotOptimizeAway(fraction_add(fa[i & kMask], fb[i & kMask]).num);
+        do_not_optimize(fraction_add(fa[i & kMask], fb[i & kMask]).num);
     });
     add.run("std double (reference)", [&] {
         ++i;
-        doNotOptimizeAway(da[i & kMask] + db[i & kMask]);
+        do_not_optimize(da[i & kMask] + db[i & kMask]);
     });
     add.run("num (continuous)", [&] {
         ++i;
-        doNotOptimizeAway((ea[i & kMask] + eb[i & kMask]).raw().Num);
+        do_not_optimize((ea[i & kMask] + eb[i & kMask]).raw().Num);
     });
-    finish(add);
 
     auto mul = group("rational mul (continuous grid)", kIters);
     mul.run("native fraction", [&] {
         ++i;
-        doNotOptimizeAway(fraction_mul(fa[i & kMask], fb[i & kMask]).num);
+        do_not_optimize(fraction_mul(fa[i & kMask], fb[i & kMask]).num);
     });
     mul.run("num (continuous)", [&] {
         ++i;
-        doNotOptimizeAway((ea[i & kMask] * eb[i & kMask]).raw().Num);
+        do_not_optimize((ea[i & kMask] * eb[i & kMask]).raw().Num);
     });
-    finish(mul);
 
     auto dv = group("rational div (continuous grid)", kIters);
     dv.run("native fraction", [&] {
         ++i;
-        doNotOptimizeAway(fraction_div(fa[i & kMask], fp_[i & kMask]).num);
+        do_not_optimize(fraction_div(fa[i & kMask], fp_[i & kMask]).num);
     });
     dv.run("num (continuous)", [&] {
         ++i;
-        doNotOptimizeAway((ea[i & kMask] / ep[i & kMask]).raw().Num);
+        do_not_optimize((ea[i & kMask] / ep[i & kMask]).raw().Num);
     });
-    finish(dv);
 
     auto cp = group("rational compare < (continuous grid)", kIters);
     cp.run("native fraction cross-multiply", [&] {
         ++i;
         fraction64 a = fa[i & kMask], b = fb[i & kMask];
-        doNotOptimizeAway(a.num * b.den < b.num * a.den);
+        do_not_optimize(a.num * b.den < b.num * a.den);
     });
     cp.run("num (continuous)", [&] {
         ++i;
-        doNotOptimizeAway(ea[i & kMask] < eb[i & kMask]);
+        do_not_optimize(ea[i & kMask] < eb[i & kMask]);
     });
-    finish(cp);
 
     // rational-raw operand meets an integer-backed num: the residual rational
     // branch the Tier-3 integer gates deliberately exclude.
@@ -1245,49 +1179,45 @@ static void bench_rational() {
         ++i;
         fraction64   a = fa[i & kMask];
         std::int64_t n = static_cast<std::int64_t>(ib[i & kMask].raw());
-        doNotOptimizeAway(fraction_add(a, fraction64{n, 1}).num);
+        do_not_optimize(fraction_add(a, fraction64{n, 1}).num);
     });
     mx.run("num continuous + num integer grid", [&] {
         ++i;
-        doNotOptimizeAway((ea[i & kMask] + ib[i & kMask]).raw().Num);
+        do_not_optimize((ea[i & kMask] + ib[i & kMask]).raw().Num);
     });
-    finish(mx);
 
     // rational directly — the primitive every slow path sits on (the library's
     // run-time 64-bit steps; a rational's operators are compile time only).
     auto ra = group("rational engine add", kIters);
     ra.run("native fraction", [&] {
         ++i;
-        doNotOptimizeAway(fraction_add(fa[i & kMask], fb[i & kMask]).num);
+        do_not_optimize(fraction_add(fa[i & kMask], fb[i & kMask]).num);
     });
     ra.run("rational", [&] {
         ++i;
-        doNotOptimizeAway(q::detail::try_add(qa[i & kMask], qb[i & kMask])->Num);
+        do_not_optimize(q::detail::try_add(qa[i & kMask], qb[i & kMask])->Num);
     });
-    finish(ra);
 
     auto rm = group("rational engine mul", kIters);
     rm.run("native fraction", [&] {
         ++i;
-        doNotOptimizeAway(fraction_mul(fa[i & kMask], fb[i & kMask]).num);
+        do_not_optimize(fraction_mul(fa[i & kMask], fb[i & kMask]).num);
     });
     rm.run("rational", [&] {
         ++i;
-        doNotOptimizeAway(q::detail::try_mul(qa[i & kMask], qb[i & kMask])->Num);
+        do_not_optimize(q::detail::try_mul(qa[i & kMask], qb[i & kMask])->Num);
     });
-    finish(rm);
 
     auto rc = group("rational engine compare <", kIters);
     rc.run("native fraction cross-multiply", [&] {
         ++i;
         fraction64 a = fa[i & kMask], b = fb[i & kMask];
-        doNotOptimizeAway(a.num * b.den < b.num * a.den);
+        do_not_optimize(a.num * b.den < b.num * a.den);
     });
     rc.run("rational", [&] {
         ++i;
-        doNotOptimizeAway(qa[i & kMask] < qb[i & kMask]);
+        do_not_optimize(qa[i & kMask] < qb[i & kMask]);
     });
-    finish(rc);
 }
 
 //---------------------------------------------------------------------------
@@ -1306,15 +1236,14 @@ static void bench_range() {
         std::size_t k = 0;
         for (int v = 0; v <= 999; ++v)
             out_n[k++] = static_cast<std::int16_t>(v);
-        doNotOptimizeAway(out_n[0]);
+        do_not_optimize(out_n[0]);
     });
     rg.run("num_range integer grid", [&] {
         std::size_t k = 0;
         for (auto b : int_range{})
             out_b[k++] = static_cast<std::int16_t>(b.raw());
-        doNotOptimizeAway(out_b[0]);
+        do_not_optimize(out_b[0]);
     });
-    finish(rg);
 
     std::vector<std::int16_t> qout_n(frac_range::slot_count);
     std::vector<std::int16_t> qout_b(frac_range::slot_count);
@@ -1324,15 +1253,14 @@ static void bench_range() {
         std::size_t k = 0;
         for (int v = 0; v < static_cast<int>(frac_range::slot_count); ++v)
             qout_n[k++] = static_cast<std::int16_t>(v);
-        doNotOptimizeAway(qout_n[0]);
+        do_not_optimize(qout_n[0]);
     });
     rq.run("num_range 1/256 grid", [&] {
         std::size_t k = 0;
         for (auto b : frac_range{})
             qout_b[k++] = static_cast<std::int16_t>(b.raw());
-        doNotOptimizeAway(qout_b[0]);
+        do_not_optimize(qout_b[0]);
     });
-    finish(rq);
 }
 
 //---------------------------------------------------------------------------
@@ -1419,13 +1347,12 @@ static void bench_cmath() {
         auto bench = group(title, 50'000);          \
         bench.run("std double", [&] {               \
             ++i;                                    \
-            doNotOptimizeAway(std_expr);            \
+            do_not_optimize(std_expr);              \
         });                                         \
         bench.run("q::math num", [&] {              \
             ++i;                                    \
-            doNotOptimizeAway(num_expr);            \
+            do_not_optimize(num_expr);              \
         });                                         \
-        finish(bench);                              \
     }
 
     LIBQ_CMATH_GROUP("math: abs", std::abs(d_qs[i & J]), q::math::abs(v_alg[i & J]).raw())
@@ -1519,13 +1446,12 @@ static void bench_geoalg() {
         auto bench = group(title, 50'000);       \
         bench.run("std double", [&] {            \
             ++i;                                 \
-            doNotOptimizeAway(std_expr);         \
+            do_not_optimize(std_expr);           \
         });                                      \
         bench.run("q::math num", [&] {           \
             ++i;                                 \
-            doNotOptimizeAway(num_expr);         \
+            do_not_optimize(num_expr);           \
         });                                      \
-        finish(bench);                           \
     }
     LIBQ_GA_GROUP(
         "math: exp of a complex number (onto 2^-20)", std::exp(d_c[i & J]), (q::math::exp<c20>(v_c[i & J])))
@@ -1560,42 +1486,39 @@ static void bench_algorithms() {
     sort.run("native int16", [&] {
         nv = nv_copy;
         rng::sort(nv);
-        doNotOptimizeAway(nv[0]);
+        do_not_optimize(nv[0]);
     });
     sort.run("num", [&] {
         bv = bv_copy;
         rng::sort(bv);
-        doNotOptimizeAway(bv[0].raw());
+        do_not_optimize(bv[0].raw());
     });
-    finish(sort);
 
     auto nth = group("nth_element 10k (per element)", 30);
     nth.batch(SZ);
     nth.run("native int16", [&] {
         nv = nv_copy;
         std::nth_element(nv.begin(), nv.begin() + SZ / 2, nv.end());
-        doNotOptimizeAway(nv[SZ / 2]);
+        do_not_optimize(nv[SZ / 2]);
     });
     nth.run("num", [&] {
         bv = bv_copy;
         std::nth_element(bv.begin(), bv.begin() + SZ / 2, bv.end());
-        doNotOptimizeAway(bv[SZ / 2].raw());
+        do_not_optimize(bv[SZ / 2].raw());
     });
-    finish(nth);
 
     auto part = group("partition 10k (per element)", 30);
     part.batch(SZ);
     part.run("native int16", [&] {
         nv     = nv_copy;
         auto p = std::partition(nv.begin(), nv.end(), [](std::int16_t v) { return v >= 0; });
-        doNotOptimizeAway(*p);
+        do_not_optimize(*p);
     });
     part.run("num", [&] {
         bv     = bv_copy;
         auto p = std::partition(bv.begin(), bv.end(), [](s9k v) { return v >= 0; });
-        doNotOptimizeAway(p->raw());
+        do_not_optimize(p->raw());
     });
-    finish(part);
 
     // sorted copies for the search benches
     std::vector<std::int16_t> ns = nv_copy;
@@ -1606,32 +1529,29 @@ static void bench_algorithms() {
 
     auto find = group("find / count 10k (per element)", 30);
     find.batch(SZ);
-    find.run("find native", [&] { doNotOptimizeAway(*rng::find(nv_copy, static_cast<std::int16_t>(7000))); });
-    find.run("find num", [&] { doNotOptimizeAway(rng::find(bv_copy, s9k{7000})->raw()); });
-    find.run("count native", [&] { doNotOptimizeAway(rng::count(nv_copy, static_cast<std::int16_t>(42))); });
-    find.run("count num", [&] { doNotOptimizeAway(rng::count(bv_copy, s9k{42})); });
-    finish(find);
+    find.run("find native", [&] { do_not_optimize(*rng::find(nv_copy, static_cast<std::int16_t>(7000))); });
+    find.run("find num", [&] { do_not_optimize(rng::find(bv_copy, s9k{7000})->raw()); });
+    find.run("count native", [&] { do_not_optimize(rng::count(nv_copy, static_cast<std::int16_t>(42))); });
+    find.run("count num", [&] { do_not_optimize(rng::count(bv_copy, s9k{42})); });
 
     auto mm = group("min/max_element 10k (per element)", 30);
     mm.batch(SZ);
-    mm.run("min_element native", [&] { doNotOptimizeAway(*rng::min_element(nv_copy)); });
-    mm.run("min_element num", [&] { doNotOptimizeAway(rng::min_element(bv_copy)->raw()); });
-    mm.run("max_element native", [&] { doNotOptimizeAway(*rng::max_element(nv_copy)); });
-    mm.run("max_element num", [&] { doNotOptimizeAway(rng::max_element(bv_copy)->raw()); });
-    finish(mm);
+    mm.run("min_element native", [&] { do_not_optimize(*rng::min_element(nv_copy)); });
+    mm.run("min_element num", [&] { do_not_optimize(rng::min_element(bv_copy)->raw()); });
+    mm.run("max_element native", [&] { do_not_optimize(*rng::max_element(nv_copy)); });
+    mm.run("max_element num", [&] { do_not_optimize(rng::max_element(bv_copy)->raw()); });
 
     auto lb = group("lower_bound 10k");
     lb.run("native int16", [&] {
         ++i;
         auto target = static_cast<std::int16_t>(static_cast<int>(i % 9501) - 500);
-        doNotOptimizeAway(*rng::lower_bound(ns, target));
+        do_not_optimize(*rng::lower_bound(ns, target));
     });
     lb.run("num", [&] {
         ++i;
         auto target = s9k{static_cast<int>(i % 9501) - 500};
-        doNotOptimizeAway(rng::lower_bound(bs, target)->raw());
+        do_not_optimize(rng::lower_bound(bs, target)->raw());
     });
-    finish(lb);
 
     // transform with the uint8-width type: u255 fills uint8 and compares
     // lane-for-lane with native.
@@ -1650,16 +1570,15 @@ static void bench_algorithms() {
         std::transform(tn.begin(), tn.end(), tno.begin(), [](std::uint8_t v) -> std::uint8_t {
             return static_cast<std::uint8_t>(v + 1);
         });
-        doNotOptimizeAway(tno[0]);
+        do_not_optimize(tno[0]);
     });
     tf.run("num u255 (8-bit storage)", [&] {
         std::transform(tb.begin(), tb.end(), tbo.begin(), [](u255 v) {
             v += 1_q;
             return v;
         });
-        doNotOptimizeAway(tbo[0].raw());
+        do_not_optimize(tbo[0].raw());
     });
-    finish(tf);
 }
 
 //---------------------------------------------------------------------------
@@ -1667,7 +1586,6 @@ static void bench_algorithms() {
 //---------------------------------------------------------------------------
 int main(int argc, char** argv) {
     std::ofstream md_file;
-    std::ofstream json_file;
     if (argc > 1) {
         md_file.open(argv[1]);
         if (!md_file) {
@@ -1676,31 +1594,28 @@ int main(int argc, char** argv) {
         }
         g_out = &md_file;
     }
-    if (argc > 2) {
-        json_file.open(argv[2]);
-        if (!json_file) {
-            std::cerr << "cannot open " << argv[2] << '\n';
-            return 1;
-        }
-        g_json = &json_file;
-    }
 
     if (argc > 1)
         *g_out << "# Performance\n\n"
-                  "Generated by `libq.bench` (tests/bench.test.cpp, ankerl::nanobench) — do not "
-                  "edit\n"
-                  "by hand. Regenerate with `cmake --build <build-dir> --target libq.perf_report`\n"
+                  "Generated by `libq.bench` (tests/bench.test.cpp, measured by tests/bench_harness.hpp) —\n"
+                  "do not edit by hand. Regenerate with `cmake --build <build-dir> --target libq.perf_report`\n"
                   "(Release, `-O3 -DNDEBUG`, GCC 16, `-std=gnu++26 -freflection`, `-mfma` (LIBQ_FMA), no\n"
                   "`-march`; one run pinned to a single core with `taskset` (LIBQ_BENCH_CPU) on the\n"
-                  "maintainer's machine, `powersave` governor with turbo. Between runs, nine rows in ten keep\n"
-                  "their ns/op within about 10%, a few sub-ns rows move by up to 2.5×, and instruction counts\n"
-                  "stay within 2%).\n\n"
+                  "maintainer's machine, `powersave` governor with turbo. Between three runs, nine rows in ten\n"
+                  "kept their ns/op within 10%, the rest moved by up to 1.5×, and instruction counts stayed\n"
+                  "within 0.1%).\n\n"
                   "Each table's FIRST row is the native implementation; the `relative`\n"
                   "column reads as native-time / row-time, so 100% is native parity and\n"
                   "smaller percentages are slower. Absolute ns/op values are host-specific\n"
                   "— the ratios are the stable signal. Instruction/cycle/branch columns\n"
-                  "appear when the kernel grants perf-counter access.\n\n"
-                  "Known slow paths (measured in the tables below, by design):\n"
+                  "appear when the kernel grants perf-counter access. They count the call\n"
+                  "alone: the harness takes off the loop's instructions and branch and the\n"
+                  "cost of reading the counters. "
+               << (bench::counters::get().reference_cycles()
+                     ? "cyc/op counts reference cycles, which tick at\n"
+                       "the base clock, so under turbo the IPC reads high.\n\n"
+                     : "cyc/op counts core cycles.\n\n")
+               << "Known slow paths (measured in the tables below, by design):\n"
                   "arithmetic with a rational-raw operand takes the exact rational path —\n"
                   "its cost is measured directly in the continuous-grid / rational-engine\n"
                   "tables against a hand-rolled reduced int64 fraction (the mixed\n"
