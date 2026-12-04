@@ -99,9 +99,6 @@ TEST(FormatTest, rational_max_as_integer_formats_without_1) {
     ASSERT_EQ((q::to_string(rational{M, 1})), std::to_string(M));
 }
 
-// std::format integration is only exercised where <format> is available
-// (libstdc++ from GCC 13). GCC 12 / C++20 builds skip these and keep the
-// to_string()/operator<< coverage below.
 // std::format integration
 TEST(FormatTest, std_format_integration) {
     ASSERT_EQ((std::format("{}", id<"[0..99]">{42})), "42");

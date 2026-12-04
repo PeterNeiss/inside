@@ -18,7 +18,7 @@
 // q::id<q::key{"[0..10) 1/4 clamp"}>, and every spelling of one grid and policy is the same type:
 // id<"[0..10)"> is id<"[0..9]">. (GCC prints a class-typed template argument member by member, a char array as a
 // string; only the characters written are stored, so a mangled name holds only those.)
-// id<key{G, P}>, the grid and policy as values, names the same type: id<"[0..9]"> is id<"[0..9]">.
+// id<key{G, P}>, the grid and policy as values, names the same type: id<key{grid{0, 9}}> is id<"[0..9]">.
 namespace q
 {
   struct key;

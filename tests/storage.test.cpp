@@ -6,7 +6,6 @@
 #include <q/id/casts.hpp>
 #include <q/id/detail/rational.hpp>
 #include <q/id/formats.hpp>
-#include <q/id/formats.hpp> // q::byte
 #include <q/id/grid.hpp>
 #include <q/id/io.hpp>
 #include <q/id/predicates.hpp>
@@ -33,7 +32,7 @@ using namespace q;
 using namespace q::formats;
 
 // The default ctor stores a value of the grid (0, else Lower; see
-// default_value.test.cpp) on every storage.
+// default_value_tests below) on every storage.
 TEST(StorageTest, default_ctor_stores_a_grid_value) {
     static_assert(!std::is_trivially_default_constructible_v<id<"[0..10]">>);      // index
     static_assert(!std::is_trivially_default_constructible_v<id<"[-100..-5]">>);   // signed value

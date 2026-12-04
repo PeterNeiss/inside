@@ -10,7 +10,7 @@
 #include <q/id/detail/wide_value.hpp>
 
 // predicates: pure inspection (no conversion, no state change)
-// to branch before a construction that might throw or report an error:
+// to branch before a construction that might fail:
 //   conversion_overflows<B>(v)   v falls outside B's interval.
 //   conversion_rounds<B>(v)      v is in-range but off-notch (would round).
 //   conversion_loses<B>(v)       either of the two.

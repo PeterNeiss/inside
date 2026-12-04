@@ -4,7 +4,7 @@
 // with error-free sums and products (std::fma), for outputs finer than the double tier decides.
 // Every constant (ln 2, π, the 2^(j/64), 2^(j/4096) and sin(jπ/128) tables, the Taylor coefficients)
 // comes at compile time from the integer path's exact series (math/detail/adaptive.hpp), never from a generator.
-// Results are within 2^-97 relative, 2^-99 absolute at worst (measured; the dd tier in math_entry.hpp);
+// Results are within 2^-97 relative, 2^-99 absolute at worst (measured; the dd tier in math/detail/tiers.hpp);
 // the tier bounds them generously and lets the integer path decide whenever the bound does not.
 #ifndef LIBQ_MATH_DETAIL_DD_HPP
 #define LIBQ_MATH_DETAIL_DD_HPP

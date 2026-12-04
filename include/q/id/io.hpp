@@ -11,7 +11,7 @@
 //   * parse<B, F>(std::string_view), parse_exact<B>(std::string_view)
 //   * std::formatter<id<key{G, P}>>, std::formatter<rational> (with <format>)
 //   * type_name_of<B>                   a readable name of a num type
-// units.hpp builds on it (to_string and std::formatter of quantities).
+// units/io.hpp builds on it (to_string and std::formatter of quantities).
 #ifndef LIBQ_ID_IO_HPP
 #define LIBQ_ID_IO_HPP
 

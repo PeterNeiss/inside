@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Freestanding-leaning smoke test: every public header but the text ones (id/io.hpp, units/io.hpp), with
 // exceptions off (-fno-exceptions, set by CMake). Proves the library needs neither <string> nor the exception
-// ABI on its own surface - a custom q::error_handler stands in for the default throw. Runs as the ctest test of
+// ABI on its own surface - an error handler of its own (set_error_handler) stands in for the default, which prints
+// and aborts. Runs as the ctest test of
 // the same name.
 
 #include <q/fwd.hpp>

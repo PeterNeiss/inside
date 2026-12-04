@@ -12,13 +12,13 @@
 #include <type_traits>
 
 // The run-time policy of a call or store:
-// detail::call_policy<F, E>, compile-time flags F plus an optional E holding an q::error& (empty by EBO otherwise);
+// detail::call_policy<F, E>, compile-time flags F plus an optional E holding a q::error& (empty by EBO otherwise);
 // make_policy<F>(); and with_flags<O>(pol), a call's policy under the flags O, keeping its error&.
 // The proxies of b.with<F>(), b.on_error(ec) and on_*() are in id/detail/policy_ref.hpp.
 namespace q
 {
   // call_policy derives from E for EBO: the reporting form (E == empty_ref) is zero-sized,
-  // call_policy(ec) carries an q::error& (E == error_ref).
+  // call_policy(ec) carries a q::error& (E == error_ref).
   // No virtuals; the error channel reports `error` directly, with no <system_error>.
   // Users spell it make_policy<F>() or make_policy<F>(ec), or pass a flag.
   namespace detail

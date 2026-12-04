@@ -1520,12 +1520,12 @@ TEST(MathMinimaxTest, every_fit_stays_within_and_near_its_certified_bound) {
 // NOT verify that — they would pass a sub-tolerance cross-platform drift. These
 // tests instead pin each function's EXACT output (`==`) at representative and
 // corner inputs, across a VARIETY of grids (notch resolution, interval, storage),
-// so the multi-arch CI (x64 + ARM64 × GCC/Clang/AppleClang, both engines)
+// so CI (the double tier and, under LIBQ_MATH_NO_FP, the integer path alone)
 // locks the values bit-for-bit.
 //
 // Values were captured from the library itself; comments give the approximate true
 // result. Grid snapping makes many of them exact (e.g. log10(1000)=3, hypot(3,4)=5).
-// The double and CORDIC engines agree on every pin here.
+// The double tier and the integer path agree on every pin here.
 namespace determinism_tests {
 using namespace q;
 using namespace q::formats;

@@ -4,7 +4,7 @@
 # fast paths did not regress — see that file's header for the rationale.
 #
 # Usage: check_codegen.sh <cxx> <source> <include-dir> <std> [<flags>]
-# <flags> is the build's CMAKE_CXX_FLAGS as one string (e.g. -stdlib=libc++);
+# <flags> is the build's CMAKE_CXX_FLAGS as one string (e.g. -D_GLIBCXX_ASSERTIONS);
 # flags that change inlining or add instrumentation (coverage, profiling,
 # sanitizers, -fno-inline, optimization and debug levels) are dropped.
 # Exits non-zero (with the offending disassembly) if either invariant fails.
@@ -39,8 +39,7 @@ fail() { echo "CODEGEN GUARD FAILED: $1"; echo "----- disassembly -----"; echo "
 # Checked on both the scalar and the loop body, so the fallback is caught
 # whether or not the loop happens to vectorize. The one call allowed is the
 # range check's error report, detail::raise: checked policies (the default)
-# need it on their failure branch, which GCC moves to .text.unlikely and
-# Clang keeps at the end of the function.
+# need it on their failure branch, which GCC moves to .text.unlikely.
 # Calls in a function body other than to q::detail::raise.
 calls_besides_raise() {
   printf '%s\n' "$1" | awk '
@@ -64,7 +63,7 @@ if printf '%s\n' "$unit_in" | grep -qE '\b(add|sub|imul|mul|lea|shl|sar|shr|div|
 fi
 
 # Vectorization is reported but NOT gated: whether the loop autovectorizes at -O2
-# varies by compiler version (e.g. GCC 14 vs 15 on the same loop), so it is too
+# varies between GCC versions on the same loop, so it is too
 # brittle to fail on. A packed-integer add (SSE2 paddd/paddq, AVX vpaddd/vpaddq)
 # means it still vectorizes; its absence is a soft heads-up, not a failure.
 loop="$(printf '%s\n' "$DIS" | sed -n '/<num_perf_add_loop>:/,/^$/p')"

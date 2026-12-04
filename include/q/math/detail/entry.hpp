@@ -5,7 +5,7 @@
 #include <q/id/detail/config.hpp>
 
 #include <q/math/detail/functions.hpp> // range_bounded, specialized below
-#include <q/math/detail/tiers.hpp>     // the double and dd tiers, over math_cores.hpp
+#include <q/math/detail/tiers.hpp>     // the double and dd tiers, over math/detail/cores.hpp
 
 #include <algorithm>
 #include <cstddef>

@@ -43,8 +43,9 @@ namespace q
   } // namespace detail
 
   // Check model: compile-time checks always run.
-  // A store whose success can't be proven statically gets a runtime check that throws
-  // (or reports through an error& parameter), unless `unsafe` appears: in the type, an operand, or the call's policy.
+  // A store whose success can't be proven statically gets a runtime check, unless `unsafe` appears: in the type,
+  // an operand, or the call's policy. The check reports through the store's channel (clamp, wrap, an error&, a hook);
+  // a store with no channel does not compile (call_policy.hpp).
   namespace detail
   {
     // No bits: the default of a template parameter that adds flags.

@@ -93,8 +93,8 @@ interface header set of the `libq` target). Three translation units check
 what the headers promise together:
 
 - `freestanding_smoke`: every header but the text ones, with exceptions off
-  and a custom `error_handler`.
-- `nofp_smoke`: every header but the text and random ones under
+  and an error handler of its own (`set_error_handler`).
+- `nofp_smoke`: every header but the random ones under
   `LIBQ_MATH_NO_FP`, with a poisoned `<cmath>` first on the include path,
   so no floating-point header comes in.
 - `fwd_only`: `<q/fwd.hpp>` alone names the types and defines none.

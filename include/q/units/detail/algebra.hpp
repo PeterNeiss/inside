@@ -542,7 +542,7 @@ namespace q
   // kind_def::none has no name), never against nullptr, and compared by content, never by address
   // (under GCC's -fsanitize=undefined `&obj == nullptr`, and under -fsanitize=pointer-compare `&a == &b`,
   // is no constant expression). A plain pointer, so that a type which holds one prints and mangles the
-  // definition's name: (& q::isq::length_def).
+  // definition's name: (& q::units::isq::length_def).
   using kind_ref = const kind_def*;
   namespace detail
   {

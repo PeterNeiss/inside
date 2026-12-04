@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 #---------------------------------------------------------------------------
-# Compile-fail diagnostics suite — each *.cpp here is deliberately ill-formed
+# Compile-fail diagnostics suite — each *.test.cpp here is deliberately ill-formed
 # and must FAIL to compile with the message named on its first line
 # (`// EXPECT: <substring>`; keep it free of regex metacharacters). An
 # optional second line `// FLAGS: <options>` adds compile options. The test

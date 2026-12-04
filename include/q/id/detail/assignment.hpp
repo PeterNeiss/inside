@@ -212,7 +212,7 @@ namespace q::detail
         // The out-of-range check runs unconditionally: the clamp and wrap policies handle it through apply_*,
         // which is constexpr-clean.
         // Only the unhandled checked path ends up calling policy.report, which has its own
-        // std::is_constant_evaluated() guard.
+        // `if consteval` branch.
         if constexpr (not includes(interval_of<L>, interval_of<R>))
         {
           if constexpr (integer_limits<L>)

@@ -635,7 +635,7 @@ TEST(WideGridTest, uniform_sampling) {
     EXPECT_TRUE(above_2_33);
 }
 
-// Pinned like the 64-bit draws (sign_uniform.test.cpp): the same limbs on every
+// Pinned like the 64-bit draws (ranges.test.cpp, pinned_tests): the same limbs on every
 // standard library.
 TEST(WideGridTest, uniform_draws_are_pinned_across_standard_libraries) {
     const auto expect = [](auto g, const std::array<std::array<std::uint64_t, 2>, 4>& want) {

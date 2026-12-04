@@ -32,8 +32,8 @@ option(
 
 # Benchmarks, the docs reports (performance.md, accuracy.md) and the
 # cachegrind perf workload: slow to compile and validating nothing an end user
-# compiles, so they are opt-in. (The fuzzer and the accuracy sweep always run
-# as tests.)
+# compiles, so they are opt-in. (The accuracy sweep always runs as a test, the
+# fuzzer in an optimized build.)
 option(
     LIBQ_BUILD_TOOLS
     "Enable building benchmarks, the docs reports and the perf workload. Default: OFF. Values: { ON, OFF }."
@@ -73,13 +73,13 @@ option(
 # is what makes them bit-reproducible across platforms. Baseline x86-64 has no
 # FMA instruction, so without -mfma every std::fma is a software-emulated libm
 # call (math::sin ~4x slower; the results are identical either way). ON adds
-# -mfma to everything that links libq::libq on x86-64 GCC/Clang. The binary
+# -mfma to everything that links libq::libq on x86-64. The binary
 # then needs AVX+FMA (-mfma implies AVX; Intel Haswell / AMD Piledriver, 2013+) and
 # dies with SIGILL on older ones — turn this OFF to target those. AArch64 and
 # other ISAs with FMA in their baseline need nothing.
 option(
     LIBQ_FMA
-    "Add -mfma on x86-64 GCC/Clang so std::fma is one instruction, not a libm call. Default: ON. Values: { ON, OFF }."
+    "Add -mfma on x86-64 so std::fma is one instruction, not a libm call. Default: ON. Values: { ON, OFF }."
     ON
 )
 
@@ -126,8 +126,8 @@ if(LIBQ_FMA AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
 endif()
 
 # Error reporting carries no strings and nothing throws: a store the grids cannot
-# prove names its channel (an expected, an errc&, a hook) or does not compile; a
-# precondition funnels through the installed q::error_handler (default
+# prove names its channel (an expected, an error&, a hook) or does not compile; a
+# precondition funnels through the handler set_error_handler installs (default
 # prints and aborts / traps freestanding) with a static const-char* message — the core
 # never drags <string>/<system_error> into a translation unit. General-purpose
 # stringification (to_string / operator<< / std::formatter) lives in the opt-in

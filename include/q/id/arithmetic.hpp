@@ -184,7 +184,8 @@ namespace q
   // rounded once onto Out by Out's policy (the call's flag, such as round_floor, replacing its rounding).
   // Neither forms the product or quotient grid,
   // so they work where that grid's fractions would pass the fraction limit, or a quotient past the 64-bit fraction.
-  // A store that fails is reported through the policy (it throws under `checked`).
+  // A store that fails is reported through the policy (under `checked` with no channel, a compile error in a
+  // constant expression, else the error handler: call_policy::report).
   // div<Out> returns std::expected<Out, error> when the divisor's grid holds 0
   // (then every failure, a zero divisor or a failed store, is the error), else Out.
   namespace detail

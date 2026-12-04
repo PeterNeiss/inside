@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// FP-free smoke test: compiles every public header but the text ones (id/io.hpp, units/io.hpp: libc++'s
-// <ostream> includes <format>, and with it <cmath>, on its own) and random.hpp (<random> pulls <cmath>) with
+// FP-free smoke test: compiles every public header but random.hpp (<random> pulls <cmath>) with
 // LIBQ_MATH_NO_FP, the no-hardware-floating-point path. Proves two things at compile time:
 //   1. The headers build with NO <cmath> - a poison <cmath> shim (placed first on the include path by CMake)
 //      hard-errors if anything pulls it in.
-//   2. With the double engine compiled out, the always-present integer/CORDIC engine still serves the full
+//   2. With the double engine compiled out, the always-present integer path still serves the full
 //      q::math transcendental API.
 // Compile-only: the `nofp_smoke` object library.
 
@@ -12,12 +11,14 @@
 #include <q/id.hpp>
 #include <q/id/formats.hpp>
 #include <q/id/generic.hpp>
+#include <q/id/io.hpp>
 #include <q/id/mdspan.hpp>
 #include <q/id/predicates.hpp>
 #include <q/math.hpp>
 #include <q/units.hpp>
 #include <q/units/constants.hpp>
 #include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
 #include <q/units/math.hpp>
 #include <q/units/mdspan.hpp>
 #include <q/units/polynomial.hpp>
@@ -39,7 +40,7 @@ int main() {
     id<"[0..100] clamp"> a{200};    // -> 100
     id<"[0..9] wrap">    w{13};     // -> 3
 
-    // Transcendentals via the integer/CORDIC engine on a rounding grid. These are
+    // Transcendentals via the integer path on a rounding grid. These are
     // constexpr under LIBQ_MATH_NO_FP, so evaluate at compile time too.
     using Ang         = id<"[-8..8] 1/16384 round_half_away">;
     constexpr auto s0 = math::sin(Ang{0});

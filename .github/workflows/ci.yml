@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests and pushes run every build option once; the weekly run
+        # Pull requests and pushes run the four main configurations; the weekly run
         # (and workflow_dispatch) adds the slow tests, the certify test over
         # every certified pair, and TSan.
         config: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
