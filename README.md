@@ -1,9 +1,9 @@
-# inside: numbers that cannot go out of range
+# libq: numbers that cannot go out of range
 
 [![CI](https://github.com/PeterNeiss/libq/actions/workflows/ci.yml/badge.svg)](https://github.com/PeterNeiss/libq/actions/workflows/ci.yml)
 [![Try it on Compiler Explorer](https://img.shields.io/badge/Try%20it%20on%20Compiler%20Explorer-grey?logo=compilerexplorer&logoColor=67c52a)](https://godbolt.org/z/57fxzMj9r)
 
-`inside` is a header-only C++26 library for numbers whose **range and
+`libq` is a header-only C++26 library for numbers whose **range and
 step size are part of the type**. Arithmetic widens its result type, so it
 cannot overflow; when a value is stored into a narrower type, a policy you
 pick decides what happens. On top of that number sit physical units, where a
@@ -80,7 +80,7 @@ target, without the tests and examples.
 | Header | Holds |
 |---|---|
 | `<q/fwd.hpp>` | forward declarations: names the types, defines none |
-| `<q/id.hpp>` | the number `inside`, its arithmetic, policies, ranges |
+| `<q/id.hpp>` | the number `id`, its arithmetic, policies, ranges |
 | `<q/math.hpp>` | `q::math`: correctly rounded functions and constants |
 | `<q/units.hpp>` | quantities, the SI and ISQ catalog |
 | `<q/units/math.hpp>` | the math functions on quantities: degrees, roots of units, … |
@@ -131,7 +131,7 @@ runs as a test (`ctest --preset gcc-debug -L example`). A few to start with:
 Under development: the API may change between versions, and each release
 lists what changed in the [changelog](CHANGELOG.md). Not yet proposed for
 standardization; three draft papers are in [docs/proposal](docs/proposal):
-the number ([inside.md](docs/proposal/inside.md)), quantities
+the number ([num.md](docs/proposal/num.md)), quantities
 ([quantity.md](docs/proposal/quantity.md)) and correctly rounded math
 ([math.md](docs/proposal/math.md)). Developed with
 [Claude Code](https://claude.com/claude-code).

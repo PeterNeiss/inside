@@ -152,12 +152,12 @@ int main()
     return 1;
 
   // 4. Sign with d, verify with e.
-  const auto packed_hash{pack("signed by inside")};
+  const auto packed_hash{pack("signed by libq")};
   if (!packed_hash)
     return 1;
   const residue hash{*packed_hash};
   const residue sig {powmod<residue, modulus>(hash, d)};
   const bool    ok  {powmod<residue, modulus>(sig, exponent{E}) == hash};
   std::cout << "signature  = " << digits(sig) << "\nverified   = " << ok << "\n";
-  return ok && digits(sig) == "754586494100...154302961483 (308 digits)" ? 0 : 1;
+  return ok && digits(sig) == "513355384503...222226800146 (308 digits)" ? 0 : 1;
 }

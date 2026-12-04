@@ -10,8 +10,8 @@
 
 using namespace q;
 
-using pct   = inside<{0, 100}>;
-using angle = inside<{0, 359}, wrap>;
+using pct   = num<{0, 100}>;
+using angle = num<{0, 359}, wrap>;
 
 int main()
 {

@@ -109,7 +109,7 @@ The certify program's options:
 | `--progress`, `--no-progress` | progress on stderr; the default is "when stderr is a terminal" |
 
 `find_grids.py` takes `--nm` (an `nm` of your toolchain, such as `llvm-nm`),
-`--cxx` and `--cxxflags` for the compile, `-I` for the inside include
+`--cxx` and `--cxxflags` for the compile, `-I` for the num include
 directory (default: this repository's), `--std` and `--json FILE` (the pairs
 as JSON).
 
@@ -145,7 +145,7 @@ A certify program is a list of pairs handed to `certify::main`.
 for example for a call that only runs at compile time (it leaves no symbol):
 
 ```cpp
-#include "certify.hpp" // tests/certify; before any inside header
+#include "certify.hpp" // tests/certify; before any libq header
 
 using namespace q;
 using in_t  = id<"[-4..4] 1/16384 round_half_away">;
@@ -159,7 +159,7 @@ int main(int argc, char** argv) { return certify::main(argc, argv, pairs); }
 ```
 
 Compile it optimized (`-O2 -DNDEBUG`) with `-I tests/certify` and
-the inside include directory. The repository's own list,
+the num include directory. The repository's own list,
 [`certify.test.cpp`](../../tests/certify.test.cpp), is written the
 same way.
 

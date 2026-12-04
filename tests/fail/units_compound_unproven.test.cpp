@@ -1,6 +1,6 @@
 // EXPECT: units: the result may fall outside this quantity's number
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// A quantity's += the grids cannot prove names its channel, as an inside's.
+// A quantity's += the grids cannot prove names its channel, as a num's.
 #include <q/units.hpp>
 
 using namespace q;

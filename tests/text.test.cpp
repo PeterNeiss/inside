@@ -111,7 +111,7 @@ TEST(FormatTest, std_format_integration) {
     ASSERT_EQ((std::format("{}", rational{1u, 2})), "0.5");
 }
 
-// std::format numeric specs - integer-aligned inside
+// std::format numeric specs - integer-aligned num
 TEST(FormatTest, std_format_numeric_specs_integer_aligned_num) {
     // Integer-aligned bounds route through std::formatter<std::int64_t>, so every
     // standard integer spec flows through and matches a direct integer format.
@@ -126,14 +126,14 @@ TEST(FormatTest, std_format_numeric_specs_integer_aligned_num) {
     ASSERT_EQ((std::format("{:b}", x)), (std::format("{:b}", v)));
     ASSERT_EQ((std::format("{:08}", x)), (std::format("{:08}", v)));
 
-    // signed inside
+    // signed num
     using s100 = id<"[-100..100]">;
     s100 y{-7};
     ASSERT_EQ((std::format("{:+}", y)), "-7");
     ASSERT_EQ((std::format("{:4}", y)), "  -7");
 }
 
-// std::format numeric specs - fractional inside goes through double
+// std::format numeric specs - fractional num goes through double
 TEST(FormatTest, std_format_numeric_specs_fractional_num_goes_through_double) {
     // Fractional grids fall to std::formatter<double> when a spec is present.
     using frac = id<key{grid{{0, 2}, rational{1u, 4}}}>; // 0.25 notch
@@ -276,7 +276,7 @@ TEST(FormatTest, ostream_operator_for_rational) {
     ASSERT_EQ(os2.str(), "-1/3");
 }
 
-// ostream operator<< for inside
+// ostream operator<< for num
 TEST(FormatTest, ostream_operator_for_num) {
     std::ostringstream os;
     os << id<"[0..100]">{42};

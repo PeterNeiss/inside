@@ -39,7 +39,7 @@ int main()
     return 1;
   }
 
-  std::cout << "coarse{v, clamp | round_*} into inside<{{0,10},2}> (out-of-range saturates):\n";
+  std::cout << "coarse{v, clamp | round_*} into num<{{0,10},2}> (out-of-range saturates):\n";
   std::cout << "   raw     floor   ceil    round\n";
   for (std::size_t i = 0; i < raw.size(); ++i)
     std::cout << "  " << raw[i] << "\t " << down[i] << "\t " << up[i] << "\t " << nearest[i] << "\n";
@@ -57,8 +57,8 @@ int main()
   std::cout << "percentage{42 %, unsafe} = " << percentage{42, percent, unsafe}
             << "   (trusted — no runtime check)\n";
 
-  // The same intents for one store on a strict inside: x.with<F>() opts in for that write only.
-  std::cout << "\nper-operation overrides on a strict inside<{0,100}>:\n";
+  // The same intents for one store on a strict num: x.with<F>() opts in for that write only.
+  std::cout << "\nper-operation overrides on a strict num<{0,100}>:\n";
   id<"[0..100]"> q{0};
   q.with<round_floor>() = 3.7;
   std::cout << "  with<round_floor>()       = 3.7  -> " << q << "\n";

@@ -17,7 +17,7 @@ int main()
   for (std::size_t i = 0; i < data.size(); ++i)
     data[i] = static_cast<int>(i * i);
 
-  using index = inside<{0, 9}>;
+  using index = num<{0, 9}>;
 
   // In range: usable directly.
   index i{7};

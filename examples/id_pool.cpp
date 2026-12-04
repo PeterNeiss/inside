@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// A bounded ID allocator on std::unordered_set<inside>:
-// std::hash and std::numeric_limits of an inside, values<T>.size() as the capacity,
+// A bounded ID allocator on std::unordered_set<num>:
+// std::hash and std::numeric_limits of a num, values<T>.size() as the capacity,
 // and conversion_overflows as a fail-fast gate for untrusted input.
 
 #include <iostream>
@@ -60,7 +60,7 @@ int main()
   pool.release(42);
   std::cout << "\nafter release(42): " << pool.allocated.size() << " IDs\n";
 
-  // try_make returns std::expected<inside, error>: the value, or why it failed. Nothing throws.
+  // try_make returns std::expected<num, error>: the value, or why it failed. Nothing throws.
   auto bad {pool_id::try_make(2000)};
   auto good{pool_id::try_make(123)};
   std::cout << "\ntry_make(2000) -> " << (bad  ? to_string(*bad)  : error_message(bad.error()))  << "\n";

@@ -173,7 +173,7 @@ TEST(BigGridTest, math_grid_ops) {
     static_assert(lower_of<decltype(math::floor(x))> == -4);
 }
 
-// A point past 64 bits plus an inside on a small grid: the sum's index is counted in the wrapping work type,
+// A point past 64 bits plus a num on a small grid: the sum's index is counted in the wrapping work type,
 // where the point enters as its residue modulo 2^64, while compiling too (it was a cast that did not fit).
 TEST(BigGridTest, big_point_and_small_num_in_a_constant) {
     using X = id<"[0..9]">;
@@ -536,7 +536,7 @@ TEST(WideGridTest, conversions) {
 }
 
 TEST(WideGridTest, exact_read_out) {
-    // 2^33 + 2^-32 = (2^65 + 1) / 2^32, in lowest terms: insides on the
+    // 2^33 + 2^-32 = (2^65 + 1) / 2^32, in lowest terms: nums on the
     // numerator and denominator grids, wide where they must be.
     using detail::big_int;
     const fine odd = fine::from_raw((detail::wide_uint<2>{1} << 65) + detail::wide_uint<2>{1}, unsafe);
@@ -687,7 +687,7 @@ TEST(WideGridTest, modulo) {
 }
 
 TEST(WideGridTest, clamp_and_wrap_actions) {
-    // on_clamp: the overshoot is an inside for every source, as on the builtin
+    // on_clamp: the overshoot is a num for every source, as on the builtin
     // paths.
     fine         c                                                               = 0;
     std::int64_t over                                                            = 0;
@@ -722,7 +722,7 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     using B = id<"[-0x1p80..0x1p80] <3>">;
     static_assert(detail::fraction_storage<C>);
 
-    // From an inside the overshoot is exact.
+    // From a num the overshoot is exact.
     C    x{0};
     bool exact = false;
     x.on_clamp([&](auto&, auto o) {
@@ -754,7 +754,7 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     EXPECT_TRUE(x == B{-0x1p70});
 }
 
-// A source past the 64-bit rational into a rational inside: both hooks.
+// A source past the 64-bit rational into a rational num: both hooks.
 TEST(WideGridTest, hooks_on_a_rational_num_from_a_wide_source) {
     using R = id<"[-10..10] <4> round_half_away">; // (as above)
     using B = id<"[-0x1p80..0x1p80] <3>">;
@@ -932,7 +932,7 @@ TEST(BigGridTest, numeric_limits_of_a_big_grid) {
     EXPECT_EQ(to_string(std::numeric_limits<big>::max()), "1237940039285380274899124224");
 }
 
-// The predicates did not compile for a wide-valued inside argument.
+// The predicates did not compile for a wide-valued num argument.
 TEST(BigGridTest, predicates_take_a_wide_num) {
     using W = id<key{grid{{-rational{1ll << 62}, rational{1ll << 62}}, rational{1, 1ll << 62}}}>;
     using T = id<key{grid{{0, 2}, rational{1, 1ll << 62}}}>;

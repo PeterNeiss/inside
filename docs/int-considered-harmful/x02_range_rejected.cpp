@@ -11,6 +11,6 @@ using namespace q;
 
 int main()
 {
-  constexpr inside<{0, 100}> pct{150};   // error: 150 is outside [0, 100]
+  constexpr num<{0, 100}> pct{150};   // error: 150 is outside [0, 100]
   return pct;
 }

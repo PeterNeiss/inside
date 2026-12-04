@@ -4,7 +4,7 @@
 
 #include <q/id/detail/config.hpp>
 
-#include <q/id/compare.hpp> // the inside type and its comparisons
+#include <q/id/compare.hpp> // the num type and its comparisons
 #include <q/id/casts.hpp>
 #include <q/id/detail/op_result.hpp>
 
@@ -110,7 +110,7 @@ namespace q
   } // namespace detail
 
   // A deleted overload takes each op's failing case:
-  // `requires { a + b; }` is then false, and an inside cannot fall back on its rational conversion and rational's
+  // `requires { a + b; }` is then false, and a num cannot fall back on its rational conversion and rational's
   // operator.
 
 #define LIBQ_WHY_add                                                                                           \
@@ -196,7 +196,7 @@ namespace q
       assign_exact<rational>(out, v, policy, no_action{});
       return out;
     }
-    // The same store from a value with 64-bit numbers: an inside or a rational.
+    // The same store from a value with 64-bit numbers: a num or a rational.
     template <num_like Out, numeric V, typename P>
     constexpr Out store_into(const V& v, P&& policy)
     {
@@ -204,10 +204,10 @@ namespace q
       assignment<Out, V>::assign(out, v, policy, no_action{});
       return out;
     }
-    // Native paths: the exact product as an inside when its grid has 64-bit raws,
+    // Native paths: the exact product as a num when its grid has 64-bit raws,
     // else the product or quotient as a 64-bit rational when it fits.
     // Each rounds once, as the wide path does; past them the wide path is the fallback.
-    // An inside-to-inside store accepts the product only where its compile-time checks pass:
+    // A num-to-num store accepts the product only where its compile-time checks pass:
     // notches that fit (or snap) and an interval that meets Out's (or clamp/wrap).
     // The wide path reports those cases at run time instead.
     template <num_like Out, policy_flag F, num_like A, num_like B>
@@ -880,8 +880,8 @@ namespace q
         [&](Target& out, auto&& policy) { detail::sum_into(r, out, policy); });
   }
 
-  // lerp: interpolation in inside-space:
-  // it widens its result grid like the underlying `+`/`*`, so no overflow and the result is a plain `inside`.
+  // lerp: interpolation in num-space:
+  // it widens its result grid like the underlying `+`/`*`, so no overflow and the result is a plain num.
 
   namespace detail
   {
@@ -911,7 +911,7 @@ namespace q
   } // namespace detail
 
   // lerp(a, b, t) = a + (b - a) * t.
-  // `t` is itself an inside (typically a [0, 1] fixed-point grid), so the interpolation never leaves inside-space;
+  // `t` is itself a num (typically a [0, 1] fixed-point grid), so the interpolation never leaves num-space;
   // with t in [0, 1] the result's range is that of a and b together.
   template <num_like A, num_like B, num_like T>
   [[nodiscard]] constexpr auto lerp(A a, B b, T t)
@@ -1022,11 +1022,11 @@ namespace q
 
   // expected-lift operators: fallible results (division, modulo, checked rational arithmetic, q::math)
   // chain without per-step unwrapping:
-  // `a / b * gain + offset` and `math::tan(x) * gain` stay a std::expected<inside, error> end to end.
+  // `a / b * gain + offset` and `math::tan(x) * gain` stay a std::expected<num, error> end to end.
   // The first error short-circuits and keeps its cause;
   // an operation that fails inside the chain reports its own (overflow, division_by_zero, ...).
   // One overload per operator covers all three shapes
-  // (expected op inside, inside op expected, expected op expected);
+  // (expected op num, num op expected, expected op expected);
   // the lambda's `l + r` re-enters resolution on the unwrapped values, inheriting whichever bare overload applies.
   namespace detail
   {
@@ -1036,7 +1036,7 @@ namespace q
 
     // An expected operand, or a std::cw<V> on exactly one side, which is its point (id/detail/constant.hpp):
     // x * std::cw<N>, std::cw<v> * si::metre, e * std::cw<2> with e an expected.
-    // (Without these an integer inside and a wrapper would both convert to builtins.)
+    // (Without these an integer num and a wrapper would both convert to builtins.)
     template <class L, class R>
     concept lift_operands = constant_operands<L, R>
                          || ((expected_like<L> || expected_like<R>)
@@ -1075,9 +1075,9 @@ namespace q
 #undef LIBQ_LIFT_OP
 
   // Grid-less scalar operands are rejected.
-  // A raw int/double carries no grid, so `inside op rawscalar` has no type-safe result;
+  // A raw int/double carries no grid, so `num op rawscalar` has no type-safe result;
   // rather than silently escape into rational/double, these guidance overloads make it ill-formed with a fix
-  // (give the literal a grid: `1_q`, `std::cw<n>`, or an inside over its range).
+  // (give the literal a grid: `1_q`, `std::cw<n>`, or a num over its range).
   // Compound assignment with a raw scalar is rejected the same way; comparisons with raw scalars are unaffected.
   //
   // Deleted, with the fix as the reason: `requires { b + 1; }` is false,
@@ -1091,7 +1091,7 @@ namespace q
   } // namespace detail
 
 #define LIBQ_SCALAR_MSG                                                                      \
-  "an inside cannot be combined with a raw scalar: give the scalar a grid — "                \
+  "a num cannot be combined with a raw scalar: give the scalar a grid — "                    \
   "`1_q`, `0.5_q`, `std::cw<n>` for a computed integer, or `id<\"[lo..hi]\">::try_make(n)` " \
   "for a run-time value with a known range"
 #define LIBQ_NO_SCALAR(op)                                  \
@@ -1112,10 +1112,10 @@ namespace q
 
   // The exception: `x += n`, `x -= n`, `x *= n` with a builtin integer.
   // The result has a type, x's, so n needs none of its own:
-  // it steps as the inside on its type's range (policy_ref.hpp lifted_t),
+  // it steps as the num on its type's range (policy_ref.hpp lifted_t),
   // and the result is stored back by the rules of every compound assignment:
   // a clamp or wrap type takes it, a checked one names a channel (x.on_error(ec) += n).
-  // A division stays with insides: a builtin integer's range holds 0.
+  // A division stays with nums: a builtin integer's range holds 0.
 #define LIBQ_STEP_MSG                                                                                  \
   "libq: x op= n stores the result back into x, which the grids cannot prove for a builtin integer - " \
   "use a clamp or wrap type, report with x.on_error(ec) op= n (or a hook, x.on_error(f)), or opt out with unsafe"
@@ -1140,9 +1140,9 @@ namespace q
   // the bit and shift operators, and a compound assignment into a builtin number,
   // would leave the grid without a word.
   // Deleted, with the spelling that says so. (Subscripts and pointer arithmetic stay: they are what an index is for.)
-#define LIBQ_BUILTIN_MSG                                                                              \
-  "an inside takes no builtin integer operator: read the value into the builtin type first (int n = " \
-  "x; or x.to<T>()), or keep the arithmetic on insides"
+#define LIBQ_BUILTIN_MSG                                                                          \
+  "a num takes no builtin integer operator: read the value into the builtin type first (int n = " \
+  "x; or x.to<T>()), or keep the arithmetic on nums"
 #define LIBQ_NO_BUILTIN(op)                                         \
   template <num_like B, class A>                                    \
     requires detail::builtin_arithmetic<A> || num_like<A>           \
@@ -1174,7 +1174,7 @@ namespace q
 #undef LIBQ_NO_BUILTIN_ASSIGN
 #undef LIBQ_BUILTIN_MSG
 
-  // An inside with a rational: through the implicit operator rational() it would become rational arithmetic,
+  // A num with a rational: through the implicit operator rational() it would become rational arithmetic,
   // an expected<rational, error> without a grid.
   // Deleted, with the spelling that keeps the grid;
   // so are the compound assignments (id/detail/core.hpp, policy_ref.hpp).
@@ -1194,7 +1194,7 @@ namespace q
 } // namespace q
 
 // std::common_type is the grid hull (q::common_num_t above),
-// so mixed-grid insides work in generic code (std::max over two grids, ranges).
+// so mixed-grid nums work in generic code (std::max over two grids, ranges).
 template <q::key K1, q::key K2>
   requires(q::detail::num_key<K1> && q::detail::num_key<K2>)
 struct std::common_type<q::id<K1>, q::id<K2>> : q::detail::common_num<q::id<K1>, q::id<K2>> {};

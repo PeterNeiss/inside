@@ -11,7 +11,7 @@
 //   - squared_norm(x), inverse(x);
 //   - sandwich(V, x), rotate(R, x): a versor acting on x, x's grades kept.
 // Complex numbers are the even part of G(2,0), quaternions the even part of G(3,0).
-// Each part of a multivector keeps its own inside, so every part's range is proved; the arithmetic is exact.
+// Each part of a multivector keeps its own num, so every part's range is proved; the arithmetic is exact.
 #ifndef LIBQ_UNITS_GEOALG_HPP
 #define LIBQ_UNITS_GEOALG_HPP
 
@@ -38,7 +38,7 @@ namespace q
     inline constexpr bool is_multivector_v<multivector<P...>> = true;
   } // namespace detail
 
-  // An element of the algebra: an inside (a scalar), a quantity (a number times a unit with or without a blade),
+  // An element of the algebra: a num (a scalar), a quantity (a number times a unit with or without a blade),
   // or a multivector.
   template <class T>
   concept multivector_like = num_like<T> || quantity_like<T> || detail::is_multivector_v<std::remove_cvref_t<T>>;
@@ -46,7 +46,7 @@ namespace q
   namespace detail
   {
     // A part as a multivector holds it: a dimensionless quantity that is a plain number (no blade, no kind)
-    // is its inside.
+    // is its num.
     template <class P>
     constexpr auto as_part(const P& p)
     {
@@ -61,7 +61,7 @@ namespace q
         return p;
     }
 
-    // x's parts, as a tuple: one for an inside or a quantity, none for the zero.
+    // x's parts, as a tuple: one for a num or a quantity, none for the zero.
     template <class X>
     constexpr auto parts_of(const X& x)
     {
@@ -75,7 +75,7 @@ namespace q
     template <class X>
     using parts_t = decltype(parts_of(std::declval<const X&>()));
 
-    // The dimension of a part: the unit's for a quantity, one for an inside.
+    // The dimension of a part: the unit's for a quantity, one for a num.
     template <class P>
     consteval dimension part_dim()
     {
@@ -577,7 +577,7 @@ namespace q
       has_blade(dimension_of(I)) && same_outside_blade(dimension_of(I), dim_one) && geometric_only(dimension_of(I));
   } // namespace detail
 
-  // multivector<Parts...>: a sum of parts of different blades, insides (the scalar part, when it is a plain number)
+  // multivector<Parts...>: a sum of parts of different blades, nums (the scalar part, when it is a plain number)
   // and quantities, in canonical order (by grade, then by the names of the basis vectors), all of one dimension but
   // for their blades. Results with one part are that part, with none the zero multivector<>.
   template <class... Parts>
@@ -587,7 +587,7 @@ namespace q
                   "units: a multivector has two parts or more - one part is the quantity itself");
     static_assert(
       (detail::is_part<Parts>() && ...),
-      "units: a multivector's parts are insides and quantities (a plain dimensionless number is an inside)");
+      "units: a multivector's parts are nums and quantities (a plain dimensionless number is a num)");
     static_assert(
       detail::canonical_parts<Parts...>(),
       "units: a multivector's parts have distinct blades, by grade then by name, and one dimension but for "

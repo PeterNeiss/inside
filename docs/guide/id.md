@@ -1,6 +1,6 @@
 # Spelling a type as text
 
-An inside type can be written as one string, its interval, step and policy,
+A num type can be written as one string, its interval, step and policy,
 and a quantity's type adds its unit:
 
 ```cpp
@@ -182,7 +182,7 @@ constexpr auto p{"42 [km/h]"_q};                    // the point 42 km/h, id<"[4
 
 ## Generic code
 
-An inside type is `id<K>` for a `key K`, so a function deduces the key:
+A num type is `id<K>` for a `key K`, so a function deduces the key:
 
 ```cpp
 template <q::key K>
@@ -208,7 +208,7 @@ computation, names its key from them:
 
 | Key | Names |
 |---|---|
-| `key{grid, policy}` | an inside: `id<key{grid{0, N - 1}}>`, `id<key{G, clamp}>` |
+| `key{grid, policy}` | a num: `id<key{grid{0, N - 1}}>`, `id<key{G, clamp}>` |
 | `quantity_key<R, Rep>` | a quantity on the reference R (a unit, or a kind of one) with the number Rep: `id<quantity_key<si::metre, Rep>>` |
 | `point_key<R, O, Rep>` | a point of such a quantity from the origin O: `id<point_key<si::degree_Celsius, si::ice_point, Rep>>` |
 

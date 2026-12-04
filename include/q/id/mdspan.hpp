@@ -17,9 +17,9 @@
 #include <type_traits>
 #include <utility>
 
-// std::mdspan with insides (opt-in: include this header).
+// std::mdspan with nums (opt-in: include this header).
 //
-//   m[i, j]                    a std::mdspan takes an inside on non-negative
+//   m[i, j]                    a std::mdspan takes a num on non-negative
 //                               integers as it is (id<"[0..479]">): an index
 //                               converts to its value. A value that may lie
 //                               past an edge is stored into the index type
@@ -32,7 +32,7 @@
 //   index_for<I, E, r>          I is an index whose every value lies within
 //                               E's static extent at rank r
 //   indices(m)                  every index tuple, the last index fastest; a
-//                               static rank yields extent_index_t insides
+//                               static rank yields extent_index_t nums
 //   value_accessor<E, T>        E's numbers stored as values of T (a double
 //                               or int16_t buffer), read by E's policy
 //   raw_accessor<E, R>          E's numbers stored as their raws (fixed-point
@@ -52,7 +52,7 @@ namespace q
 {
   namespace detail
   {
-    // An index type: an inside that converts to std::size_t,
+    // An index type: a num that converts to std::size_t,
     // every value a non-negative integer (core.hpp index_converts).
     template <class I>
     concept index_num = num_like<I> && index_converts<I, std::size_t>;
@@ -71,7 +71,7 @@ namespace q
     {
       static_assert(
         (index_num<Is> && ...),
-        "extents_of<I...>: each I is an index type - an inside on non-negative integers (id<\"[0..479]\">)");
+        "extents_of<I...>: each I is an index type - a num on non-negative integers (id<\"[0..479]\">)");
       using type = std::extents<std::size_t, extent_of_index<Is>...>;
     };
 
@@ -117,7 +117,7 @@ namespace q
     {
       if constexpr (E::static_extent(R) != std::dynamic_extent && E::static_extent(R) > 0)
       {
-        // 0 … N − 1 as index insides
+        // 0 … N − 1 as index nums
         // (an iota, not values<I>: values may start mid-ring, and that wrap costs every step).
         using I = extent_index_t<E, R>;
         return std::views::iota(std::size_t{0}, E::static_extent(R))
@@ -145,10 +145,10 @@ namespace q
     return indices(m.extents());
   }
 
-  // Accessors: E (an inside, or a quantity with units/mdspan.hpp) viewed over storage that is not E.
+  // Accessors: E (a num, or a quantity with units/mdspan.hpp) viewed over storage that is not E.
   namespace detail
   {
-    // What an element is made of: its number (an inside), read and rebuilt;
+    // What an element is made of: its number (a num), read and rebuilt;
     // rebind<N> is the same kind of element on the number N;
     // total<Target>(r) is the exact total of a range of such elements into Target, checked once.
     // Specialized for quantities in units/mdspan.hpp.
@@ -286,7 +286,7 @@ namespace q
     template <class E, class T, storage_kind K>
     struct storage_accessor
     {
-      static_assert(mdspan_element<E>, "accessor: E is an inside (or, with units/mdspan.hpp, a quantity)");
+      static_assert(mdspan_element<E>, "accessor: E is a num (or, with units/mdspan.hpp, a quantity)");
       using element_type     = E;
       using data_handle_type = T*;
       using offset_policy    = storage_accessor;
@@ -398,7 +398,7 @@ namespace q
     template <num_like N, std::size_t Count>
       requires notched<N> || point_grid<N>
     using n_fold_sum_t = id<key{n_fold_grid(grid_of<N>, Count), value_policy<N>}>;
-    // The same for an element (an inside or a quantity): its kind on that number.
+    // The same for an element (a num or a quantity): its kind on that number.
     template <class E, std::size_t Count>
     using n_fold_t = typename element_traits<E>::template rebind<n_fold_sum_t<element_number_t<E>, Count>>;
 
@@ -458,7 +458,7 @@ namespace q
 
   // sum
   // The exact total of m's elements into Target
-  // (an inside; a quantity with units/mdspan.hpp, whose total is converted to Target's unit),
+  // (a num; a quantity with units/mdspan.hpp, whose total is converted to Target's unit),
   // checked once by Target's policy.
   template <class Target, class T, class E, class L, class A>
     requires detail::mdspan_element<T> && detail::mdspan_element<Target>

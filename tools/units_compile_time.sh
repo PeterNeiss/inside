@@ -3,7 +3,7 @@
 # Compile time of units.hpp: the best of three wall times for four TUs,
 #   base     id.hpp (what units.hpp builds on; its text is units_io.hpp)
 #   include  units.hpp, nothing used
-#   plain    the same N expressions' inside arithmetic without units (the
+#   plain    the same N expressions' num arithmetic without units (the
 #            grids each one instantiates): the part units.hpp does not add
 #   exprs    units.hpp and N distinct quantity expressions (mixed-unit sums,
 #            products, conversions, kinds), each its own instantiations
@@ -25,7 +25,7 @@ printf '#include <q/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
   echo 'using namespace q;'
   echo '// The kernels keep the old spellings: names of the ids they mean.'
   echo 'template <q::grid G, q::policy_flag P = q::checked>'
-  echo 'using inside = q::id<q::key{G, P}>;'
+  echo 'using num = q::id<q::key{G, P}>;'
   echo 'template <q::reference R, class Rep>'
   echo 'using quantity = q::id<q::quantity_key<R, Rep>>;'
   echo 'template <q::reference R, q::origin_ref O, class Rep>'
@@ -35,11 +35,11 @@ printf '#include <q/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
   echo '    int s = 0;'
   for ((i = 1; i <= N; ++i)); do
     case $((i % 5)) in
-      0) echo "    s += sink(quantity<si::kilo(si::metre), inside<{0, $i}>>{1, si::kilo(si::metre)} + std::cw<$i> * si::metre);" ;;
-      1) echo "    s += sink((std::cw<$i> * si::newton) * (quantity<si::metre, inside<{0, $i}>>{1, si::metre}));" ;;
-      2) echo "    s += sink(quantity<si::metre / si::second, inside<{0, $i}>>{1, si::metre / si::second}.in(si::kilo(si::metre) / si::hour));" ;;
-      3) echo "    s += sink(quantity<isq::height[si::metre], inside<{0, $i}>>{1, isq::height[si::metre]} + quantity<isq::width[si::metre], inside<{0, $i}>>{1, isq::width[si::metre]});" ;;
-      4) echo "    s += sink(point<si::degree_Celsius>(inside<{-$i, $i}>{0}).point_for(si::absolute_zero));" ;;
+      0) echo "    s += sink(quantity<si::kilo(si::metre), num<{0, $i}>>{1, si::kilo(si::metre)} + std::cw<$i> * si::metre);" ;;
+      1) echo "    s += sink((std::cw<$i> * si::newton) * (quantity<si::metre, num<{0, $i}>>{1, si::metre}));" ;;
+      2) echo "    s += sink(quantity<si::metre / si::second, num<{0, $i}>>{1, si::metre / si::second}.in(si::kilo(si::metre) / si::hour));" ;;
+      3) echo "    s += sink(quantity<isq::height[si::metre], num<{0, $i}>>{1, isq::height[si::metre]} + quantity<isq::width[si::metre], num<{0, $i}>>{1, isq::width[si::metre]});" ;;
+      4) echo "    s += sink(point<si::degree_Celsius>(num<{-$i, $i}>{0}).point_for(si::absolute_zero));" ;;
     esac
   done
   echo '    return s == 0;'
@@ -51,17 +51,17 @@ printf '#include <q/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
   echo 'using namespace q;'
   echo '// The kernels keep the old spelling: the name of the id it means.'
   echo 'template <q::grid G, q::policy_flag P = q::checked>'
-  echo 'using inside = q::id<q::key{G, P}>;'
+  echo 'using num = q::id<q::key{G, P}>;'
   echo 'int sink(const auto& q) { return static_cast<int>(sizeof(q)); }'
   echo 'int main() {'
   echo '    int s = 0;'
   for ((i = 1; i <= N; ++i)); do
     case $((i % 5)) in
-      0) echo "    s += sink(inside<{0, $i}>{1} * 1000_q + std::cw<$i>);" ;;
-      1) echo "    s += sink(std::cw<$i> * inside<{0, $i}>{1});" ;;
-      2) echo "    s += sink(inside<{0, $i}>{1} * 3.6_q);" ;;
-      3) echo "    s += sink(inside<{0, $i}>{1} + inside<{0, $i}>{1});" ;;
-      4) echo "    s += sink(inside<{-$i, $i}>{0} + 273.15_q);" ;;
+      0) echo "    s += sink(num<{0, $i}>{1} * 1000_q + std::cw<$i>);" ;;
+      1) echo "    s += sink(std::cw<$i> * num<{0, $i}>{1});" ;;
+      2) echo "    s += sink(num<{0, $i}>{1} * 3.6_q);" ;;
+      3) echo "    s += sink(num<{0, $i}>{1} + num<{0, $i}>{1});" ;;
+      4) echo "    s += sink(num<{-$i, $i}>{0} + 273.15_q);" ;;
     esac
   done
   echo '    return s == 0;'
@@ -84,4 +84,4 @@ base=$(best "$DIR/base.cpp")
 incl=$(best "$DIR/include.cpp")
 plain=$(best "$DIR/plain.cpp")
 expr=$(best "$DIR/exprs.cpp")
-echo "$CXX -std=c++$STD: base ${base}s, units.hpp ${incl}s, $N inside expressions ${plain}s, as quantities ${expr}s"
+echo "$CXX -std=c++$STD: base ${base}s, units.hpp ${incl}s, $N num expressions ${plain}s, as quantities ${expr}s"

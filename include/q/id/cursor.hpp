@@ -8,7 +8,7 @@
 
 namespace q
 {
-  // cursor<T, Step>: an inside on {{Lower, Upper + Step}, Step} of T.
+  // cursor<T, Step>: a num on {{Lower, Upper + Step}, Step} of T.
   // It steps (++ moves one notch) from Lower through Upper and one step past it, the end.
   // It keeps T's checks and rounding, default construction starts at Lower,
   // and it carries cursor_marker, which gives it `end(t)`.
@@ -39,7 +39,7 @@ namespace q
                                                  policy_of<detail::step_number_t<T>> | detail::cursor_marker}>>;
 
   // end(t): a cursor's past-the-end value, one step past T's Upper.
-  // Only a cursor has one: on any other inside its Upper is a value, not an end.
+  // Only a cursor has one: on any other num its Upper is a value, not an end.
   template <detail::steppable B>
     requires(has_flag(policy_of<detail::step_number_t<B>>, detail::cursor_marker))
   [[nodiscard]] constexpr auto end(const B&) noexcept

@@ -4,7 +4,7 @@
 //   - substitute(p, x, a): p with x replaced by a (a number, a quantity, or a polynomial: p∘a);
 //   - derivative(p, x), antiderivative(p, x);
 //   - divmod(p, d): the quotient and the remainder of p / d, in one variable.
-// +, -, * and the division by one term come from units/geoalg.hpp. Each coefficient keeps its own inside,
+// +, -, * and the division by one term come from units/geoalg.hpp. Each coefficient keeps its own num,
 // so every coefficient's range is proved.
 #ifndef LIBQ_UNITS_POLYNOMIAL_HPP
 #define LIBQ_UNITS_POLYNOMIAL_HPP

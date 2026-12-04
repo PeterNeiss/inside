@@ -307,7 +307,7 @@ namespace q::detail
     policy_flag      Policy{0};
     std::size_t      Stop{0};
     std::string_view Expected{};
-    std::string_view Unit{}; // a quantity's unit, as written (empty: an inside); within the text read
+    std::string_view Unit{}; // a quantity's unit, as written (empty: a num); within the text read
     std::size_t      UnitAt{0};
     std::string_view Kind{}; // its kind, between braces (empty: the unit's own)
     std::size_t      KindAt{0};
@@ -412,8 +412,8 @@ namespace q::detail
   };
 
   // Reads any spelling of an id's text (see above) into its grid and policy.
-  // check: whether the grid must be one an inside holds. A key's own canonical text is read without it,
-  // so that it reads back every grid a type names, also one no inside has (a result past a bound, which an
+  // check: whether the grid must be one a num holds. A key's own canonical text is read without it,
+  // so that it reads back every grid a type names, also one no num has (a result past a bound, which an
   // operator's constraint tests by its grid, and which grid::validate rejects when the type is used).
   consteval id_spec parse_id_text(std::string_view text, bool check = true)
   {

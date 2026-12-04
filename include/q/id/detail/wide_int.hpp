@@ -23,7 +23,7 @@
 // + − × wrap, / and % truncate toward zero, >> is arithmetic when signed,
 // and conversions to and from builtin integers truncate or sign-extend as the builtin ones do.
 // Unlike a builtin, overflow and out-of-range shifts are defined (wrap, and 0 or the sign fill).
-// It is structural (a public C array) and trivially copyable, so it can be a template argument member and an inside
+// It is structural (a public C array) and trivially copyable, so it can be a template argument member and a num
 // raw; every operation is constexpr and allocation-free.
 // The limb type is a parameter so the tests can run wide_int over uint8_t limbs exhaustively against builtin
 // oracles; the library uses uint64 limbs. big_rational uses the limb kernels too.

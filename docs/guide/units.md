@@ -1,6 +1,6 @@
 # Units
 
-`<q/units.hpp>` adds physical quantities: a number (an inside)
+`<q/units.hpp>` adds physical quantities: a number (a num)
 with a unit. Units, dimensions and quantity kinds are checked at compile time,
 and you can add your own. The design follows
 [mp-units](https://github.com/mpusz/mp-units), without depending on it.
@@ -19,17 +19,17 @@ std::cout << speed.in(km / si::hour);                        // 39.9 km/h
 
 ## Making a quantity
 
-A quantity is `id<quantity_key<Unit, Number>>`, and the number is always an inside.
+A quantity is `id<quantity_key<Unit, Number>>`, and the number is always a num.
 A number goes in with its unit named, where the value is written:
 
 ```cpp
 id<"[0..100] [m]"> d{42, si::metre};                      // a number and its unit
-auto c = 800_q * si::metre;                               // a constant: a one-point inside times a unit
+auto c = 800_q * si::metre;                               // a constant: a one-point num times a unit
 ```
 
 `d{42}` names no unit and does not compile. Neither does `42 * si::metre`,
 since a plain number has no grid, nor does `d * 2`. The error messages say
-what to write: `d{42, si::metre}`, `42_q` and `2_q`. An inside in
+what to write: `d{42, si::metre}`, `42_q` and `2_q`. A num in
 another unit of the same quantity converts exactly first. A number comes out
 with its unit named too: `d.numerical_value_in(si::metre)`.
 
@@ -47,7 +47,7 @@ the stored integer stays, so the conversion is **exact and free**: km → mm on
 | Write | Gives |
 |---|---|
 | `q.in(u)` | the same quantity in unit `u`, exactly |
-| `q.numerical_value_in(u)` | the number in unit `u`, an inside |
+| `q.numerical_value_in(u)` | the number in unit `u`, a num |
 | `value_cast<Number>(q)` | the quantity on another number type, rounded by it |
 | `Q{q, clamp}`, `Q{v, u, clamp}`, `Q::try_make(v, u)`, `exact_cast<Q>(q)` | the stores of [Policies](policies.md), on quantities |
 
@@ -76,7 +76,7 @@ units keep their own types and symbols: `std::same_as` tells the same unit.
 A dimensionless quantity that is a plain number (a percentage, a quantity of
 unit `one`, `i * i` in an algebra; not an angle) also meets numbers. It
 compares with any number by its value in unit one: `p == 0.05_q`, `p < 1`.
-In arithmetic the number needs a grid (`1_q`, `std::cw<n>` or an inside) and
+In arithmetic the number needs a grid (`1_q`, `std::cw<n>` or a num) and
 counts in unit one: `p + 1_q` with `p` = 5 % is 105 %, and so are `-`, `%`,
 `min`, `max`, `midpoint`, `+=` and `-=`. `p + 1` does not compile.
 
@@ -135,7 +135,7 @@ auto depth = 3_q * fathom;
 depth.in(si::metre);                                       // 5.4864 m
 ```
 
-(The definition is a template argument: a one-point inside such as
+(The definition is a template argument: a one-point num such as
 `1.8288_q` or `5_q`, a quantity of one and a point of one are
 structural types, so your own templates can take them too.)
 
@@ -206,7 +206,7 @@ operations and the limits; [`complex.cpp`](../../examples/complex.cpp),
 
 ## Policies and hooks on quantities
 
-Everything an inside does, a quantity does with its number: the policy is the
+Everything a num does, a quantity does with its number: the policy is the
 number's, and the stores, hooks, `mul<C>`, `sum`, `parse` and the math take
 quantities in any unit of the right kind, converted exactly first:
 
@@ -219,8 +219,8 @@ s.on_wrap([&](auto&, auto carry) { m += carry * si::minute; }) += 2_q * si::minu
 
 ## Dimensionless results
 
-A quantity of dimension one is a number: (3 km) / (2 m) converts to an
-inside holding 1500, and 8 % is 2/25. An angle is the exception: radians are
+A quantity of dimension one is a number: (3 km) / (2 m) converts to a
+num holding 1500, and 8 % is 2/25. An angle is the exception: radians are
 a kind of their own, so read an angle's number with `numerical_value_in(si::radian)`.
 
 ## Text

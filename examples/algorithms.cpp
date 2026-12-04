@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// STL and ranges algorithms on insides and quantities: every value with a meaning carries its unit,
+// STL and ranges algorithms on nums and quantities: every value with a meaning carries its unit,
 // so a predicate compares with a quantity of its kind, never with a bare number.
 
 #include <algorithm>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// MIGRATION, AFTER: the same invoice in inside.
+// MIGRATION, AFTER: the same invoice in libq.
 //
 // The overflow is gone (the product widens), the tax is exact to the cent
 // by an explicitly chosen rounding mode, and the discount keeps its exact
@@ -13,7 +13,7 @@
 using namespace q;
 
 // Dollars in 1-cent steps, up to $10M. The scale is part of the type.
-using money = inside<{{0, 10'000'000}, per<100>}, round_half_away>;
+using money = num<{{0, 10'000'000}, per<100>}, round_half_away>;
 
 int main()
 {
@@ -21,7 +21,7 @@ int main()
 
   // subtotal * 0.08 widens; nothing can overflow. Assigning back into
   // `money` snaps to the nearest cent, because `money` says round_half_away.
-  auto  tax_exact = subtotal * 0.08_ins;
+  auto  tax_exact = subtotal * 0.08_q;
   money tax       = tax_exact;
 
   // A third of the subtotal is not representable in cents. It stays exact
@@ -38,7 +38,7 @@ int main()
 
   // The intermediate really is exact: a grid in thirds of a cent stores
   // the same value with nothing rounded away.
-  using third_cent = inside<{{0, 10'000'000}, per<300>}, round_half_away>;
+  using third_cent = num<{{0, 10'000'000}, per<300>}, round_half_away>;
   third_cent discount_exact = disc_exact;
 
   std::cout << "\ndiscount on a 1/300 grid       = $" << discount_exact

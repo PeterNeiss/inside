@@ -10,7 +10,7 @@
 //   * operator<< and operator>> (one token, failbit on error)
 //   * parse<B, F>(std::string_view), parse_exact<B>(std::string_view)
 //   * std::formatter<id<key{G, P}>>, std::formatter<rational> (with <format>)
-//   * type_name_of<B>                   a readable name of an inside type
+//   * type_name_of<B>                   a readable name of a num type
 // units.hpp builds on it (to_string and std::formatter of quantities).
 #ifndef LIBQ_ID_IO_HPP
 #define LIBQ_ID_IO_HPP
@@ -413,7 +413,7 @@ namespace q
 
   namespace detail
   {
-    // The insides whose exact text fits a 48-character buffer and prints from the raw:
+    // The nums whose exact text fits a 48-character buffer and prints from the raw:
     // integer grids, decimal notches (fixed_point_text) and binary notches (binary_point_bits).
     template <num_like B>
     inline constexpr bool buffered_text = []
@@ -473,7 +473,7 @@ namespace q
     }
   } // namespace detail
 
-  // An inside's exact value: with a decimal notch, every value prints that notch's decimals (19.90, 2.00);
+  // A num's exact value: with a decimal notch, every value prints that notch's decimals (19.90, 2.00);
   // otherwise its shortest exact form, a decimal when it has one, else N/D.
   template <num_like B>
   [[nodiscard]] inline std::string to_string(B b)
@@ -840,7 +840,7 @@ namespace q::detail
 
 // Empty `{}` prints to_string.
 // A notched integer grid within int64 takes the integer specs (std::formatter<std::int64_t>: {:>4}, {:#x});
-// every other inside takes the exact specs ({:.2f}, {:e}, {:g}, fill / align / sign / width),
+// every other num takes the exact specs ({:.2f}, {:e}, {:g}, fill / align / sign / width),
 // rounded from the exact value by the type's rounding mode (ties to even without one),
 // and an integer grid past int64 the integer types too ({:#x}, {:b}, {:o}, {:d}).
 template <q::key K>

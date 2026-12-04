@@ -1,5 +1,5 @@
 ---
-title: "Quantities on `inside`: units whose conversions are exact"
+title: "Quantities on nums: units whose conversions are exact"
 document: DxxxxR0
 date: today
 audience:
@@ -14,9 +14,9 @@ toc-depth: 2
 
 # Abstract
 
-We propose `std::units::quantity<reference, inside>`: physical quantities whose
-number is always an `inside`, the bounded number with an exact rational step
-proposed in the companion paper [*`inside`: numbers whose range and step size
+We propose `std::units::quantity<reference, num>`: physical quantities whose
+number is always a `num`, the bounded number with an exact rational step
+proposed in the companion paper [*Nums: numbers whose range and step size
 are part of the
 type*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/inside.md)
 (*the number paper* below). The model is that of mp-units, proposed as
@@ -30,12 +30,12 @@ it cannot fail, and at run time it is a copy. A sum of two units runs in their
 common unit, exactly, and cannot overflow. A conversion with a factor of π
 (degree to radian) has no exact rescale; it is ill-formed until it is rounded
 once onto a declared grid, which the third companion paper, [*Correctly
-rounded math for `inside` and
+rounded math for nums and
 quantities*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/math.md),
 provides.
 
 This paper depends on the number paper. The reference implementation is
-[inside v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0).
+[libq v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0).
 
 # Motivation
 
@@ -53,7 +53,7 @@ that would overflow for small values. Neither can know that *this* quantity
 holds at most 500 km, to the metre. A sum of two units must first convert one
 side, so it inherits the same problems.
 
-With an `inside` as the number, the type knows the range and the step. A
+With a `num` as the number, the type knows the range and the step. A
 conversion computes the converted grid at compile time and keeps the stored
 integer: 12.5 km to the metre is 12 500 m to the metre, on a grid 1000 times
 wider with a notch 1000 times larger, from the same bits. Nothing is
@@ -133,7 +133,7 @@ static_assert(!addable<decltype(cost), mass>);                                  
 
 ## The model
 
-`quantity<R, Rep>` is a number `Rep`, always an `inside`, of a *reference*
+`quantity<R, Rep>` is a number `Rep`, always a `num`, of a *reference*
 `R`: a unit, optionally with a quantity kind (`isq::height[si::metre]`). As in
 mp-units [@P3045R10]:
 
@@ -154,7 +154,7 @@ wider and finer, holding the same raw. A conversion is therefore exact and
 total, and at run time it is a copy; the reference implementation compiles it
 to one `mov`. A conversion to a unit of another dimension is ill-formed.
 
-A conversion into a quantity of a given `Rep` (`quantity<m, inside<…>>{q}`) is
+A conversion into a quantity of a given `Rep` (`quantity<m, num<…>>{q}`) is
 the conversion followed by a store, which `Rep`'s policy checks, clamps, wraps
 or rounds as in the number paper. It exists when the source's kind converts to
 the target's by an exact factor (otherwise `kind_cast` or `value_cast` names
@@ -173,7 +173,7 @@ of 1, the sum of `[0, 500 000]` and the point 800.
 `*` and `/` multiply and divide the units and the kinds, and the numbers take
 the number paper's result grids, including `std::expected` for a divisor whose
 grid holds 0. A quotient of dimension one (km / m) is a number: it converts to
-an `inside`, implicitly when that conversion is implicit.
+a `num`, implicitly when that conversion is implicit.
 
 ## Kinds
 
@@ -207,13 +207,13 @@ also reduce an angle in degrees or turns exactly, so `cos` of 120° is exactly
 `42 * si::metre` and `q * 2` are ill-formed, as `a + 1` is in the number paper:
 `42` has no grid. A number never becomes a quantity, or a quantity a number,
 without its unit named where it happens. A quantity is made from a number and
-its unit, `quantity<si::metre, inside<{0, 100}>>{42, si::metre}`, or from an
-`inside` times a unit, `42_q * si::metre`; its number is read in a unit,
+its unit, `quantity<si::metre, num<{0, 100}>>{42, si::metre}`, or from a
+`num` times a unit, `42_q * si::metre`; its number is read in a unit,
 `q.numerical_value_in(si::metre)`. `quantity<R, Rep>{42}` and
 `q.numerical_value()` are ill-formed. That is [@P3045R10]'s rule, without its
 exception for a dimensionless quantity in unit one: `{42, one}` names the unit
 too. A number in another unit of the same quantity is scaled
-(`minutes{120, si::second}` is 2 min): an `inside` converts exactly first, and
+(`minutes{120, si::second}` is 2 min): a `num` converts exactly first, and
 a plain number is stored once onto `Q`'s grid in the unit named, by the rules
 of every store.
 
@@ -426,12 +426,12 @@ namespace std {
 
 | Expression | Result | Notes |
 |---|---|---|
-| `quantity<R, Rep>{v, u}` | `v` stored in `Rep`, `v` in unit `u` | `u` R's unit, or another unit of its quantity: an inside `v` converts exactly, a plain number is stored once onto `Rep`'s grid in unit `u`; `{v}` alone is ill-formed |
-| `n * u` (`n` an inside) | `quantity<u, decltype(n)>` | `42 * u` is ill-formed |
+| `quantity<R, Rep>{v, u}` | `v` stored in `Rep`, `v` in unit `u` | `u` R's unit, or another unit of its quantity: a num `v` converts exactly, a plain number is stored once onto `Rep`'s grid in unit `u`; `{v}` alone is ill-formed |
+| `n * u` (`n` a num) | `quantity<u, decltype(n)>` | `42 * u` is ill-formed |
 | `q.in(u)` | `q` in `u`: `Rep`'s interval and notch times the conversion factor | the same raw; ill-formed for another dimension or a factor of π |
 | `quantity<R2, Rep2>{q}` | `q` in `R2`'s unit, stored by `Rep2` | exists when `R`'s kind converts to `R2`'s by an exact factor; implicit when the rescaled number converts implicitly into `Rep2` |
 | `a + b`, `a - b`, `a % b`, `a <=> b` | in the common unit (the gcd of the magnitudes); kind: the nearest common ancestor | ill-formed for different dimensions or kinds |
-| `a * b`, `a / b` | units, kinds and numbers multiply or divide | `expected` iff `b`'s grid holds 0; a result of dimension one converts to its `inside` |
+| `a * b`, `a / b` | units, kinds and numbers multiply or divide | `expected` iff `b`'s grid holds 0; a result of dimension one converts to its `num` |
 | `kind_cast<K>(q)` | the same number, kind `K` (a named kind) | down or sideways within one kind; never across a distinct kind's boundary |
 | `value_cast<Rep2>(q)`, `value_cast<u, Rep2>(q)`, `value_cast<Q>(q)` | the exact value, stored by `Rep2` (in unit `u`) | an `expected` where the grids do not prove the store; `u` by an exact factor |
 | `exact_cast<Q>(q)` | `q` in `Q`'s unit, stored exactly | `Q`, or `expected<Q, error>` where it can fail; a bare number is ill-formed |
@@ -452,7 +452,7 @@ below is a candidate for a later paper or revision:
    number, then the unit symbol (`unit_symbol`: "kg m²/s²", "km/h"), in UTF-8 or
    ASCII; `parse<Q>` reads a number in `Q`'s unit.
 2. **Algorithms on quantities**: `sum<Q>`, `add_all`, `mul_all`,
-   `mul<Out>` / `div<Out>` and `lerp`, as for `inside`.
+   `mul<Out>` / `div<Out>` and `lerp`, as for `num`.
 3. **The catalog**: about 80 ISQ kinds, the SI units and prefixes (quecto …
    quetta, exact past 64 bits), the international units, and `percent` and
    `per_mille`.
@@ -472,7 +472,7 @@ The layer is `units.hpp` and the `units/` folder. Its machinery
 `geoalg_exp.hpp`) is about 3500 lines, 2900 without blank lines and comments;
 the ISQ and SI catalog (`units/systems.hpp`) is about 290, and the text
 (`units/io.hpp`) about 240. A translation unit that includes `units.hpp` parses
-in 1.08 s with GCC 16, against 0.56 s for `inside` alone, and units add about
+in 1.08 s with GCC 16, against 0.56 s for `num` alone, and units add about
 17 ms to each of 200 distinct quantity expressions (the repository's
 `docs/advanced/units-model.md`, "Compile time").
 
@@ -487,8 +487,8 @@ amounts as base dimensions of their own.
 - **mp-units** (Mateusz Pusz) and its proposal [@P3045R10]: the model of this
   layer. References, the ISQ tree of quantity kinds, quantity points with
   origins, magnitudes with powers of π and `consteval` unit arithmetic all
-  follow mp-units. This layer differs in that the representation is always an
-  `inside`, which makes conversions and mixed-unit sums exact and gives every
+  follow mp-units. This layer differs in that the representation is always a
+  `num`, which makes conversions and mixed-unit sums exact and gives every
   result an inferred grid. It has no logarithmic units and no vector or
   tensor characters.
 - **Au** (Aurora Innovation): a units library with a strong focus on safe
@@ -501,9 +501,9 @@ The repository's `docs/resources.md` compares them.
 # Open questions
 
 1. **This layer and P3045.** There are two ways to standardize quantities on
-   `inside`: (a) the `std::quantity` of [@P3045R10], with `inside` as one more
-   representation, or (b) this quantity, whose representation is always an
-   `inside`. Exact, free conversions need the conversion to compute a new
+   `num`: (a) the `std::quantity` of [@P3045R10], with `num` as one more
+   representation, or (b) this quantity, whose representation is always a
+   `num`. Exact, free conversions need the conversion to compute a new
    representation *type* (the rescaled grid), which a generic representation
    cannot do; under (a) that would need a customization point in P3045.
    Should the two papers be coordinated, and how?

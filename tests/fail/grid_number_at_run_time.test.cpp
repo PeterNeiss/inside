@@ -1,7 +1,7 @@
 // EXPECT: is not a constant expression
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Grid numbers are formed at compile time: P - n with a run-time n is a
-// compile error (an inside computes at run time). P - 2 folds.
+// compile error (a num computes at run time). P - 2 folds.
 #include <q/id.hpp>
 
 int main(int argc, char**) {

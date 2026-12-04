@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 """Find the math grid pairs a build uses, and certify them.
 
-Every call of a inside math function instantiates
+Every call of a num math function instantiates
 q::math::detail::entry::<fn>_fn::eval<Out, In...> (pow_base_fn<Base>::eval
 for pow_base<Base>), and an unoptimized build
 keeps that instantiation as a symbol whose demangled name spells both grids
@@ -103,9 +103,9 @@ class Unsupported(Exception):
 
 
 def parse_num(arg):
-    """An inside<grid{...}, flags> argument: the grid's raw fields and the flags."""
-    if "inside<" not in arg or "grid{" not in arg:
-        raise Unsupported("not an inside")
+    """A num<grid{...}, flags> argument: the grid's raw fields and the flags."""
+    if "num<" not in arg or "grid{" not in arg:
+        raise Unsupported("not a num")
     open_ = arg.index("grid{") + len("grid")
     depth = 0
     for close in range(open_, len(arg)):
@@ -191,7 +191,7 @@ def grid_text(t):
 
 def spelling(t):
     raw = ", ".join(f"{n}ull, {d}ll" for n, d in t["fields"])
-    return f"bi::inside<bi::certify::grid_from({raw}), {t['flags']}ull>"
+    return f"bi::num<bi::certify::grid_from({raw}), {t['flags']}ull>"
 
 
 def scan(folders, nm):

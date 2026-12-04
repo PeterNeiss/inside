@@ -968,7 +968,7 @@ namespace q::detail
       lhs = L::from_raw(endpoint_raw<L>(low), unsafe);
       // The overshoot rhs − clamped, exact on its grid (assign_exact.hpp):
       // R's grid minus the two-point grid of L's limits,
-      // which is what rhs minus that limit as an inside computes in integers.
+      // which is what rhs minus that limit as a num computes in integers.
       if constexpr (clamp_action<plain_t<A>>)
       {
         using limits = id<key{limits_grid<L>}>;
@@ -1014,13 +1014,13 @@ namespace q::detail
         const auto [excess, w] = fold::fold(static_cast<W>(grid_numerator(as_rational(rhs))));
         lhs = L::from_raw(raw_of_slot<L>(w), unsafe);
         if constexpr (wrap_action<plain_t<A>>)
-          action.Fn(lhs, make_wrap_carry<L, R>(excess)); // carry as an inside
+          action.Fn(lhs, make_wrap_carry<L, R>(excess)); // carry as a num
       }
       else if constexpr (wrap_action<plain_t<A>>)
       {
         // A fractional destination with a wrap action:
         // reuse the rational modular wrap for the store and the rounding,
-        // but re-type its carry q (an inside on the rational source's carry grid) for R
+        // but re-type its carry q (a num on the rational source's carry grid) for R
         // before handing it to the user action.
         assignment<L, rational>::apply_wrap(
           lhs, as_rational(rhs), policy,

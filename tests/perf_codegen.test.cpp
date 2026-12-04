@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Codegen guard for the arithmetic fast paths.
 //
-// inside's headline claim is zero-overhead, autovec-friendly arithmetic: when
+// num's headline claim is zero-overhead, autovec-friendly arithmetic: when
 // every operand is integer-aligned on the same kind of grid, `a + b` must lower
 // to a plain machine add — no branch into the checked/clamp/rational fallback,
 // and a loop over it must still vectorize. A refactor (or a stray runtime check)
@@ -27,7 +27,7 @@ using namespace q;
 using I = id<"[-1000000..1000000]">;
 
 // Scalar fast path: must be a bare integer add, no call into any fallback.
-extern "C" long ins_perf_add_fast(long a, long b) {
+extern "C" long num_perf_add_fast(long a, long b) {
     I x = I::from_raw(static_cast<I::raw_type>(a), unsafe);
     I y = I::from_raw(static_cast<I::raw_type>(b), unsafe);
     return static_cast<long>((x + y).raw());
@@ -35,7 +35,7 @@ extern "C" long ins_perf_add_fast(long a, long b) {
 
 // Vectorizable fast path: the same add over arrays must emit packed SIMD.
 extern "C" void
-ins_perf_add_loop(const long* __restrict a, const long* __restrict b, long* __restrict out, std::size_t n) {
+num_perf_add_loop(const long* __restrict a, const long* __restrict b, long* __restrict out, std::size_t n) {
     for (std::size_t i = 0; i < n; ++i)
         out[i] = static_cast<long>(
             (I::from_raw(static_cast<I::raw_type>(a[i]), unsafe) + I::from_raw(static_cast<I::raw_type>(b[i]), unsafe))
@@ -46,7 +46,7 @@ ins_perf_add_loop(const long* __restrict a, const long* __restrict b, long* __re
 // call-free (no fallback into the rational branch).
 using M = id<"[-1000..1000]">;
 
-extern "C" long ins_perf_mul_fast(long a, long b) {
+extern "C" long num_perf_mul_fast(long a, long b) {
     M x = M::from_raw(static_cast<M::raw_type>(a), unsafe);
     M y = M::from_raw(static_cast<M::raw_type>(b), unsafe);
     return static_cast<long>((x * y).raw());
@@ -56,7 +56,7 @@ extern "C" long ins_perf_mul_fast(long a, long b) {
 // index_double codec), no rational decode.
 using D = id<"[-8..8] 1/16384 round_half_away">;
 
-extern "C" double ins_perf_to_double(D a) { return to<double>(a); }
+extern "C" double num_perf_to_double(D a) { return to<double>(a); }
 
 // Compound subtraction fast path: `-=` on same-notch integer-backed grids
 // must subtract raws directly (index-raw Q8.8 here — the case that would
@@ -64,7 +64,7 @@ extern "C" double ins_perf_to_double(D a) { return to<double>(a); }
 // `+= (-rhs)`).
 using Q = id<"[0..255] 1/256 clamp|round_toward_zero">; // (-= names its range handling)
 
-extern "C" long ins_perf_sub_compound(long a, long b) {
+extern "C" long num_perf_sub_compound(long a, long b) {
     Q x = Q::from_raw(static_cast<Q::raw_type>(a), unsafe);
     x -= Q::from_raw(static_cast<Q::raw_type>(b), unsafe);
     return static_cast<long>(x.raw());
@@ -74,7 +74,7 @@ extern "C" long ins_perf_sub_compound(long a, long b) {
 // both the value-storage arm (integer grid) and the index-storage arm
 // (fractional grid) of num_range::iterator::operator*. A call means the
 // decode fell back into the rational/assignment engine.
-extern "C" long ins_perf_range_sum() {
+extern "C" long num_perf_range_sum() {
     long sum = 0;
     for (auto whole : num_range<id<"[0..999]">>{})
         sum += static_cast<long>(whole.raw());
@@ -89,13 +89,13 @@ extern "C" long ins_perf_range_sum() {
 using km_t = q::id<"[0..100] 1/1000 [km]">;
 using m_t  = q::id<"[0..1000] [m]">;
 
-extern "C" long ins_perf_unit_in(long a) {
+extern "C" long num_perf_unit_in(long a) {
     const km_t d{id<"[0..100] 1/1000">::from_raw(static_cast<km_t::rep::raw_type>(a), unsafe),
                  q::si::kilo(q::si::metre)};
     return static_cast<long>(d.numerical_value_in(q::si::milli(q::si::metre)).raw());
 }
 
-extern "C" long ins_perf_unit_sum(long a, long b) {
+extern "C" long num_perf_unit_sum(long a, long b) {
     const km_t x{id<"[0..100] 1/1000">::from_raw(static_cast<km_t::rep::raw_type>(a), unsafe),
                  q::si::kilo(q::si::metre)};
     const m_t  y{id<"[0..1000]">::from_raw(static_cast<m_t::rep::raw_type>(b), unsafe), q::si::metre};

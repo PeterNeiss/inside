@@ -99,7 +99,7 @@ rational to_rational(B b) {
     return b;
 }
 
-// |a - b| <= tol. The math operand is a dyadic inside: its value is a grid
+// |a - b| <= tol. The math operand is a dyadic num: its value is a grid
 // point (snapped, low-denominator) and converts to an exact double, while the std:: oracle is a full-precision double.
 // We compare in double — subtracting two rationals whose denominators are 1/notch and ~2^52 would overflow int64. The
 // args stay `rational` so every call site is unchanged.
@@ -318,7 +318,7 @@ void prop_cross_add(fuzz_state& s, long iters, const char* pair_name) {
 template <num_like B>
 void prop_round_trip_construct(fuzz_state& s, long iters) {
     // Pick an in-range raw, decode via value(), re-construct via B{value}, and
-    // verify the new inside's value matches the original.
+    // verify the new num's value matches the original.
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop                                 = "round_trip_construct";
         auto                                        lo = trunc(detail::lower64<B>);
@@ -362,7 +362,7 @@ template <num_like B>
 void prop_compound_add_num(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop = "compound_add_num";
-        // The delta is itself an inside (raw int RHS is now ill-formed). A signed grid
+        // The delta is itself a num (raw int RHS is now ill-formed). A signed grid
         // spanning ±(Upper−Lower) covers every in-range delta.
         using Delta = id<key{grid{detail::lower64<B> - detail::upper64<B>, detail::upper64<B> - detail::lower64<B>}}>;
         auto lo     = trunc(detail::lower64<B>);
@@ -388,7 +388,7 @@ void prop_compound_add_num(fuzz_state& s, long iters) {
 
 template <num_like B>
 void prop_modulo(fuzz_state& s, long iters) {
-    // Only applies to integer-aligned grids; result is expected<inside, error>.
+    // Only applies to integer-aligned grids; result is expected<num, error>.
     // mod requires a rounding mode, so derive a typed alias.
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop = "modulo";
@@ -406,7 +406,7 @@ void prop_modulo(fuzz_state& s, long iters) {
                     continue; // possible if hi <= 0 and zero is in range
                 auto         r        = mod(a, b, round_toward_zero);
                 std::int64_t expected = to<std::int64_t>(a) % to<std::int64_t>(b);
-                // mod returns a plain inside when B's grid excludes zero, else expected.
+                // mod returns a plain num when B's grid excludes zero, else expected.
                 if constexpr (is_expected_v<decltype(r)>) {
                     FUZZ_REQUIRE(s, r.has_value());
                     FUZZ_REQUIRE(s, *r == expected);
@@ -424,7 +424,7 @@ void prop_modulo(fuzz_state& s, long iters) {
                 } while (b == 0);
                 auto         r        = mod(a, b, round_toward_zero);
                 std::int64_t expected = to<std::int64_t>(a) % to<std::int64_t>(b);
-                // mod returns a plain inside when B's grid excludes zero, else expected.
+                // mod returns a plain num when B's grid excludes zero, else expected.
                 if constexpr (is_expected_v<decltype(r)>) {
                     FUZZ_REQUIRE(s, r.has_value());
                     FUZZ_REQUIRE(s, *r == expected);
@@ -526,14 +526,14 @@ error error_of(const R& r) {
 }
 
 // (Removed: prop_compound_int64_overflow — it forced add/sub/mul_overflow by
-// hitting a checked inside with a raw int64 extreme RHS. Raw compound assigns are
+// hitting a checked num with a raw int64 extreme RHS. Raw compound assigns are
 // gone, and a range-bounded operand can't overflow int64, so the path is moot.)
 
 template <num_like B>
 void prop_compound_div_mod_zero(fuzz_state& s, long iters) {
-    // `b /= zero` (an inside holding 0) takes the compound op's zero guard →
+    // `b /= zero` (a num holding 0) takes the compound op's zero guard →
     // report → throws division_by_zero. (Raw `b /= 0` is ill-formed; the
-    // num_like `%= zero-inside` path needs a rounding integer divisor and is
+    // num_like `%= zero-num` path needs a rounding integer divisor and is
     // covered for rounding bounds in test_compound_assign.)
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop = "compound_div_zero";
@@ -733,7 +733,7 @@ void prop_interval_eq(fuzz_state& s) {
 
 void prop_expected_throws(fuzz_state& s) {
     // A fallible result holding an error throws std::bad_expected_access from
-    // .value() (std::expected's own); an inside does not store it.
+    // .value() (std::expected's own); a num does not store it.
     s.current_prop        = "expected_throws";
     s.iter                = 0;
     using B               = id<"[0..100]">;
@@ -750,7 +750,7 @@ void prop_expected_throws(fuzz_state& s) {
     FUZZ_REQUIRE(s, got_throw);
     FUZZ_REQUIRE(s, !what.empty());
 
-    // No inside stores an expected; try_make passes its error on.
+    // No num stores an expected; try_make passes its error on.
     using Q = std::remove_cvref_t<decltype(*(B{7} / B{1}))>;
     static_assert(!std::is_constructible_v<Q, decltype(B{7} / B{0})>);
     FUZZ_REQUIRE(s, Q::try_make(B{7} / B{0}).error() == error::division_by_zero);

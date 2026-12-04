@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Tour: insides in generic code — common_type, numeric_limits and hash.
+// Tour: nums in generic code — common_type, numeric_limits and hash.
 #include <q/id.hpp>
 
 #include <algorithm>

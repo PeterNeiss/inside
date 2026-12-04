@@ -157,7 +157,7 @@ one `error` checked after the loop, or an accumulator type with `clamp`. A
 | a named output that can miss: `mul<Out>`, `sum<T>`, `exact_cast<T>`, `f<Out>(x)`, `value_cast` | the returned `std::expected` |
 | a precondition: a cursor past its end, a raw read off the grid | the error handler, which prints and aborts by default |
 
-An inside never stores a `std::expected`: check it and store `*e`, or pass it
+A num never stores a `std::expected`: check it and store `*e`, or pass it
 to `T::try_make(e)`, which passes the error on.
 
 ## Details

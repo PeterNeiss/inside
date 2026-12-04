@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Deterministic perf workload for the cachegrind instruction-count gate
-// (tests/check_perf.py). It runs a fixed amount of representative inside
+// (tests/check_perf.py). It runs a fixed amount of representative num
 // arithmetic and prints a checksum; check_perf.py runs it under
 // `valgrind --tool=cachegrind` and compares the total retired-instruction count
 // (Ir) against tests/perf_baseline.json within a tolerance. Instruction counts

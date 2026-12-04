@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-# Builds each paper's HTML (inside.html, quantity.html, math.html) from its
+# Builds each paper's HTML (num.html, quantity.html, math.html) from its
 # Markdown with mpark/wg21, cloned on first use at a pinned commit (wg21/ is
 # gitignored; it downloads its own pinned pandoc).
 #

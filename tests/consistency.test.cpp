@@ -111,7 +111,7 @@ TEST(ConsistencyTest, wrap_then_round_stays_on_the_grid) {
     EXPECT_EQ(rational{F{-0.7}}, rational{8.0});
 }
 
-// An inside source with off-integer values wraps after rounding by the target's
+// A num source with off-integer values wraps after rounding by the target's
 // policy, exactly like the same value given as a rational.
 TEST(ConsistencyTest, num_source_wrap_rounds_first) {
     using L = id<"[0..10] wrap|round_half_away">;
@@ -148,7 +148,7 @@ TEST(ConsistencyTest, math_output_deduces_its_storage) {
     EXPECT_EQ(rational{math::abs(B8{-128})}, frac(128));
 }
 
-// A dyadic inside compared with an inside whose values are not exact in
+// A dyadic num compared with a num whose values are not exact in
 // double compares exactly, not after rounding the other side to double.
 TEST(ConsistencyTest, dyadic_vs_exact_comparison_is_exact) {
     using F = id<"[0..2] 1/2">;
@@ -239,7 +239,7 @@ TEST(ConsistencyTest, zero_divisor_handling_agrees) {
 
 // unsafe is the one opt-out of the runtime checks, and it wins over checked
 // (the default policy's own bit), so a per-call with<unsafe>() opts a
-// default inside out.
+// default num out.
 TEST(ConsistencyTest, unsafe_is_the_one_opt_out_and_wins_over_checked) {
     static_assert(detail::is_checked(checked) && detail::is_checked(clamp | round_half_away) &&
                   !detail::is_checked(unsafe));
@@ -321,7 +321,7 @@ TEST(ConsistencyTest, results_keep_the_shared_policy) {
     static_assert(policy_of<std::common_type_t<decltype(a), id<"[0..20] round_floor">>> == round_floor);
 }
 
-// An inside with a rational would leave the grid (operator rational() and
+// A num with a rational would leave the grid (operator rational() and
 // rational arithmetic): deleted, compound assignment too. A point keeps the
 // grid.
 template <class A, class B>
@@ -452,7 +452,7 @@ TEST(ConsistencyTest, rounding_runs_before_the_range_check) {
     EXPECT_EQ(rational{bin{9.55}}, frac(9));          // double source
     EXPECT_EQ(rational{bin{frac(191, 20)}}, frac(9)); // rational source
     using ms = id<"[0..100] 1/10 round_half_away">;
-    EXPECT_EQ(rational{test::store<bin>(ms{95.5} / 10_q)}, frac(9));     // inside source
+    EXPECT_EQ(rational{test::store<bin>(ms{95.5} / 10_q)}, frac(9));     // num source
     EXPECT_EQ(bin::try_make(10.0).error(), error::overflow);             // floors to 10: outside
 
     using db = id<"[-24..12] 1/2 round_half_away">;
@@ -491,7 +491,7 @@ TEST(ConsistencyTest, predicates_round_before_the_range_check) {
     EXPECT_FALSE(conversion_rounds<strict>(9.5));
 }
 
-// A point inside's value is its type: its raw is empty (1 byte standalone, 0 as
+// A point num's value is its type: its raw is empty (1 byte standalone, 0 as
 // a [[no_unique_address]] member), and an integer point is integer-stored, so
 // `%` and rounding `/` with a literal take the native integer paths.
 namespace {
@@ -630,7 +630,7 @@ TEST(ConsistencyTest, hull_with_a_point_keeps_the_lattice) {
     EXPECT_EQ(rational{two}, frac(5));
 }
 
-// Clamping an inside into a continuous target stores the exact endpoint.
+// Clamping a num into a continuous target stores the exact endpoint.
 TEST(ConsistencyTest, clamp_into_continuous_stores_the_endpoint) {
     id<"[1/2..21/2] <2> clamp"> c{frac(1, 2)};
     c = id<"[0..20]">{15};

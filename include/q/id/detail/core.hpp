@@ -46,7 +46,7 @@ namespace q
     {
       return nearest_float<T>(exact_of(x));
     }
-    // Selects inside's raw constructor (from_raw).
+    // Selects num's raw constructor (from_raw).
     struct raw_tag {};
 
     // What *t yields for a cursor on G: G without its end point and no cursor, a value of T,
@@ -69,7 +69,7 @@ namespace q
       && !(upper_of<B> > grid_number{std::numeric_limits<T>::max()});
 
     // The number a type steps over in cursor<T>, values<T> and end(t):
-    // an inside itself, or a quantity's number (units specializes it);
+    // a num itself, or a quantity's number (units specializes it);
     // rebind<N> wraps a number N back into the type's kind, and make(n) is that value.
     template <class T>
     struct stepping {};
@@ -105,9 +105,9 @@ namespace q
       return b;
     }
 
-    // The grids of the counts and exact parts an inside reports at run time, as insides:
+    // The grids of the counts and exact parts a num reports at run time, as nums:
     // a grid number past 64 bits exists only at compile time,
-    // an inside holds any value of its grid in a raw sized from it.
+    // a num holds any value of its grid in a raw sized from it.
     // index_grid: the notch indices 0 … step_count (a point's is the point 0).
     consteval grid index_grid(const grid& g)
     {
@@ -148,7 +148,7 @@ namespace q
     inline constexpr bool raw_holds_value =
       integer_value_storage<I> || (index_storage<I> && !point_storage<I> && lower_of<I> == 0 && notch_of<I> == 1);
 
-    // The inside of N (a notch-1 integer grid) that holds the integer n, which the caller proves lies in N:
+    // The num of N (a notch-1 integer grid) that holds the integer n, which the caller proves lies in N:
     // n itself on a value raw, n − Lower on an index raw. (Every caller returns a point result itself.)
     template <num_like N, typename I>
     constexpr N integer_num(const I& n) noexcept
@@ -166,7 +166,7 @@ namespace q
                            unsafe);
     }
 
-    // stored<T>(v): v stored into the inside T under T's policy, past the constructors' gate:
+    // stored<T>(v): v stored into the num T under T's policy, past the constructors' gate:
     // the library's own store of a value whose fit it knows by other means
     // (a math result on its output grid, an index within range, raw memory read by an accessor).
     // A failure goes to T's policy, the error handler, as a precondition.
@@ -179,14 +179,14 @@ namespace q
     }
   } // namespace detail
 
-  // inside
+  // num
   namespace detail
   {
-    // Where an inside keeps its raw.
+    // Where a num keeps its raw.
     // A point (5_q, 0.1_q) holds its value in its type and stores nothing,
     // so its empty raw can sit in a public base:
     // that makes a point inside a structural type, a template argument (unit<"ftm", 1.8288_q * si::metre>).
-    // Every other inside keeps its raw private.
+    // Every other num keeps its raw private.
     template <class R>
     struct public_raw
     {
@@ -245,7 +245,7 @@ namespace q
     // raw(): the access escape hatch, symmetric with from_raw.
     // The read overload works under every policy (read-only C interop: &std::as_const(b).raw()).
     // The mutable overload is gated to unsafe:
-    // only an inside that has opted out of every check can honestly hand out a writable storage handle;
+    // only a num that has opted out of every check can honestly hand out a writable storage handle;
     // writing an out-of-range raw elsewhere would make conversions lie, so it is a compile error.
     [[nodiscard]] constexpr const raw_type& raw() const noexcept { return Raw; }
     [[nodiscard]] constexpr raw_type& raw() noexcept
@@ -254,8 +254,8 @@ namespace q
       return Raw;
     }
 
-    // A default-constructed inside is 0, or Lower on a grid without 0:
-    // a value of the grid, as every other inside holds.
+    // A default-constructed num is 0, or Lower on a grid without 0:
+    // a value of the grid, as every other num holds.
     constexpr id()
       requires(!has_flag(P, detail::cursor_marker))
       : holder{detail::default_raw<id>} {}
@@ -290,7 +290,7 @@ namespace q
     // A plain number they cannot prove (an int past the interval, a double, a rational) must be a constant:
     // the store is checked while compiling, and a run-time value does not compile;
     // store it with try_make, a policy with an error&, clamp, wrap or unsafe.
-    // An inside they cannot prove is deleted below (LIBQ_WHY_unproven).
+    // A num they cannot prove is deleted below (LIBQ_WHY_unproven).
     template <detail::numeric A>
       requires num_assignable<id, A, P> && detail::store_proven<id, A, P>
     constexpr id(A value) : holder{detail::default_raw<id>}
@@ -312,7 +312,7 @@ namespace q
     // One-shot policy: a flag or make_policy<F>(ec) for this store.
     // Its rounding mode replaces the type's and its clamp or wrap the type's range handling
     // (detail::override_flags): T{v, clamp | round_ceil} saturates and rounds up whatever T declares.
-    // The store runs on detail::twin_with<id, Pol>. If it reports an error (ec mode), the inside keeps its default
+    // The store runs on detail::twin_with<id, Pol>. If it reports an error (ec mode), the num keeps its default
     // value.
     template <detail::numeric A, detail::one_shot_policy Pol>
       requires detail::assignable_with<id, A, Pol> && detail::store_proven_with<id, A, Pol>
@@ -333,11 +333,11 @@ namespace q
                                "make_policy<F>(ec), or unsafe");
 
     // No error-code constructor:
-    // a construction that can fail is try_make(value), which returns expected<inside, error>.
-    // This overload only turns inside x(value, ec) into a readable error
+    // a construction that can fail is try_make(value), which returns expected<num, error>.
+    // This overload only turns id x(value, ec) into a readable error
     // (an error& would otherwise bind the Pol&& constructor above).
     template <detail::numeric A>
-    id(A, error&) = delete ("inside(value, error&) was removed: use `auto r = B::try_make(value);` "
+    id(A, error&) = delete ("id(value, error&) was removed: use `auto r = B::try_make(value);` "
                                 "(expected<B, error>), or `b.on_error(ec) = value` to assign with an error code");
 
     // A std::expected is never stored implicitly:
@@ -452,12 +452,12 @@ namespace q
       return id{detail::raw_tag{}, r};
     }
     // (Unchecked, so it says so.
-    // An inside is no raw either: an index would convert to its value and be read as one.)
+    // A num is no raw either: an index would convert to its value and be read as one.)
     template <class X>
     static id from_raw(const X&) = delete ("from_raw is unchecked and says so: T::from_raw(r, unsafe) for a raw r "
-                                               "(x.raw() of an inside x); to store a value, T{v} or T::try_make(v)");
+                                               "(x.raw() of a num x); to store a value, T{v} or T::try_make(v)");
     template <num_like X>
-    static id from_raw(const X&, decltype(unsafe)) = delete ("from_raw takes a raw, not an inside: pass its raw "
+    static id from_raw(const X&, decltype(unsafe)) = delete ("from_raw takes a raw, not a num: pass its raw "
                                                                  "(T::from_raw(x.raw(), unsafe)), or store it (T{x})");
 
     // Conversions:
@@ -468,7 +468,7 @@ namespace q
     // - to<T>(b): the free-function form, for generic code.
     // No implicit integer conversion:
     // it would narrow silently into a smaller builtin (int i = b;, unsigned char c = b;), the range escaping the type.
-    // The exception is an index, an inside whose every value is a non-negative integer
+    // The exception is an index, a num whose every value is a non-negative integer
     // (id<"[0..479]">, id<"[3..11]">): it converts to each builtin integer that holds its whole grid,
     // which is what std::mdspan, std::array, std::span, std::vector and builtin arrays ask of an index
     // (m[i, j], a[i]).
@@ -655,7 +655,7 @@ namespace q
   public:
     // numerator(), denominator(): the exact value in lowest terms
     // (the sign on the numerator, the denominator positive),
-    // each an inside on the integers that holds every such part of this grid's values
+    // each a num on the integers that holds every such part of this grid's values
     // (numerator_grid, denominator_grid): 3 and 16 for 0.1875 on {{0, 1}, per<16>}.
     // On an integer lattice the numerator is the value and the denominator the point 1.
     // Read a builtin with .to<T>().
@@ -708,14 +708,14 @@ namespace q
 #undef LIBQ_WHY_step_of
 
   private:
-    // Lower + i·Notch, exactly, as an inside (a point counts in steps of 1, so only index 0 lands on it).
+    // Lower + i·Notch, exactly, as a num (a point counts in steps of 1, so only index 0 lands on it).
     template <num_like I>
     static constexpr auto step_value(const I& i)
     {
       constexpr grid_number unit_value{G.Notch != 0 ? G.Notch : grid_number{1}};
       return detail::point_v<G.Lower> + i * detail::point_v<unit_value>;
     }
-    // A builtin index as the inside on its type's range.
+    // A builtin index as the num on its type's range.
     template <std::integral T>
     static constexpr auto as_step_num(T n)
     {
@@ -724,7 +724,7 @@ namespace q
 
   public:
     // from_step(i): the value with notch index i, Lower + i·Notch, step()'s inverse.
-    // i is an inside on the integers (or a builtin integer).
+    // i is a num on the integers (or a builtin integer).
     // Plain when every value of i is an index of T (0 … step_count_of<T>), a raw copy;
     // else a store checked by T's policy, or by a one-shot policy
     // (clamp saturates at the ends, wrap folds onto the indices).
@@ -757,7 +757,7 @@ namespace q
           [&](id& r, auto&& ec_pol) { r = id{step_value(i), ec_pol}; });
     }
 #define LIBQ_WHY_from_index \
-  "libq: from_step(i) takes a notch index - an inside on the integers (step_t<T>, 3_q) or a builtin integer"
+  "libq: from_step(i) takes a notch index - a num on the integers (step_t<T>, 3_q) or a builtin integer"
     template <num_like I>
       requires(!detail::integer_lattice<I>)
     static id from_step(const I&) = delete (LIBQ_WHY_from_index);
@@ -1063,8 +1063,8 @@ namespace q
 
   public:
     // A rational has no grid, like an int or a double:
-    // a compound assign takes an inside (x += 0.5_q, x += "1/3"_q), as the binary operators do
-    // (arithmetic.hpp deletes inside ⋈ rational the same way).
+    // a compound assign takes a num (x += 0.5_q, x += "1/3"_q), as the binary operators do
+    // (arithmetic.hpp deletes num ⋈ rational the same way).
 #define LIBQ_NO_RATIONAL_ASSIGN(op)                         \
   template <std::same_as<detail::rational> A>               \
   id& operator op(const A&) = delete (LIBQ_WHY_rational);
@@ -1146,7 +1146,7 @@ namespace q
     id& operator%=(const R&) = delete (LIBQ_WHY_zero);
 #undef LIBQ_WHY_zero
 
-    // ++ and -- move one notch: they add the point inside of ±Notch through the num_like +=
+    // ++ and -- move one notch: they add the point num of ±Notch through the num_like +=
     // (which has the raw-level integer fast path) instead of the rational round-trip
     // (~30× the instructions on an integer grid).
     // On a notch-1 grid that is ±1; on a cursor, one step.
@@ -1369,7 +1369,7 @@ namespace q
     return detail::parse_wide<B, detail::none, true>(first, last);
   }
 
-  // step_t<T>, step_count_of<T>: a grid's counts as insides, for run time
+  // step_t<T>, step_count_of<T>: a grid's counts as nums, for run time
   // (a grid number past 64 bits exists only at compile time).
   // - step_t<T>: id<key{grid{0, step_count}}>, what t.step() returns and T::from_step(i) takes back,
   //   with the same raw type as T's index.
@@ -1427,11 +1427,11 @@ namespace q
 } // namespace q
 
 // A cursor is a bidirectional iterator: it steps by ++/--, *t reads its value, and end(t) is its sentinel.
-// Not random access: t - u is arithmetic, an inside, not a distance.
-// Plain insides get no traits, so they stay numbers.
+// Not random access: t - u is arithmetic, a num, not a distance.
+// Plain nums get no traits, so they stay numbers.
 namespace q::detail
 {
-  // A cursor's key: an inside key whose policy carries the cursor's mark.
+  // A cursor's key: a num key whose policy carries the cursor's mark.
   template <key K>
   concept cursor_key = num_key<K> && has_flag(key_policy<K>, cursor_marker);
 } // namespace q::detail

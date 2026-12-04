@@ -16,7 +16,7 @@
 #include <optional>
 #include <utility>
 
-// Exact values of insides the 64-bit paths cannot hold: a wide index raw (more than 2^64 slots),
+// Exact values of nums the 64-bit paths cannot hold: a wide index raw (more than 2^64 slots),
 // or grid numbers past 64 bits.
 // On an anchored grid Lower/Notch is an integer m (slot_base), so a value is its value index J = m + raw times
 // Notch, exactly; an unanchored grid counts in its value unit gcd(Notch, Lower) instead.
@@ -129,7 +129,7 @@ namespace q::detail
     }
   }();
 
-  // The limbs for exact computations on values of the given insides.
+  // The limbs for exact computations on values of the given nums.
   template <num_like... Bs>
   inline constexpr std::size_t exact_limbs = []
   {
@@ -756,7 +756,7 @@ namespace q::detail
   // x's value in Units, an integer: the unit divides x's notch and Lower, or x's value for a point.
   // W holds every value involved, or is the wrapping work type (wrap_work_t), where they count modulo 2^bits:
   // a constant of the grids enters as truncate_to<W>, the exact value when it fits and its residue when it does
-  // not (a point 2^99 plus an inside on [0, 9]: the sum's index is exact however the terms wrapped).
+  // not (a point 2^99 plus a num on [0, 9]: the sum's index is exact however the terms wrapped).
   template <typename W, grid_number Unit, num_like X>
   constexpr W value_in_units(const X& x) noexcept
   {

@@ -1,6 +1,6 @@
 # Math
 
-`<q/math.hpp>` has the functions of `<cmath>` for insides, in
+`<q/math.hpp>` has the functions of `<cmath>` for nums, in
 `q::math`. Each result is the **correctly rounded** point of its
 output grid, so it is the same on every platform, at compile time and
 without an FPU.
@@ -72,7 +72,7 @@ name rounds by the input's mode, else to nearest.
 ## Counting
 
 `factorial`, `binomial`, `falling_factorial` (the k-permutations),
-`rising_factorial` and `multinomial` take counts: insides on the integers
+`rising_factorial` and `multinomial` take counts: nums on the integers
 from 0, of any size (`binomial` of an n past 2⁶⁴ and a small k works). Their
 results are exact, and each result type is the range the inputs can produce,
 worked out while compiling:
@@ -115,7 +115,7 @@ depends on the *value*, and returns a `std::expected`:
 | `pow` | the base's grid holds 0 and the exponent's a negative: 0 to a negative power |
 | `fmod` | the divisor's grid holds 0 |
 
-Everything else returns a plain inside. A named output (`fn<Out>`) is plain
+Everything else returns a plain num. A named output (`fn<Out>`) is plain
 where `Out`'s range holds the function's range over the input grid, or `Out`
 clamps or wraps; otherwise the call returns `std::expected<Out, error>`, whose
 error is `overflow` for a result past `Out` (the value is rounded once, onto
@@ -154,22 +154,22 @@ in every form above:
 |---|---|---|
 | `abs`, `floor`, `ceil`, `round`, `trunc` | any quantity | the same unit |
 | `sqrt`, `cbrt` | a unit with that root | the root of the unit: m² → m |
-| `sin`, `cos`, `tan` | an angle in rad, or in degrees or any unit with a factor of π, reduced exactly (`tan`: into a named `C`) | a plain inside |
+| `sin`, `cos`, `tan` | an angle in rad, or in degrees or any unit with a factor of π, reduced exactly (`tan`: into a named `C`) | a plain num |
 | `asin`, `acos`, `atan` | a dimensionless quantity | rad, or straight into degrees (a named quantity in a unit with a factor of π), rounded once |
 | `atan2(y, x)`, `hypot(x, y)`, `gcd(x, y)`, `lcm(x, y)` | two quantities of one dimension | rad (or degrees, as `asin`); their common unit |
-| `exp`, `exp2`, `log`, …, `atanh`, `pow_base<B>`, `pow` | dimensionless quantities | a plain inside |
+| `exp`, `exp2`, `log`, …, `atanh`, `pow_base<B>`, `pow` | dimensionless quantities | a plain num |
 | `exp` | a multivector, or a quantity of one blade, whose non-scalar parts anticommute | a multivector: each part rounded once |
 | `value_cast<si::radian, Out>(q)` | an angle in degrees or turns | rad, rounded once |
 
-`fn<L>(q)`, with `L` an inside, names only the result's number: the unit
+`fn<L>(q)`, with `L` a num, names only the result's number: the unit
 follows (`math::sqrt<L>(area)` is a length on `L`). `fn<Q>(q)` names the
 whole quantity, whose unit must be the result's; for `asin`, `acos`, `atan`
 and `atan2` it may also be degrees or turns, and the angle rounds once in
 that unit: `math::atan2<bearing>(east, north)` with `bearing` a quantity in
 °. Where `Q` may not hold every angle the result is an `expected`, as is
 `tan<C>` of degrees where `C` may not hold the tangent over the angle's grid
-(a grid that holds 90° does not compile). Of a plain inside, `asin`, `acos`
-and `atan` give a plain inside, as in `<cmath>`.
+(a grid that holds 90° does not compile). Of a plain num, `asin`, `acos`
+and `atan` give a plain num, as in `<cmath>`.
 
 A level in dB converts to a gain with
 `math::pow_base<10, gain_t>(level / (20_q * dB))`

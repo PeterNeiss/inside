@@ -1,6 +1,6 @@
 # mdspan
 
-`std::mdspan` holds insides and quantities as it holds any element. Two
+`std::mdspan` holds nums and quantities as it holds any element. Two
 opt-in headers add what the element type alone cannot give:
 
 - `<q/id/mdspan.hpp>`: extents from index types, views of
@@ -14,7 +14,7 @@ points in Q1.14 and computes Fibonacci numbers by matrix powers.
 
 ## Indices that prove themselves
 
-A `std::mdspan` takes an inside on non-negative integers as an
+A `std::mdspan` takes a num on non-negative integers as an
 [index](../guide/conversions.md#indices), as it is: there is no span type of
 the library's own. The index converts to its value, and its type is the proof
 of the bounds. `extents_of`
@@ -23,7 +23,7 @@ turns index types into extents, so the two agree by construction:
 ```cpp
 namespace q::units { inline constexpr auto DN = base_unit<"DN", "pixel_value">; }   // a raw pixel value
 using pixel = id<"[0..255] [DN]">;                           // an element may be a quantity…
-using row   = id<"[0..479]">;                                // … an index is a plain inside
+using row   = id<"[0..479]">;                                // … an index is a plain num
 using col   = id<"[0..639]">;
 std::vector<pixel> data(480 * 640);
 std::mdspan<pixel, extents_of<row, col>> img{data.data()};   // extents 480 × 640
@@ -138,7 +138,7 @@ auto d = dot(std::mdspan{a.data(), std::extents<std::size_t, 4>{}},
 ```
 
 The names follow `std::linalg`, whose algorithms accumulate in the element
-type; an inside's sums widen instead. Extents that differ are a compile error
+type; a num's sums widen instead. Extents that differ are a compile error
 where they are static, else `error::domain_error`. `transform_into` is not
 `transform`, which argument-dependent lookup would confuse with
 `std::transform(first, last, out, f)`.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Units: dimensions, units, conversions, kinds, the API, inside's algorithms
+// Units: dimensions, units, conversions, kinds, the API, num's algorithms
 // on quantities, math on quantities, and the physical constants.
 
 #include <q/units.hpp>
@@ -73,7 +73,7 @@ TEST(UnitsTest, numbers_name_their_unit) {
     using metres = id<"[0..5000] [m]">;
     const metres a{42, si::metre};
     EXPECT_TRUE(a == 42_q * si::metre);
-    // An inside in another unit of the quantity converts exactly; a policy for
+    // A num in another unit of the quantity converts exactly; a policy for
     // the one store, and the spec[unit] form.
     const metres b{id<"[0..4]">{2}, si::kilo(si::metre)};
     EXPECT_TRUE(b == 2000_q * si::metre);
@@ -129,7 +129,7 @@ TEST(UnitsTest, products_and_quotients) {
     const auto                                  v = d / t; // 1 ≤ t: no zero divisor, a plain value
     EXPECT_EQ(rational{v.numerical_value_in(si::metre / si::second)}, rational(21, 2));
     EXPECT_EQ(to_string(v), "10.5 m/s");
-    // A divisor whose grid holds 0: inside's expected.
+    // A divisor whose grid holds 0: num's expected.
     const id<"[0..10] [s]"> t0{0, si::second};
     const auto                                  e = d / t0;
     static_assert(q::detail::is_expected_v<std::remove_cvref_t<decltype(e)>>);
@@ -154,7 +154,7 @@ TEST(UnitsTest, dimensionless_quantities_are_numbers) {
     const auto           ratio = (3_q * km) / (2_q * si::metre);
     const id<"[1500]"> n     = ratio;
     EXPECT_EQ(n, 1500);
-    // Into a grid that must round: explicit, through that inside's constructor.
+    // Into a grid that must round: explicit, through that num's constructor.
     const auto x =
         *id<"[0..10] 1/10 round_half_away">::try_make((a / b * "1/3"_q).numerical_value_in(one));
     EXPECT_EQ(rational{x}, rational(12, 10));
@@ -325,7 +325,7 @@ TEST(UnitsTest, points_from_a_number_and_their_unit) {
     EXPECT_TRUE(t[1] < t[0]);
     const celsius hot{80, si::degree_Celsius, clamp}; // a one-shot policy, as for a quantity
     EXPECT_EQ(to_string(hot), "60 ℃");
-    // Run-time numbers, as an inside takes them: an int under clamp, a double (maybe NaN) with a channel.
+    // Run-time numbers, as a num takes them: an int under clamp, a double (maybe NaN) with a channel.
     volatile int    whole   = 90;
     volatile double reading = 70.2;
     error           ec{};
@@ -531,7 +531,7 @@ TEST(UnitsApiTest, quantities_compare_with_compatible_quantities_and_number_like
     using celsius_q  = id<"[0..10] [deg_C]">;
     using celsius_pt = decltype(point<si::degree_Celsius>(plain{}));
     using kelvin_pt  = decltype(point<si::kelvin>(id<"[0..400]">{}));
-    // Only a plain inside compares with a standard integer (a double is rejected by design).
+    // Only a plain num compares with a standard integer (a double is rejected by design).
     static_assert(can_compare<plain, int> && cannot_compare<plain, double>);
     // A quantity compares with a quantity of its kind, in any unit.
     static_assert(can_compare<metres, kilometres>);
@@ -873,7 +873,7 @@ TEST(UnitsApiTest, adc_counts) {
 }
 } // namespace q::units::units_api_tests
 
-// inside's algorithms on quantities: policy hooks, ++/--, try_make,
+// num's algorithms on quantities: policy hooks, ++/--, try_make,
 // mul<C>/div<C>, add_all/mul_all/sum, parse, the conversion predicates,
 // the clamp constructor/the wrap constructor, dot/cross/lerp, and sin/cos of an angle in
 // a unit with a factor of π.
@@ -945,7 +945,7 @@ TEST(UnitsAlgorithmsTest, mul_and_div_onto_a_named_output_fold_the_unit_factor) 
     EXPECT_EQ(to_string(d), "0.021 km");
     // A plain factor, rounded once onto the cent.
     EXPECT_EQ(to_string(mul<usd_t>(10_q * HP, id<"[0..4] 1/16">{1.0625})), "10.63 HP");
-    // A dimensionless quotient into a plain inside: 95.5 ms / 10 ms floors to 9.
+    // A dimensionless quotient into a plain num: 95.5 ms / 10 ms floors to 9.
     const id<"[0..100] 1/10 [ms]"> lat{rational{955, 10}, ms};
     const auto                                      bin = div<id<"[0..9] clamp|round_floor">>(lat, 10_q * ms);
     EXPECT_EQ(bin, 9);
@@ -1060,7 +1060,7 @@ TEST(UnitsAlgorithmsTest, math_of_a_dimensionless_quantity_and_lifted_chains) {
     EXPECT_EQ(g, (gain_t{rational{32846, 65536}}));
     const auto d = math::log10<decade_t>(1_q * si::metre / (1_q * si::metre));
     EXPECT_EQ(d, 0);
-    // An expected quantity chains through +, *, as an expected inside does.
+    // An expected quantity chains through +, *, as an expected num does.
     const auto chained = 1_q * si::volt / id<"[0..4]">{0} * 2_q + si::volt;
     ASSERT_FALSE(chained);
     EXPECT_EQ(chained.error(), error::division_by_zero);
@@ -1118,7 +1118,7 @@ TEST(UnitsMathTest, roots_take_the_units_root) {
 TEST(UnitsMathTest, trigonometry_in_radians) {
     const id<"[-4..4] 1/1'000'000 [rad] round_half_away"> a{rational(1, 2), si::radian};
     EXPECT_EQ(rational{math::sin(a)}, rational(479426, 1'000'000)); // sin 0.5 = 0.4794255…
-    // Of a dimensionless quantity: an angle in radians (of a plain inside, a number).
+    // Of a dimensionless quantity: an angle in radians (of a plain num, a number).
     const auto t = math::atan(id<"[-1..1] 1/1000 [1] round_half_away">{1, one});
     EXPECT_EQ(to_string(t), "0.785 rad");
     EXPECT_EQ(to_string(math::atan(id<"[-1..1] 1/1000 round_half_away">{1})), "0.785");

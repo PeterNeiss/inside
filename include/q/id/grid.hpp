@@ -23,12 +23,12 @@ namespace q
   // an interval split into notch-sized steps (the notch must divide the interval; Notch == 0 allows every rational
   // in it), optionally with a MaxDenominator bound.
   // Its + - * / are the engine of compile-time result-grid inference:
-  // every inside operator computes its result grid here, so the result holds every reachable value.
+  // every num operator computes its result grid here, so the result holds every reachable value.
   // Also here: bounds (closed, half_open, open), max_denominator, and raw_for (the storage a grid deduces).
   // (grid_number, the type of a grid's limits, notch and bound: grid_rational.hpp.)
 
   // A grid corner: a number (int / float / rational / grid number),
-  // or anything that converts to the 64-bit rational, such as an inside (the grid number takes that one conversion).
+  // or anything that converts to the 64-bit rational, such as a num (the grid number takes that one conversion).
   namespace detail
   {
     template <typename T>
@@ -49,7 +49,7 @@ namespace q
   {
     // The largest fraction (numerator and denominator bits) a continuous grid's bound may size:
     // past it a bound would size fractions without limit along an expression chain, so it is dropped.
-    // The grid is then unbounded, and no inside has it (grid::validate): the operation that forms it is deleted.
+    // The grid is then unbounded, and no num has it (grid::validate): the operation that forms it is deleted.
     // Fixed, so that every translation unit forms the same types.
     inline constexpr int max_fraction_bits = 1024;
 
@@ -89,18 +89,18 @@ namespace q
     grid_number Upper;
     grid_number Notch;
     // A continuous grid's bound on its values' denominators;
-    // 0 is unbounded (any rational in range), which an inside does not take.
+    // 0 is unbounded (any rational in range), which a num does not take.
     // Always 0 on a notched or point grid, whose lattice already bounds them, so a value set has one grid.
     grid_number MaxDenominator{0};
 
     grid() = default;
     // Corner ctors accept any type convertible to `rational`:
-    // int/float/rational and any `inside` / `_q` point (via its implicit `operator rational()`),
-    // so an inside can be a grid corner.
+    // int/float/rational and any num / `_q` point (via its implicit `operator rational()`),
+    // so a num can be a grid corner.
     // They stay *templates* (deducing the corner type) on purpose:
     // a braced `{lo, hi}` can't deduce to a template parameter,
     // so the `grid{{lo,hi}, notch}` spelling unambiguously picks `grid(interval, rational)` below.
-    // The conversion is resolved at the call site, so grid.hpp needs no dependency on `inside`.
+    // The conversion is resolved at the call site, so grid.hpp needs no dependency on `id`.
     constexpr grid(detail::grid_number_like auto lower,
                    detail::grid_number_like auto upper,
                    detail::grid_number_like auto notch)
@@ -308,7 +308,7 @@ namespace q
 
     // Whether g's step count fits uint64: a builtin index (else g stores a wide one),
     // and that count as the builtin (0 when it does not fit).
-    // Internal: the public counts are step_count_of<T> and step_t<T>, insides of any size.
+    // Internal: the public counts are step_count_of<T> and step_t<T>, nums of any size.
     consteval bool max_index_representable(const grid& g)
     {
       return !(grid_int{std::numeric_limits<std::uint64_t>::max()} < g.step_count());
@@ -318,7 +318,7 @@ namespace q
       return max_index_representable(g) ? static_cast<std::uint64_t>(g.step_count()) : std::uint64_t{0};
     }
 
-    // Whether an inside on g exists (grid::validate): a lattice, a point, or a continuous grid with a bound.
+    // Whether a num on g exists (grid::validate): a lattice, a point, or a continuous grid with a bound.
     // An exact result whose fractions would pass 1024 bits (detail::max_fraction_bits) has none.
     constexpr bool bounded_grid(const grid& g) { return !continuous_grid(g) || g.MaxDenominator != 0; }
 
@@ -387,7 +387,7 @@ namespace q
     // Raw of a point grid (Lower == Upper): its value lives in the type, so the raw is empty.
     // It acts as index slot 0 (constructible from any index, converting to integer 0),
     // so the index-storage decode (Lower + raw·Notch) yields the point's value without special cases.
-    // Declared [[no_unique_address]] in inside,
+    // Declared [[no_unique_address]] in id,
     // a point member of another struct (also marked [[no_unique_address]]) takes no space.
     struct point_slot
     {
@@ -554,7 +554,7 @@ namespace q
   } // namespace detail
 
   // operator+ - * /: templates on G = grid, so no conversion reaches them,
-  // and an inside (which converts to its point grid) never lands here when its own operator is constrained away.
+  // and a num (which converts to its point grid) never lands here when its own operator is constrained away.
   template <std::same_as<grid> G>
   [[nodiscard]] consteval grid operator+(const G& lhs, const G& rhs)
   {

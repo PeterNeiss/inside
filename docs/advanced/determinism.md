@@ -1,6 +1,6 @@
 # Determinism and reproducibility
 
-inside is built for results you can reproduce: the same inputs give the same
+libq is built for results you can reproduce: the same inputs give the same
 bits, across compilers, optimisation levels and machines. That matters for
 fuzzing corpora, record and replay, deterministic simulation, lockstep
 networking and regression baselines. This page says exactly what is guaranteed,
@@ -31,14 +31,14 @@ says what happens there, how rare it is, and how to certify a type pair.
 
 ## The integer and fraction core
 
-Every inside holds a fixed-width integer (an index or the value) or an exact
+Every num holds a fixed-width integer (an index or the value) or an exact
 fraction, and all of its arithmetic is integer or exact fraction arithmetic.
 There is no floating point on these paths, so nothing for a platform to round
 differently:
 
 - The widths are fixed: the 64-bit paths work in `std::int64_t` and `std::uint64_t`,
   and wide raws are arrays of 64-bit limbs.
-- A continuous inside stores a fraction of two 64-bit integers
+- A continuous num stores a fraction of two 64-bit integers
   (`id/detail/rational.hpp`), the library's own type. Its 64-bit steps on
   such raws are overflow-detecting (`id/detail/numbers.hpp`) and fall back to
   exact wide integers, or a grid bound proves they fit, so no step wraps.
@@ -52,10 +52,10 @@ rescales. Two builds on two architectures produce the same bits.
 
 ## Conversions to and from `double`
 
-A `double` stored into an inside is rounded exactly. On a grid whose values
+A `double` stored into a num is rounded exactly. On a grid whose values
 are doubles with a power-of-two notch, v / notch is exact and is rounded by
 the policy's mode (`detail::snap_double_index`, `grid.hpp`); on any other grid
-the `double` is first turned into its exact fraction. Reading an inside as a
+the `double` is first turned into its exact fraction. Reading a num as a
 `double` is one correctly rounded IEEE operation where the grid allows it
 (`detail::as_double`), else a decode of the fraction.
 
@@ -159,7 +159,7 @@ real programs, such as 2⁻¹⁴ coordinates, 1/4096 ratios and decibel steps.
   outputs by a fixed recipe, not through `std::uniform_int_distribution`,
   whose algorithm each standard library picks for itself. A seeded
   `std::mt19937_64` gives the same B on every standard library (pinned in `ranges.test.cpp` and `big_grids.test.cpp`).
-- **Hashing.** `std::hash<inside>` hashes its raw with `std::hash` of the
+- **Hashing.** `std::hash<num>` hashes its raw with `std::hash` of the
   raw's integers (and combines them for a fraction or wide raw), which each
   standard library defines for itself. Hash values, and so the iteration order of unordered containers, are
   stable within one standard library but not across them. Don't store them.

@@ -1,6 +1,6 @@
 # Getting started
 
-A short tour of the ideas behind `inside`, each with one example. It
+A short tour of the ideas behind `libq`, each with one example. It
 takes about ten minutes; the [guides](README.md#guides) take each idea further.
 
 ## Your first program
@@ -33,7 +33,7 @@ defining them, for headers that only pass them along.
 
 ## A number with a grid
 
-An `inside` is a number that carries its **grid**: a lower limit, an upper
+A num is a number that carries its **grid**: a lower limit, an upper
 limit and a step, the *notch*. All three are exact and known at compile time,
 and the value can never leave the grid.
 
@@ -62,7 +62,7 @@ auto t = a + 1_q;      // a plain 1 has no grid: write 1_q
 ```
 
 `a + 1` does not compile, because a plain `int` says nothing about its range.
-`1_q` is the number 1 as an inside of one point; `0.25_q` and `"2/3"_q` are
+`1_q` is the number 1 as a num of one point; `0.25_q` and `"2/3"_q` are
 exact fractions, and `std::cw<N>` is a number the code computes while compiling.
 
 Division is exact. When the divisor's grid cannot hold 0, the result is a plain
@@ -108,21 +108,21 @@ reports.
 
 ## Reading values out
 
-An inside does not turn into an `int` by itself. Name the type you want:
+A num does not turn into an `int` by itself. Name the type you want:
 
 | Write | Gives |
 |---|---|
 | `x.to<int>()` | an `int` when every value of the grid fits one (nothing is checked), else a `std::expected<int, error>` that fails if the value does not |
 | `x.to<double>()` | a `double`, rounded once |
-| `x.numerator()`, `x.denominator()` | the exact value as a fraction, two insides |
+| `x.numerator()`, `x.denominator()` | the exact value as a fraction, two nums |
 | `std::cout << x`, `std::format("{}", x)` | the exact value as text |
 
-An inside on non-negative integers is an index, and a container takes it as
+A num on non-negative integers is an index, and a container takes it as
 it is: `v[x]` ([Conversions](guide/conversions.md#indices)).
 
 ## Units
 
-`<q/units.hpp>` adds physical quantities. A quantity is an inside
+`<q/units.hpp>` adds physical quantities. A quantity is a num
 with a unit:
 
 ```cpp
@@ -153,7 +153,7 @@ points; see [Units](guide/units.md).
 ## Math
 
 `<q/math.hpp>` has `sin`, `cos`, `sqrt`, `exp`, `log` and the rest
-of `<cmath>`, on insides. Each result is the **correctly rounded** point of
+of `<cmath>`, on nums. Each result is the **correctly rounded** point of
 its output grid, and it is the same on every platform, at compile time and
 without an FPU. A result is rounded, so the input or the output must allow it:
 

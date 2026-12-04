@@ -65,7 +65,7 @@ void print(const char* scope) {
 } // namespace
 
 int main() {
-    print<^^q, false>("inside");
+    print<^^q, false>("num");
     print<^^q::math, false>("math");
     print<^^q, false>("units");
     print<^^q::formats, false>("formats");

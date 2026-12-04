@@ -33,7 +33,7 @@ namespace q
   {
     domain_error = 1, // an argument outside a function's mathematical domain
     division_by_zero, // a zero divisor
-    overflow,         // a value past its destination's range (an inside's interval, a native type, a rational's
+    overflow,         // a value past its destination's range (a num's interval, a native type, a rational's
                       // 64-bit fields)
     rounding_error,   // a value off the grid (between notches)
     not_finite,       // a non-finite double input (NaN, Inf)
@@ -69,7 +69,7 @@ namespace q
       case error::incompatible_unit:
         return "unit does not convert exactly to the quantity's";
     }
-    return "unknown inside error";
+    return "unknown libq error";
   }
 
 #if LIBQ_HAS_EXCEPTIONS

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Which raw an inside stores, always deduced from the grid:
+// Which raw a num stores, always deduced from the grid:
 // the smallest integer that numbers every point, native widths from <q/id/formats.hpp>,
 // and a fixed wire layout written with to<T>().
 
@@ -36,7 +36,7 @@ int main()
   static_assert(sizeof(half_steps) == 1 && sizeof(percentage) == 1 && sizeof(celsius) == 1
                 && sizeof(altitude) == 2);
   const celsius cold{-12, deg_C};
-  const auto    cold_number{cold.quantity_from_origin().numerical_value_in(deg_C)}; // the inside it stores
+  const auto    cold_number{cold.quantity_from_origin().numerical_value_in(deg_C)}; // the num it stores
   std::cout << to_string_debug(offset{242}) << "\n" << cold << ": " << to_string_debug(cold_number) << "\n";
   if (register_value{42}.raw() != 42 || offset{242}.raw() != 42 || cold_number.raw() != -12
       || half_steps{-4.5}.raw() != 1)
@@ -66,7 +66,7 @@ int main()
     std::uint16_t slot; // 0..65535
   };
   using slot = id<"[0..1000]">;
-  const packet p{slot{750}}; // an index-like inside converts to an integer that holds its grid
+  const packet p{slot{750}}; // an index-like num converts to an integer that holds its grid
   std::cout << "packet slot " << p.slot << "\n";
   if (p.slot != 750)
     return 1;

@@ -16,7 +16,7 @@ using namespace q;
 int main()
 {
   // int64 stops at 9223372036854775807. A [0, 2^100] grid does not.
-  using huge = inside<{0, 0x1p100}>;
+  using huge = num<{0, 0x1p100}>;
   constexpr huge a = 1e30;                    // the double 1e30, an integer, held exactly
 
   // a * a lives in [0, 2^200]: the product grid is computed at compile time,
@@ -27,7 +27,7 @@ int main()
   std::cout << "sizeof(a), sizeof(a * a) = " << sizeof(a) << ", " << sizeof(sq) << " bytes\n";
 
   // A notch of exactly 10^-30, which no double and no int64 ratio can hold.
-  using fine = inside<{{0, 1}, 1e-30_g}, round_half_away>;
+  using fine = num<{{0, 1}, 1e-30_g}, round_half_away>;
   fine third = just<1, 3>;                    // rounded once, onto the 1e-30 grid
   std::cout << "1/3 on a 1e-30 grid = " << third << "\n";
   return 0;

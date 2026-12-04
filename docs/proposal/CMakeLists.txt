@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 # The proposal's listings are regions of these programs: each is built and run
-# as a ctest, and listings_match checks that inside.md quotes them verbatim.
+# as a ctest, and listings_match checks that num.md quotes them verbatim.
 file(GLOB PROPOSAL_EXAMPLES CONFIGURE_DEPENDS examples/*.cpp)
 
 foreach(example_src ${PROPOSAL_EXAMPLES})

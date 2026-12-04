@@ -70,7 +70,7 @@ int main()
   if (heading != 290_q * si::degree)
     return 1;
 
-  // 3. Bounded loops: the index is an inside, so arr[i] is in range.
+  // 3. Bounded loops: the index is a num, so arr[i] is in range.
   const std::array arr{10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
   using arr_index = id<"[0..9]">; // arr takes it as it is
   std::cout << "from 5, wrapping:";

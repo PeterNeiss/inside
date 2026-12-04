@@ -78,7 +78,7 @@ TEST(RangeTest, num_range_fractional_notch_iterates_exact_values) {
     frac_grid             r;
     std::vector<rational> seen;
     for (auto b : r)
-        seen.push_back(b); // inside -> rational is implicit
+        seen.push_back(b); // num -> rational is implicit
     ASSERT_TRUE((seen == std::vector<rational>{0_r, 0.5_r, 1_r, 1.5_r, 2_r}));
 }
 
@@ -435,7 +435,7 @@ TEST(CursorTest, steps_and_ends) {
         const time_t_ x = *v; // (a cursor's value: without the end)
         EXPECT_EQ(static_cast<rational>(x), static_cast<rational>(v));
     }
-    // a cursor works where an inside does
+    // a cursor works where a num does
     using amp = id<"[0..64] 1/16384 round_half_away">;
     cur w     = 1_q;
     EXPECT_EQ((math::exp<amp>(w)), (math::exp<amp>(time_t_{1})));
@@ -487,7 +487,7 @@ static_assert(!std::sized_sentinel_for<cur, cur>);
 static_assert(std::same_as<std::iter_difference_t<cur>, std::int64_t>);
 static_assert(std::same_as<std::iter_value_t<cur>, id<"[-4..4] 1/4 round_half_away">>);
 static_assert(std::convertible_to<std::iter_value_t<cur>, time_t_>);
-// plain insides stay numbers, not iterators
+// plain nums stay numbers, not iterators
 static_assert(!std::weakly_incrementable<time_t_>);
 static_assert(!std::indirectly_readable<time_t_>);
 static_assert(!std::ranges::range<time_t_>);
@@ -531,7 +531,7 @@ using cell = q::id<"[0..100] 0.5">;
 using accum = q::id<"[0..1000] 0.5 clamp">;
 } // namespace
 
-// algo: ranges algorithms over vector<inside>
+// algo: ranges algorithms over vector<num>
 TEST(AlgoTest, algo_ranges_algorithms_over_vector_num) {
     std::vector<cell> v;
     v.resize(10);
@@ -638,7 +638,7 @@ TEST(AlgoTest, algo_classic_stl_algorithms) {
 }
 
 // q::min / max / midpoint over bounds
-TEST(AlgoTest, ins_min_max_midpoint_over_bounds) {
+TEST(AlgoTest, q_min_max_midpoint_over_bounds) {
     using pct = id<"[0..100]">;
     pct a{30}, b{70};
     ASSERT_EQ((q::min(a, b)), 30);
@@ -650,7 +650,7 @@ TEST(AlgoTest, ins_min_max_midpoint_over_bounds) {
     pct c{0}, d{1};
     ASSERT_EQ((rational{q::midpoint(c, d)}), (rational{1, 2})); // no rounding, no overflow
 
-    // ADL: unqualified call resolves to q::min for inside arguments.
+    // ADL: unqualified call resolves to q::min for num arguments.
     ASSERT_EQ((min(a, b)), 30);
 
     // Fractional grid.
@@ -661,10 +661,10 @@ TEST(AlgoTest, ins_min_max_midpoint_over_bounds) {
 }
 } // namespace algo_tests
 
-// Run-time values are insides, never grid numbers: a grid number past 64 bits
-// exists only at compile time, while an inside holds any value of its grid in
+// Run-time values are nums, never grid numbers: a grid number past 64 bits
+// exists only at compile time, while a num holds any value of its grid in
 // a raw sized from it. step(), from_step, step_t, step_count_of and the
-// numerator/denominator insides, on grids past 2^64 points and within them.
+// numerator/denominator nums, on grids past 2^64 points and within them.
 // The inputs pass through a volatile, so every computation runs at run time.
 namespace runtime_nums_tests {
 using namespace q;
@@ -842,7 +842,7 @@ TEST(RangeTest, num_range_wrapping_start) {
     ASSERT_EQ(last, 6);
 }
 
-// num_range over signed inside
+// num_range over signed num
 TEST(RangeTest, num_range_over_signed_num) {
     int          count = 0;
     std::int64_t first = 0, last = 0;

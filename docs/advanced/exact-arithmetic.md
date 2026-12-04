@@ -40,7 +40,7 @@ of both grids, with the gcd notch, under the same rule.
 
 ## Division
 
-`a / b` returns a plain inside when the divisor's grid excludes 0, and a
+`a / b` returns a plain num when the divisor's grid excludes 0, and a
 `std::expected<…, error>` when it holds 0. Which code runs is chosen at compile
 time from the operands' grids and the rounding mode of the call
 (`div(a, b, round_floor)`; `x /= b` on a type that rounds names that type's
@@ -74,7 +74,7 @@ Path C splits a divisor range that straddles 0 into its positive part
 ### When a quotient is plain
 
 A divisor grid that excludes 0 (`Lower > 0` or `Upper < 0`) gives a plain
-inside. No path can overflow: for x = p/a and y = r/b, x/y = p·b/(a·r), so
+num. No path can overflow: for x = p/a and y = r/b, x/y = p·b/(a·r), so
 the quotient's denominator is at most the dividend's largest denominator
 times the divisor's largest numerator. The result grid records that bound
 ([below](#bounded-continuous-grids)), and its fraction is sized for it, up to
@@ -149,7 +149,7 @@ deleted overloads, so a `requires` probe answers false.
 ## Compound assignment
 
 `x op= y` computes `x op y` exactly and stores the result back through `x`'s
-policy, so it rounds and checks once. The right-hand side is an inside
+policy, so it rounds and checks once. The right-hand side is a num
 (`x += 0.5_q`); a `double` and a `std::expected` are rejected (a builtin
 integer steps `+=`, `-=` and `*=`). A zero divisor in `/=` or `%=` goes to `on_error`, the `error&`
 or the handler like any failed store; under `unsafe` it is undefined.

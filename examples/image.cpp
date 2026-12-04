@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Images and fields with std::mdspan: indices that are insides prove every access within the extents,
+// Images and fields with std::mdspan: indices that are nums prove every access within the extents,
 // a clamp index pads the edges of a blur,
 // and a sensor's raw codes are viewed as kelvin without copying.
 
@@ -25,7 +25,7 @@ namespace q::units
   inline constexpr auto DN = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
 } // namespace q::units
 
-// Pixel values are quantities in DN; the indices stay plain insides.
+// Pixel values are quantities in DN; the indices stay plain nums.
 using pixel  = id<"[0..255] [DN]">;
 using smooth = id<"[0..255] [DN] round_half_away">; // a blurred pixel: rounded once
 using row    = id<"[0..7] clamp">;                           // clamp: an index past an edge is the edge

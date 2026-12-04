@@ -41,7 +41,7 @@ using namespace q;
 using namespace q::formats;
 using namespace q::detail;
 
-// inside add
+// num add
 TEST(NumArithmeticTest, num_add) {
     using u8 = id<"[10..255]">;
     constexpr u8 a{16};
@@ -60,7 +60,7 @@ TEST(NumArithmeticTest, num_add) {
     static_assert(biggest == rational{std::numeric_limits<std::uint64_t>::max()});
 }
 
-// inside add: mixed notch with offset storage
+// num add: mixed notch with offset storage
 TEST(NumArithmeticTest, num_add_mixed_notch_with_offset_storage) {
     // Regression: the notch-offset add path must scale each operand's raw from
     // its own notch up to the result notch (lhs_widen = notch_of<L>/notch_of<result>).
@@ -83,7 +83,7 @@ TEST(NumArithmeticTest, num_add_mixed_notch_with_offset_storage) {
     ASSERT_EQ(frac.denominator(), 4);
 }
 
-// inside mul
+// num mul
 TEST(NumArithmeticTest, num_mul) {
     using r = id<"[10..255] 1">;
     constexpr r a{16};
@@ -109,7 +109,7 @@ TEST(NumArithmeticTest, num_mul) {
     ASSERT_EQ(g * d, -6);
 }
 
-// inside div: rational vs integer paths
+// num div: rational vs integer paths
 TEST(NumArithmeticTest, num_div_rational_vs_integer_paths) {
     {
         SCOPED_TRACE("default returns rational raw");
@@ -166,7 +166,7 @@ TEST(NumArithmeticTest, num_div_rational_vs_integer_paths) {
 
         constexpr off  a{300}, b{200};
         constexpr auto q = div(a, b, round_toward_zero);
-        // off's grid {200,300} excludes zero, so div returns a plain inside (no expected).
+        // off's grid {200,300} excludes zero, so div returns a plain num (no expected).
         static_assert(!(std::is_same_v<typename decltype(q)::raw_type, rational>));
         static_assert(q == 1);
     }
@@ -184,7 +184,7 @@ TEST(NumArithmeticTest, num_div_rational_vs_integer_paths) {
         using step5 = id<"[5..15] 5">;
         constexpr step5 a{15}, b{5};
         constexpr auto  q = div(a, b, round_toward_zero);
-        // {5,15} excludes zero → plain inside result.
+        // {5,15} excludes zero → plain num result.
         static_assert(q == 3);
     }
 
@@ -206,12 +206,12 @@ TEST(NumArithmeticTest, num_div_rational_vs_integer_paths) {
         constexpr pos   p{3};
         constexpr spanz s{2};
 
-        // Divisor proven nonzero at compile time → plain inside, no unwrap needed.
+        // Divisor proven nonzero at compile time → plain num, no unwrap needed.
         static_assert(num_like<decltype(a / p)>);
         static_assert(!(is_expected_v<decltype(a / p)>));
         static_assert(a / p == 14);
 
-        // Divisor whose grid contains zero → std::expected<inside, error>.
+        // Divisor whose grid contains zero → std::expected<num, error>.
         static_assert(is_expected_v<decltype(a / s)>);
         ASSERT_TRUE((a / s).has_value());
         ASSERT_EQ(*(a / s), 21);
@@ -238,7 +238,7 @@ TEST(NumArithmeticTest, num_div_rational_vs_integer_paths) {
     }
 }
 
-// inside modulo
+// num modulo
 TEST(NumArithmeticTest, num_modulo) {
     using ui = id<"[0..100] round_toward_zero">;
     constexpr ui a{17}, b{5};
@@ -262,7 +262,7 @@ TEST(NumArithmeticTest, num_modulo) {
     static_assert(*r == 2);
 }
 
-// inside expected ops propagate the error
+// num expected ops propagate the error
 TEST(NumArithmeticTest, num_expected_ops_propagate_error) {
     using u8 = id<"[1..255]">;
     constexpr u8 a{100}, b{10};
@@ -293,7 +293,7 @@ TEST(NumArithmeticTest, num_expected_ops_propagate_error) {
     static_assert(!((ex::none() / b).has_value()));
 }
 
-// inside rational-storage expected ops do not double-wrap
+// num rational-storage expected ops do not double-wrap
 TEST(NumArithmeticTest, num_rational_storage_expected_ops_do_not_double_wrap) {
     using frac   = id<"[-10..10] <100>">;
     frac f1      = (2_r / 3);
@@ -365,12 +365,12 @@ TEST(NumArithmeticTest, constexpr_arithmetic) {
     static_assert(sa * sb == -600);
 }
 
-// scalars need a grid to join inside arithmetic
+// scalars need a grid to join num arithmetic
 TEST(NumArithmeticTest, scalars_need_a_grid_to_join_num_arithmetic) {
     using bin_t = id<"[0..9]">;
     bin_t b{5};
 
-    // A literal given a grid (`_q` / `std::cw<N>`) widens like any other inside, so
+    // A literal given a grid (`_q` / `std::cw<N>`) widens like any other num, so
     // the result stays in the bounded world — no escape to rational/double.
     static_assert(num_like<decltype(b + 1_q)>);
     static_assert(num_like<decltype(2_q * b)>);
@@ -391,14 +391,14 @@ TEST(NumArithmeticTest, scalars_need_a_grid_to_join_num_arithmetic) {
     ASSERT_EQ(b, 6);
 }
 
-// exact scalar math stays in inside-space
+// exact scalar math stays in num-space
 TEST(NumArithmeticTest, exact_scalar_math_stays_in_num_space) {
     using rn = id<"[-100..100] 1/16 round_half_away">;
     rn a{0.5_r}; // 0.5
 
-    // The old mixed-mode `inside op rational` overloads are gone: a scalar joins
-    // inside arithmetic by wearing a grid (`_q` / `std::cw<V>`), and the result stays
-    // an inside — no escape into rational.
+    // The old mixed-mode `num op rational` overloads are gone: a scalar joins
+    // num arithmetic by wearing a grid (`_q` / `std::cw<V>`), and the result stays
+    // a num — no escape into rational.
     static_assert(num_like<decltype(a + 0.5_q)>);
     static_assert(num_like<decltype(a * 2_q)>);
 
@@ -417,7 +417,7 @@ TEST(NumArithmeticTest, exact_scalar_math_stays_in_num_space) {
 }
 
 // q::sum - bulk reduction with one deferred check
-TEST(NumArithmeticTest, ins_sum_bulk_reduction_with_one_deferred_check) {
+TEST(NumArithmeticTest, q_sum_bulk_reduction_with_one_deferred_check) {
     // Integer raws (fast path): matches the naive += total.
     using elem = id<"[0..200'000]">;
     std::vector<elem> v(1000);
@@ -475,7 +475,7 @@ TEST(NumArithmeticTest, ins_sum_bulk_reduction_with_one_deferred_check) {
     ASSERT_TRUE(q::sum<ntotal>(nv) == 5 * std::int64_t{0x7fff'fff0});
 }
 
-// Issue #7 closure (user decision 2026-06-12): `inside op raw-scalar` is the
+// Issue #7 closure (user decision 2026-06-12): `num op raw-scalar` is the
 // DESIGNED ban — `1_q` / `std::cw<V>` / `id<key{grid{lo,hi}}>::try_make(n)` are the API. Since
 // 2026-10-31 the guidance overloads are deleted (their reason is the fix), so
 // probes answer false like for every operation that cannot compile. An
@@ -507,7 +507,7 @@ TEST(NumArithmeticTest, scalar_operand_ban_guidance_overloads_pinned) {
     ASSERT_TRUE(b < 10);
 }
 
-// inside-space geometry helpers: dot / cross / lerp
+// num-space geometry helpers: dot / cross / lerp
 TEST(NumArithmeticTest, num_space_geometry_helpers_dot_cross_lerp) {
     using coord = id<"[-10..10]">;
 
@@ -522,7 +522,7 @@ TEST(NumArithmeticTest, num_space_geometry_helpers_dot_cross_lerp) {
     // Each result widens past either input grid — no overflow possible.
     static_assert(!std::same_as<decltype(coord{1} * coord{0} + coord{0} * coord{1}), coord>);
 
-    // lerp(a, b, t) = a + (b - a) * t, with t a [0, 1] fixed-point inside.
+    // lerp(a, b, t) = a + (b - a) * t, with t a [0, 1] fixed-point num.
     using val = id<"[0..10]">;
     using t_t = id<"[0..1] 1/4 round_half_away">;
     static_assert(lerp(val{2}, val{8}, t_t{0}) == 2);   // t = 0 -> a
@@ -537,7 +537,7 @@ TEST(NumArithmeticTest, num_space_geometry_helpers_dot_cross_lerp) {
 // this fills the gap: comparing and combining bounds whose grids differ in
 // Lower, Upper AND notch. Reconciling two different (Lower, Notch) encodings is
 // where off-by-one / sign / scaling bugs hide. The oracle is exact rational
-// arithmetic: each inside decodes to a rational, and the inside-level result must
+// arithmetic: each num decodes to a rational, and the num-level result must
 // equal the rational-level result exactly (+, −, × are lossless on the widened
 // result grid; comparison is order-exact).
 namespace cross_grid_tests {
@@ -564,7 +564,7 @@ void check_cross(const std::vector<double>& va, const std::vector<double>& vb) {
             const rational ar = static_cast<rational>(a);
             const rational br = static_cast<rational>(b);
 
-            // --- comparison: inside-level must match rational-level order ---
+            // --- comparison: num-level must match rational-level order ---
             if constexpr (requires { a <=> b; }) {
                 auto got = (a <=> b);
                 SCOPED_TRACE(::testing::Message() << "a=" << to_string(ar) << " b=" << to_string(br));
@@ -639,7 +639,7 @@ TEST(CrossGridTest, cross_grid_compare_arith_asymmetric_offsets_same_notch) {
 }
 
 // Explicit regression for the fractional-operand truncation bug: adding a
-// fractional notch-offset inside to a value-storage (integer) inside used to
+// fractional notch-offset num to a value-storage (integer) num used to
 // drop the fractional part (-7.75 + (-3) silently became -10, not -10.75)
 // because the dispatch chose the integer `to_value` path. The integer path is
 // now gated on integer_lattice of BOTH operands (matching multiplication).
@@ -683,7 +683,7 @@ TEST(CrossGridTest, integer_paths_stay_engaged_and_fp_stays_excluded) {
 
 // regression: cross-grid assign onto rational storage keeps the value
 TEST(CrossGridTest, cross_grid_assign_keeps_the_value) {
-    // An inside source stores its exact value; rounding only where the source
+    // A num source stores its exact value; rounding only where the source
     // is off the target grid.
     using thirds = id<"[0..4] 1/3 round_half_away">;
 
@@ -833,7 +833,7 @@ TEST(SignedTest, signed_storage_uses_full_range_including_minimum) {
 
 // Regression: signed value-storage storage previously recorded the *offset*
 // (rhs - Lower) instead of the value when constructed from fractional
-// rhs (rational/double) or from another inside via the inside-to-inside
+// rhs (rational/double) or from another num via the num-to-num
 // store path. Both paths now route through `raw_from_offset<L>`, which
 // adds lower_of<L> back for value-storage targets.
 // signed value-storage ctor from rational/double preserves value
@@ -851,7 +851,7 @@ TEST(SignedTest, signed_direct_ctor_from_rational_double_preserves_value) {
     ASSERT_EQ(temp{rational{42}}.raw(), 42);
 }
 
-// inside-to-inside assignment preserves value across value storages
+// num-to-num assignment preserves value across value storages
 TEST(SignedTest, num_to_num_assignment_preserves_value_across_direct_storages) {
     // unsigned value-storage → signed value-storage
     using upos = id<"[0..30]">;
@@ -1102,7 +1102,7 @@ constexpr exp_r good(rational r) { return r; }
 constexpr exp_r bad(error e = error::overflow) { return std::unexpected{e}; }
 } // namespace
 
-// No inside stores a std::expected - not by construction, =, or a compound
+// No num stores a std::expected - not by construction, =, or a compound
 // op: check it and store *e, or use try_make(e), which passes the error on.
 TEST(ExpectedArithmeticTest, num_does_not_store_an_expected) {
     using b_t = id<"[0..1] 1/16 round_half_away">;
@@ -1130,8 +1130,8 @@ TEST(ExpectedArithmeticTest, zero_divisor_into_a_clamp_type_is_reported) {
     EXPECT_EQ(rational{*c_t::try_make(a / b)}, 2);
 }
 
-// expected<inside> + a point propagates the error. (An inside or an
-// expected<inside> with a rational is deleted: it would leave the grid.)
+// expected<num> + a point propagates the error. (A num or an
+// expected<num> with a rational is deleted: it would leave the grid.)
 template <class A, class B>
 concept adds_to = requires(A a, B b) { a + b; };
 TEST(ExpectedArithmeticTest, expected_num_plus_point_propagates_error) {
@@ -1323,7 +1323,7 @@ TEST(NamedOutputTest, div_onto_a_named_output) {
     EXPECT_EQ(div<fine>(a, b).value(), fine::from_raw((std::uint64_t{1} << 62) + 9, unsafe));
 }
 
-// The native paths (the exact product inside, or a 64-bit rational) round as
+// The native paths (the exact product num, or a 64-bit rational) round as
 // the wide path does: every value pair of small grids, every Out policy, the
 // same result or the same error.
 namespace {
@@ -1357,7 +1357,7 @@ TEST(NamedOutputTest, native_paths_agree_with_the_wide_path) {
     using clamp_out = id<"[-5..5] 1/2 clamp|round_ceil">;
     using check_out = id<"[-20..20] 1/2">;
     using wrap_out  = id<"[-3..3] 1/4 wrap|round_half_even">;
-    // Both native paths are taken: the product inside, and the rational
+    // Both native paths are taken: the product num, and the rational
     // product where the store would reject the product type at compile time.
     static_assert(detail::native_product<round_out, checked, int_g, quart>);
     static_assert(detail::native_product<clamp_out, checked, int_g, int_g>);
@@ -1860,7 +1860,7 @@ TEST(ArithmeticArmTest, sum_reduces_an_unreduced_raw) {
 } // namespace reached_arms_tests
 
 // std::cw<V>, a value the code computes while compiling, is the point V in every operator: arithmetic, comparison,
-// compound assignment and construction. Without these an integer inside and the wrapper both converted to builtins
+// compound assignment and construction. Without these an integer num and the wrapper both converted to builtins
 // (x * std::cw<5> was an unsigned long). Two wrappers follow std's rules, and a wrapper of a double is rejected.
 namespace constant_wrapper_tests {
 using namespace q;

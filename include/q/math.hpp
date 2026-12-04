@@ -280,9 +280,9 @@ namespace q::math
                                  with_default_rounding(out_policy<InX>)}>;
 
     // pown<E>: compile-time integer powers, pure grid arithmetic.
-    // Repeated squaring in inside-space: every multiply widens the result grid corner-correctly,
+    // Repeated squaring in num-space: every multiply widens the result grid corner-correctly,
     // so the result is exact for exact inputs and negative bases are fine.
-    // No engine: works on any inside (like abs/floor/fmod).
+    // No engine: works on any num (like abs/floor/fmod).
     // Negative exponents are deferred (they need the division error story).
     template <std::int64_t E, num_like In>
     constexpr auto pown_impl(In x) noexcept

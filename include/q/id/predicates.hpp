@@ -73,7 +73,7 @@ namespace q
 
     // B past the 64-bit paths: grid numbers past 64 bits, or a fraction raw (a bound past them).
     // A value of A always takes the exact path for such a B,
-    // for an inside A whose values pass the 64-bit rational, or for an integer past 64 bits (__int128).
+    // for a num A whose values pass the 64-bit rational, or for an integer past 64 bits (__int128).
     template <num_like B>
     inline constexpr bool exact_grid_only = wide_grid_numbers<B> || fraction_storage<B>;
     template <typename A>

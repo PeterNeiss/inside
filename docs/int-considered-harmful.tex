@@ -154,8 +154,8 @@ makes GCC emit \emph{no machine code at all} for \code{main}. The paper then
 shows, more briefly, that reaching for \code{double} trades one kind of silent
 wrongness for another.
 
-It then presents \code{inside}, a header-only library (C++23 and later) with
-two layers. The number, \code{inside}, carries its range and step size in its
+It then presents \code{libq}, a header-only library (C++23 and later) with
+two layers. The number, \code{num}, carries its range and step size in its
 type. The quantity layer, \code{units.hpp}, adds units, dimensions and quantity
 kinds on top of it, following Mateusz Pusz's mp-units. Arithmetic widens its
 result type at compile time, so overflow is unreachable. Division by zero is a
@@ -163,7 +163,7 @@ value you can test. Fractions are exact rationals, a unit conversion is an
 exact rescale of the grid, a unit mismatch does not compile, and what happens
 at the edge of a range is a policy written in the declaration. Performance has
 no single answer. Against code that gives the
-same guarantee, \code{inside} is sometimes \emph{faster}, sometimes
+same guarantee, \code{libq} is sometimes \emph{faster}, sometimes
 byte-identical and sometimes substantially slower. We report all three,
 together with the programs that produced them.
 \end{abstract}
@@ -174,13 +174,13 @@ together with the programs that produced them.
 
 {\small
 \noindent\textbf{A note on evidence.} Every program in this paper is in
-\file{docs/int-considered-harmful/} in the \code{inside} repository. Every
+\file{docs/int-considered-harmful/} in the \code{libq} repository. Every
 output block was captured by running it, and every measurement comes from those
 programs or from the repository's generated \file{docs/performance.md}. Every
 program is built as C++26 (\code{-std=c++26}), and every language rule cited is
 C++26's. The compiler is GCC 16.0.1 on \mbox{x86-64} Linux unless stated
 otherwise.
-\code{inside} is at version 0.5 and still under development, so its API may
+\code{libq} is at version 0.5 and still under development, so its API may
 change. The paper and the library were developed with
 \href{https://claude.com/claude-code}{Claude Code}, which wrote and ran the
 programs, extracted the figures and typeset the document. The argument and the
@@ -214,7 +214,7 @@ usually does not. The information needed to check an operation is: what range
 this value may occupy, what it counts, and what should happen if it leaves the
 range. That information lives only in the programmer's head, or in a comment.
 
-\code{inside} puts that information in the type, where the compiler can act on
+\code{libq} puts that information in the type, where the compiler can act on
 it: the range and step size in the number, and the unit and kind in the
 quantity built on it. The rest of this paper does four things:
 \begin{itemize}
@@ -624,17 +624,17 @@ rounding rule and the behaviour at the boundary. The proposal is simply to
 record all of it.
 
 % ============================================================================
-\section{inside: the range and the unit in the type}\label{sec:inside}
+\section{libq: the range and the unit in the type}\label{sec:inside}
 
-\code{inside} is a header-only library with two layers. It needs C++23; C++26
+\code{libq} is a header-only library with two layers. It needs C++23; C++26
 adds grids past 64 bits and diagnostics that show values.
 
-\paragraph{The number.} \code{inside} is a number whose type holds its grid
+\paragraph{The number.} \code{num} is a number whose type holds its grid
 and its edge policy:
 
 \begin{lstlisting}
 template<grid G, policy_flag P>
-struct inside;                        // include/q/id/detail/core.hpp:211
+struct id;                        // include/q/id/detail/core.hpp:211
 \end{lstlisting}
 
 \noindent
@@ -651,7 +651,7 @@ alone determines the storage:
 \end{itemize}
 
 \paragraph{The quantity.} \file{units.hpp} gives a number a unit and a kind.
-The number is always an \code{inside}:
+The number is always an \code{num}:
 
 \begin{lstlisting}
 template<reference R, num_like Rep>
@@ -695,10 +695,10 @@ WG21 proposal P3045, \emph{Quantities and units library}. The design is
 mp-units':
 the ISQ tree of quantity kinds, references as unit plus kind, the conversion
 rules between kinds, and quantity points with origins. \file{units.hpp}
-reimplements that model with an \code{inside} as the number and does not
+reimplements that model with an \code{num} as the number and does not
 depend on mp-units. Three things differ:
 \begin{itemize}
-\item the representation is always an \code{inside}: no \code{double} or
+\item the representation is always an \code{num}: no \code{double} or
       \code{int} representations;
 \item conversions and mixed-unit sums are exact, and their result grids are
       inferred;
@@ -734,7 +734,7 @@ The listing shows three things:
 Division returns a plain value when two things hold: the divisor's grid
 excludes zero, and the exact quotient provably fits. The operand grids decide
 both at compile time, and every integer grid satisfies the second. Otherwise
-division returns \code{std::expected<inside, error>}.
+division returns \code{std::expected<num, error>}.
 
 \lstinputlisting[firstline=14,lastline=36]{int-considered-harmful/b02_divzero.cpp}
 \begin{lstlisting}[style=term]
@@ -828,8 +828,8 @@ grid it belongs to. The diagnostic says so:
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -I ../../include x01_bare_int_rejected.cpp
 x01_bare_int_rejected.cpp:16:18: error: use of deleted function 'operator+(...)':
-   an inside cannot be combined with a raw scalar: give the scalar a grid --
-   `1_ins`, `just<1>`, or `inside<{lo,hi}>::try_make(n)` for a run-time value
+   a num cannot be combined with a raw scalar: give the scalar a grid --
+   `1_q`, `just<1>`, or `num<{lo,hi}>::try_make(n)` for a run-time value
    with a known range
    16 |   auto bad = x + 1;      // error: no grid for the literal
 \end{lstlisting}
@@ -848,7 +848,7 @@ N·s + m            : does not compile
 
 \noindent
 A sum runs in the common unit of its operands. Both sides are rescaled exactly,
-and then the \code{inside} addition runs, so a mixed-unit sum cannot overflow.
+and then the \code{num} addition runs, so a mixed-unit sum cannot overflow.
 A rejected call states its reason as a deleted overload:
 \code{units: adding or comparing quantities of different dimensions}.
 
@@ -876,7 +876,7 @@ share a dimension:
       \code{units: adding or comparing quantities of different kinds}. A width
       times a height, by contrast, is an area.
 \item \textbf{A ratio is a number.} 3\,km / 2\,m has dimension one and
-      converts to a plain \code{inside}.
+      converts to a plain \code{num}.
 \end{itemize}
 
 \noindent
@@ -975,7 +975,7 @@ expected discount  = 89478485.33
 \noindent
 On an invoice of \$2,684,354.56, \code{subtotal * 8} overflows and the tax
 comes out negative. The discount loses its fraction, and the total is
-meaningless. The same calculation in \code{inside}:
+meaningless. The same calculation in \code{libq}:
 
 \lstinputlisting[firstline=15,lastline=45]{int-considered-harmful/m_after.cpp}
 \begin{lstlisting}[style=term]
@@ -988,16 +988,16 @@ discount on a 1/300 grid       = $67108864/75   (nothing was lost)
 \end{lstlisting}
 
 \begin{itemize}
-\item \textbf{The overflow is gone by construction.} \code{subtotal * 0.08\_ins}
+\item \textbf{The overflow is gone by construction.} \code{subtotal * 0.08\_q}
       widens to a grid that holds the product.
-\item \textbf{The tax is exact to the cent.} \code{0.08\_ins} is an exact
+\item \textbf{The tax is exact to the cent.} \code{0.08\_q} is an exact
       rational, not the nearest \code{double}. Storing into \code{money} rounds
       to nearest because the declaration says so.
 \item \textbf{The third stays exact until it is stored.} On a grid of
       thirds of a cent it is exactly $67108864/75$ dollars. The rounding
       happened once, at storage, by a stated rule.
 \item \textbf{The friction is small and deliberate.} Literals need a grid
-      (\code{0.08\_ins}, \code{just<1, 3>}), and \code{money} needs a
+      (\code{0.08\_q}, \code{just<1, 3>}), and \code{money} needs a
       declaration. That declaration is where the range, scale and rounding rule
       get written down.
 \end{itemize}
@@ -1086,7 +1086,7 @@ Compile error & a store the grids cannot prove, with no channel & The default (\
 
 \noindent
 Quantities keep these shapes: dividing by a quantity whose grid holds 0 gives
-an \code{expected}, as it does for an \code{inside}. The codes form a small closed set (\file{id/detail/error.hpp:32}). A value that
+an \code{expected}, as it does for an \code{num}. The codes form a small closed set (\file{id/detail/error.hpp:32}). A value that
 does not fit is always \code{overflow}, whichever path found it:
 
 \begin{lstlisting}
@@ -1155,7 +1155,7 @@ an \code{\#error}. Correct rounding costs time, which
 % ============================================================================
 \section{Performance}\label{sec:performance}
 
-The cost of \code{inside} is not a number. It is \textbf{a range with a
+The cost of \code{libq} is not a number. It is \textbf{a range with a
 negative end}:
 
 \begin{center}
@@ -1183,9 +1183,9 @@ rational add about 4$\times$ \code{double}; checked loop at 24\%; fine math
 
 \noindent
 How the code is written decides the regime more than the library does. Code
-that stays in \code{inside} lets the grids discharge obligations. Code that
+that stays in \code{libq} lets the grids discharge obligations. Code that
 round-trips through raw \code{int} at every step pays a check at each
-boundary. Any summary of the form ``\code{inside} costs $N$\%'' is wrong in at
+boundary. Any summary of the form ``\code{libq} costs $N$\%'' is wrong in at
 least one direction.
 
 \subsection{The fast path is byte-identical to native}\label{sec:codegen}
@@ -1194,7 +1194,7 @@ least one direction.
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp && objdump -d p01.o
 
-0000000000000000 <num_add(inside<...>, inside<...>)>:
+0000000000000000 <num_add(num<...>, num<...>)>:
    0:   endbr64
    4:   lea    (%rdi,%rsi,1),%eax
    7:   ret
@@ -1211,11 +1211,11 @@ $ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp && objd
 \end{lstlisting}
 
 \noindent
-\code{inside\_add} and \code{native\_add} are byte-identical under the
+\code{num\_add} and \code{native\_add} are byte-identical under the
 default \code{checked} policy: the sum widens to $[0, 2000]$, so there is
 nothing to check. The km-to-mm conversion is a single \code{mov}: it rescales
 the grid and keeps the raw. An in-place \code{+=} can leave its range, so on
-a \code{checked} element it names a channel: \code{x.on\_error(ec) += 1\_ins}
+a \code{checked} element it names a channel: \code{x.on\_error(ec) += 1\_q}
 checks every pass and the loop stays scalar, as in the accumulate table below. With \code{unsafe} it vectorises, on 16-bit lanes
 (its storage for $[0,1000]$) where native uses 32-bit lanes.
 \file{tests/check\_codegen.sh} runs in CI. It disassembles named
@@ -1234,7 +1234,7 @@ a competent programmer would write it
 \item \code{native clamped}: \code{std::clamp(v, 0, 200)};
 \item \code{native checked}: a hand-rolled bounded struct that throws on
       violation;
-\item \code{inside<checked>}: the inputs and the narrowing store report into
+\item \code{num<checked>}: the inputs and the narrowing store report into
       an \code{error} (a run-time \code{int} names its channel), checked after
       the run.
 \end{itemize}
@@ -1250,8 +1250,8 @@ Implementation & ns/op & vs.\ unchecked & enforces? & vs.\ safe native \\
 \code{native unchecked}   & 0.442 & 100.0\% & no  & --- \\
 \code{native clamped}     & 0.460 &  96.1\% & yes & 100.0\% \\
 \code{native checked}     & 0.522 &  84.7\% & yes &  88.1\% \\
-\code{inside<checked>}    & 0.587 &  75.3\% & yes & \textbf{78.4\%} \\
-\code{inside<unsafe>}     & 0.442 & 100.0\% & no  & --- \\
+\code{num<checked>}    & 0.587 &  75.3\% & yes & \textbf{78.4\%} \\
+\code{num<unsafe>}     & 0.442 & 100.0\% & no  & --- \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1259,19 +1259,19 @@ Implementation & ns/op & vs.\ unchecked & enforces? & vs.\ safe native \\
 \noindent
 \emph{Mean of three runs pinned to one core; GCC 16.0.1, \code{-std=c++26 -O2}, x86-64.}
 
-The guarantee itself costs 4--15\% in plain C++. \code{inside<checked>} runs at
+The guarantee itself costs 4--15\% in plain C++. \code{num<checked>} runs at
 88.9\% of the hand-rolled checked struct. The difference is the reporting: the
 struct's \code{throw} never returns, so the compiler drops the failure path from
 the loop, while a check that reports into an \code{error} continues with a
 defined value and keeps the channel's address live.
-\code{inside<unsafe>} matches unchecked native. This is a favourable pattern:
+\code{num<unsafe>} matches unchecked native. This is a favourable pattern:
 a tight, predictable loop. It shows that the gap is small \emph{when you
-compare against code doing the same work}, not that \code{inside} is free
+compare against code doing the same work}, not that \code{libq} is free
 everywhere.
 
 \subsection{Where are the checks?}\label{sec:checks}
 
-That benchmark gives \code{inside} nothing to prove. Every iteration converts
+That benchmark gives \code{libq} nothing to prove. Every iteration converts
 a raw \code{int} in and narrows the result back out, and that is the one shape
 where a check cannot be avoided. Disassembling each step shows where checks
 appear:
@@ -1297,7 +1297,7 @@ Checks appear in only two places: entering from a raw integer, and narrowing
 into a smaller grid. Both name their channel (here an \code{error}); the record
 of a failure is a cold call out of line. The narrowing check is the same instructions as the native
 struct's. A native checked type must re-validate after \emph{every} step of a
-chain. \code{inside} lets intermediates widen and checks only the final store.
+chain. \code{libq} lets intermediates widen and checks only the final store.
 \file{p03\_check\_elision.cpp} sums four values in $[0,50]$ into $[0,200]$:
 
 \begin{center}
@@ -1308,13 +1308,13 @@ Implementation & ns/op & vs.\ unchecked & runtime checks \\
 \midrule
 \code{native unchecked}  & 0.877 & 100.0\% & 0 \\
 \code{native checked}    & 1.072 &  81.8\% & 3 \\
-\code{inside<checked>}   & 0.883 &  \textbf{99.4\%} & \textbf{0} \\
+\code{num<checked>}   & 0.883 &  \textbf{99.4\%} & \textbf{0} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \noindent
-\code{inside<checked>} is \textbf{21\% faster than the native checked type}
+\code{num<checked>} is \textbf{21\% faster than the native checked type}
 and within noise of no checking at all. The sum provably fits $[0,200]$, so the
 function is the same two \code{add}s and an \code{lea} as the unchecked
 version. The native one has three \code{cmp}/\code{jg} pairs and spills. If the
@@ -1337,23 +1337,23 @@ run.
   100.0\% & 0.29 & 8.00 & no & \texttt{native uint8} \\
   62.7\% & 0.47 & 14.00 & yes & \texttt{native clamped} \\
   89.9\% & 0.33 & 10.00 & yes & \texttt{native checked (exceptions)} \\
-  98.4\% & 0.30 & 8.00 & no & \texttt{inside<unsafe>} \\
+  98.4\% & 0.30 & 8.00 & no & \texttt{num<unsafe>} \\
 \end{benchtablec}
 
 \begin{benchtablec}{add (u8 [0,200])}
   100.0\% & 0.41 & 12.00 & no & \texttt{native uint8} \\
   32.9\% & 1.25 & 16.00 & yes & \texttt{native clamped} \\
   79.5\% & 0.52 & 18.00 & yes & \texttt{native checked (exceptions)} \\
-  100.2\% & 0.41 & 11.00 & no & \texttt{inside<unsafe>} \\
+  100.2\% & 0.41 & 11.00 & no & \texttt{num<unsafe>} \\
 \end{benchtablec}
 
 \begin{benchtable}{accumulate 1000 (u32 [0,200000], per element)}
   100.0\% & 0.05 & 1.03 & \texttt{native loop} \\
-  97.7\% & 0.05 & 1.03 & \texttt{inside<unsafe> loop} \\
-  24.2\% & 0.21 & 8.01 & \texttt{inside<checked> loop} \\
+  97.7\% & 0.05 & 1.03 & \texttt{num<unsafe> loop} \\
+  24.2\% & 0.21 & 8.01 & \texttt{num<checked> loop} \\
   87.4\% & 0.06 & 1.24 & \texttt{q::sum<checked> (bulk check)} \\
   100.0\% & 0.05 & 1.03 & \texttt{std::accumulate native} \\
-  98.7\% & 0.05 & 1.03 & \texttt{std::accumulate inside} \\
+  98.7\% & 0.05 & 1.03 & \texttt{std::accumulate num} \\
 \end{benchtable}
 
 \noindent
@@ -1364,9 +1364,9 @@ Without the check, both loops vectorise like native code.
 
 \begin{benchtable}{comparison ==}
   100.0\% & 0.53 & 13.00 & \texttt{native int16} \\
-  100.3\% & 0.53 & 13.00 & \texttt{inside same grid} \\
-  129.0\% & 0.41 & 10.00 & \texttt{inside == int scalar (value raw)} \\
-  129.0\% & 0.41 & 10.00 & \texttt{inside Q8.8 == int scalar (index raw)} \\
+  100.3\% & 0.53 & 13.00 & \texttt{num same grid} \\
+  129.0\% & 0.41 & 10.00 & \texttt{num == int scalar (value raw)} \\
+  129.0\% & 0.41 & 10.00 & \texttt{num Q8.8 == int scalar (index raw)} \\
 \end{benchtable}
 
 \noindent
@@ -1376,7 +1376,7 @@ fewer instructions than native.
 \begin{benchtable}{rational add (continuous grid)}
   100.0\% & 4.89 & 98.20 & \texttt{native fraction} \\
   839.1\% & 0.58 & 13.00 & \texttt{std double (reference)} \\
-  199.7\% & 2.45 & 59.62 & \texttt{inside (continuous)} \\
+  199.7\% & 2.45 & 59.62 & \texttt{num (continuous)} \\
 \end{benchtable}
 
 \noindent
@@ -1395,7 +1395,7 @@ measures it onto the grid deduced from a $2^{-14}$ input:
 \small
 \begin{tabular}{@{}l r r r@{}}
 \toprule
-Function (deduced grid) & \code{std} ns & \code{inside} ns & rel. \\
+Function (deduced grid) & \code{std} ns & \code{num} ns & rel. \\
 \midrule
 \code{sin}   & 3.72 & 4.67 &  79.8\% \\
 \code{hypot} & 2.97 & 3.14 &  94.5\% \\
@@ -1536,7 +1536,7 @@ sign of caring about correctness, not of having failed at it. The defaults
 failed them, and a finding today is not a verdict on yesterday's work.
 
 Mooers' Law cannot be argued away, but it can be turned around by making the
-information cheap. \code{inside} is built for that. It is adopted one
+information cheap. \code{libq} is built for that. It is adopted one
 declaration at a time, at the boundary where a number enters (\code{parse},
 \code{try\_make}), with no rewrite. Every store is checked unless the code says
 \code{unsafe}, so nobody is silently opted out of knowing. Rejections name
@@ -1585,7 +1585,7 @@ painful than not having it:
       instructions.
 \end{itemize}
 
-\code{inside} shows that a range, a step size, a unit and an edge policy
+\code{libq} shows that a range, a step size, a unit and an edge policy
 written into the type are enough to fix these. Overflow becomes unreachable, division by
 zero becomes a value, rounding becomes a decision, and a unit mismatch becomes
 a compile error. On the fast paths, it emits the same instructions as the
@@ -1659,7 +1659,7 @@ File & Demonstrates \\
 \file{x02\_range\_rejected.cpp}     & Out-of-range constant rejected (expected failure) \\
 \file{p01\_codegen.cpp}             & Fast path and unit conversion vs.\ native \\
 \file{p02\_fair\_bench.cpp}         & Like-for-like benchmark vs.\ checked native \\
-\file{p03\_check\_elision.cpp}      & Chain of ops: inside elides checks native cannot \\
+\file{p03\_check\_elision.cpp}      & Chain of ops: libq elides checks native cannot \\
 \file{p04\_math\_cost.cpp}          & What correct rounding costs, coarse and fine \\
 \bottomrule
 \end{tabular}
@@ -1706,7 +1706,7 @@ File & Demonstrates \\
 \item A.~Ziv, ``Fast evaluation of elementary mathematical functions with
       correctly rounded last bit,'' \emph{ACM Transactions on Mathematical
       Software}, 17(3):410--423, 1991.
-\item \begin{sloppypar}The \code{inside} repository,
+\item \begin{sloppypar}The \code{libq} repository,
       \url{https://github.com/PeterNeiss/libq}: \file{README.md},
       \file{docs/tutorial.md}, \file{docs/policies.md},
       \file{docs/arithmetic.md}, \file{docs/storage.md}, \file{docs/units.md},

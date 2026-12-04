@@ -11,12 +11,12 @@
 #include <initializer_list>
 #include <utility>
 
-// How an inside's value lives in its raw (the storage concepts), the raw ↔ value plumbing,
+// How a num's value lives in its raw (the storage concepts), the raw ↔ value plumbing,
 // the grid shape predicates, and the integer rounding of quotients the stores share.
 namespace q::detail
 {
   // The storage is a function of the grid alone (grid.hpp raw_for).
-  // The leaves partition every inside; each names the raw type and what it means:
+  // The leaves partition every num; each names the raw type and what it means:
   //
   //   value_storage — the raw IS the value
   //     rational_storage        a 64-bit rational
@@ -64,8 +64,8 @@ namespace q::detail
   template <typename B>
   concept integer_storage = index_storage<B> || integer_value_storage<B>;
 
-  // Same raw type and same encoding (value vs index): only then does one inside's raw mean the same as another's.
-  // Two insides on one grid always share it; two grids may not ({5, 100} holds values, {5, 1000} an index).
+  // Same raw type and same encoding (value vs index): only then does one num's raw mean the same as another's.
+  // Two nums on one grid always share it; two grids may not ({5, 100} holds values, {5, 1000} an index).
   template <num_like L, num_like R>
   inline constexpr bool same_storage = std::is_same_v<raw_t<L>, raw_t<R>> && index_storage<L> == index_storage<R>;
 
@@ -105,7 +105,7 @@ namespace q::detail
   inline constexpr bool wide_valued =
     wide_index_storage<B> || wide_grid_numbers<B> || lattice_past_rational<B> || fraction_storage<B>;
 
-  // Whether an inside converts to the 64-bit rational:
+  // Whether a num converts to the 64-bit rational:
   // a lattice past it still does, for its values that fit (the conversion reports the others).
   template <num_like B>
   inline constexpr bool rational_readable =
@@ -174,7 +174,7 @@ namespace q::detail
   }();
 
   // True when R's interval cannot contain zero,
-  // so a / b can return a plain inside instead of expected<inside, error> (see id/detail/division.hpp).
+  // so a / b can return a plain num instead of expected<num, error> (see id/detail/division.hpp).
   // A point grid at 0 is not excluded.
   template <num_like R>
   inline constexpr bool divisor_excludes_zero = (lower_of<R> > 0) || (upper_of<R> < 0);
@@ -378,7 +378,7 @@ namespace q::detail
     return raw_cast<B>((value - lower_int64<B>) * nd);
   }
 
-  // The value of an inside on an integer lattice as int64, which the caller proves holds it
+  // The value of a num on an integer lattice as int64, which the caller proves holds it
   // (user code reads b.to<T>(), which reports overflow).
   template <num_like B>
     requires integer_lattice<B>
@@ -539,7 +539,7 @@ namespace q::detail
     }
   }();
 
-  // The double of any inside, rounded once (what to<double>() returns).
+  // The double of any num, rounded once (what to<double>() returns).
   // Everything but index storage holds the value verbatim; an index decodes through the grid.
   template <num_like B>
   [[nodiscard]] constexpr double as_double(const B& b) noexcept
@@ -825,7 +825,7 @@ namespace q::detail
 
   // Store-side form for the assignment paths:
   // when v rounds inside, the raw of the rounded value (an index or rational raw, no further rounding).
-  // Cold and out of line, and it returns the raw in registers instead of writing through the caller's inside:
+  // Cold and out of line, and it returns the raw in registers instead of writing through the caller's num:
   // - a second call site of the large store functions stops GCC inlining them into the hot path
   //   (~40 instructions per in-range store);
   // - an escaping lhs address turns on the stack protector there (~3).

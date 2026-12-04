@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <limits>
 
-// An inside's template parameters as values (grid_of<B>, policy_of<B>, lower_of<B>, notch_of<B>, …
+// A num's template parameters as values (grid_of<B>, policy_of<B>, lower_of<B>, notch_of<B>, …
 // and their 64-bit forms), the num_like and numeric concepts,
 // and the plumbing every layer uses (plain_t, as_rational, raw_t).
 // The storage shapes build on it in id/detail/storage.hpp.
@@ -31,12 +31,12 @@ namespace q
   template <typename B>
   concept num_like = detail::is_num_v<std::remove_cvref_t<B>>;
 
-  // The public introspection of an inside's template parameters.
+  // The public introspection of a num's template parameters.
   // Like std::numeric_limits they report what the grid is, used opaquely
   // (callers never name the rational return type).
   namespace detail
   {
-    // The key of an id type: an inside's, a quantity's, a point's.
+    // The key of an id type: a num's, a quantity's, a point's.
     template <class T>
     struct key_of_id;
     template <key K>
@@ -62,7 +62,7 @@ namespace q
     inline constexpr policy_flag policy_of_impl<flag<V>> = V;
   } // namespace detail
 
-  // The policy flags of an inside, of a one-shot call_policy<F, E> (id/detail/call_policy.hpp)
+  // The policy flags of a num, of a one-shot call_policy<F, E> (id/detail/call_policy.hpp)
   // or of a named flag; none for anything else, such as an action.
   template <typename X>
   inline constexpr policy_flag policy_of = detail::policy_of_impl<std::remove_cvref_t<X>>;
@@ -147,7 +147,7 @@ namespace q
                            std::has_single_bit(q) ? std::countr_zero(q) : -1, fits};
     }();
 
-    // An inside or a plain number (integer, floating point, rational).
+    // A num or a plain number (integer, floating point, rational).
     template <typename N>
     concept numeric = num_like<N> or plain_number<N>;
   } // namespace detail
@@ -158,18 +158,18 @@ namespace q
     template <typename T>
     using plain_t = std::remove_cvref_t<T>;
 
-    // The value and raw helpers, told apart. "Value" is the number an inside denotes, "raw" how it is stored
+    // The value and raw helpers, told apart. "Value" is the number a num denotes, "raw" how it is stored
     // (§2, "Storage encoding", in docs/internals.md):
-    //   as_rational(x)         value → rational   an exact view of a scalar or an inside
+    //   as_rational(x)         value → rational   an exact view of a scalar or a num
     //   as_double(b)           raw → double       a kind-aware decode; lossy off dyadic grids
-    //   to_value(b)            raw → int64        the inside's integer value (decodes an index)
+    //   to_value(b)            raw → int64        the num's integer value (decodes an index)
     //   from_value(b, v)       int64 → raw        stores the integer value v into b (the inverse of to_value)
     //   raw_cast<B>(x)         x → raw_t<B>       a type cast only, no value arithmetic
     //   raw_int64(b)           raw → int64        widens the raw bits (not the value of an index raw)
     //   raw_from_offset<B>(o)  index → raw_t<B>   adds raw_lo (Lower for a value raw, 0 for an index)
     //   raw_of_slot<B>(o)      index → raw_t<B>   any storage, any width (id/detail/wide_value.hpp)
 
-    // A uniform rational view of a scalar or an inside (rational{v} or operator rational()).
+    // A uniform rational view of a scalar or a num (rational{v} or operator rational()).
     template <numeric N>
     [[nodiscard]] constexpr rational as_rational(N v)
     {

@@ -76,7 +76,7 @@ using halves = id<key{grid{{-64, 64}, per<2>}, M}>;
 template <policy_flag M>
 using quarters = id<key{grid{{-64, 64}, per<4>}, M}>;
 
-// A result as an exact value: an inside, an expected one, or a quantity's number.
+// A result as an exact value: a num, an expected one, or a quantity's number.
 template <class R>
 constexpr rational exact_value(const R& r) {
     if constexpr (requires { r.has_value(); })

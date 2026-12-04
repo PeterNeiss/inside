@@ -19,7 +19,7 @@
 //                     quantity's unit, a multivector's blades deduced)
 //   f<C, D…>(x…)      the arguments converted to D… first
 // A function is a tag F:
-//   takes<In…>        whether it takes these insides (its arity, its
+//   takes<In…>        whether it takes these nums (its arity, its
 //                     constraints)
 //   rounds            whether its value rounds onto the output (the engine)
 //                     or is exact (the grid operations, the counts)
@@ -28,7 +28,7 @@
 //   notch<In…>        the notch it takes by default, and domain<In…>
 //   eval<O>(x…)       the value onto the output type O
 // The kinds of arguments map a call to the tag:
-// insides here, quantities (units/math.hpp), multivectors (units/detail/geoalg_exp.hpp).
+// nums here, quantities (units/math.hpp), multivectors (units/detail/geoalg_exp.hpp).
 namespace q::math::detail
 {
   using namespace q::detail;
@@ -97,7 +97,7 @@ namespace q::math::detail
     grid{{grid_round<round_mode::floor>(lower_of<R> / N) * N, grid_round<round_mode::ceil>(upper_of<R> / N) * N}, N},
     policy_of<R>}>;
 
-  // A rounding function's deduced output over insides In… for specs S:
+  // A rounding function's deduced output over nums In… for specs S:
   // on the named notch, else on its own (the arguments' notch, which they need then).
   // Outside the domain, a stand-in: eval states the domain.
   template <class F, out_spec S, class... In>
@@ -125,12 +125,12 @@ namespace q::math::detail
     else
       return std::type_identity<with_spec_flags_t<typename F::template result<In...>, S>>{};
   }
-  // F's output over insides In… for specs S.
+  // F's output over nums In… for specs S.
   template <class F, out_spec S, class... In>
   using number_output_t = typename decltype(number_output<F, S, In...>())::type;
 
   // Kinds of arguments.
-  // An argument's rank: 1 an inside, 2 a quantity, 3 a multivector (the units headers add theirs);
+  // An argument's rank: 1 a num, 2 a quantity, 3 a multivector (the units headers add theirs);
   // a call's is its highest, 0 when an argument is none of them.
   template <class T>
   inline constexpr int kind_rank = num_like<T> ? 1 : 0;
@@ -152,7 +152,7 @@ namespace q::math::detail
     static constexpr bool takes = false;
   };
 
-  // Insides: the tag itself.
+  // Nums: the tag itself.
   template <class F, class... In>
   struct kind<F, 1, In...>
   {
@@ -168,7 +168,7 @@ namespace q::math::detail
     template <class C>
     struct out<named<C>>
     {
-      static_assert(num_like<C>, "q::math: f<C>(x) of insides - C is an inside");
+      static_assert(num_like<C>, "q::math: f<C>(x) of nums - C is a num");
       using type = C;
     };
     template <class S>

@@ -211,9 +211,9 @@ TEST(ConstexprTest, constexpr_storage_kind_classification) {
 }
 
 //---------------------------------------------------------------------------
-// inside arithmetic
+// num arithmetic
 //---------------------------------------------------------------------------
-// constexpr: inside +/-/* on signed value-storage grids
+// constexpr: num +/-/* on signed value-storage grids
 TEST(ConstexprTest, constexpr_num_plus_on_signed_direct_grids) {
     using s = id<"[-100..100]">;
     constexpr s a{30}, b{20};
@@ -224,7 +224,7 @@ TEST(ConstexprTest, constexpr_num_plus_on_signed_direct_grids) {
     static_assert(-a == -30);
 }
 
-// constexpr: inside +/-/* on offset-encoded grids
+// constexpr: num +/-/* on offset-encoded grids
 TEST(ConstexprTest, constexpr_num_plus_on_offset_encoded_grids) {
     using o = id<"[200..300]">; // offset encoding (uint8 raw)
     static_assert(index_storage<o>);
@@ -234,7 +234,7 @@ TEST(ConstexprTest, constexpr_num_plus_on_offset_encoded_grids) {
     static_assert(b - a == 25);
 }
 
-// constexpr: inside +/-/* on fractional-notch grids
+// constexpr: num +/-/* on fractional-notch grids
 TEST(ConstexprTest, constexpr_num_plus_on_fractional_notch_grids) {
     using f = id<key{grid{{0, 10}, rational{1u, 2}}}>; // notch 1/2
     constexpr f a{rational{3u, 2}}, b{rational{5u, 2}};
@@ -363,7 +363,7 @@ TEST(ConstexprTest, constexpr_conversion_predicates) {
 //---------------------------------------------------------------------------
 // numeric_limits
 //---------------------------------------------------------------------------
-// constexpr: numeric_limits<inside>
+// constexpr: numeric_limits<num>
 TEST(ConstexprTest, constexpr_numeric_limits_num) {
     using pct = id<"[0..100]">;
     using nl  = std::numeric_limits<pct>;
@@ -474,7 +474,7 @@ TEST(ConstexprTest, constexpr_just_n_and_ins_literal) {
     static_assert(upper_of<decltype(five)> == 5);
     static_assert(five == 5);
 
-    // Composes with inside — grid widens via add
+    // Composes with num — grid widens via add
     using pct = id<"[0..100]">;
     static_assert(10_q + pct{40} == 50);
 }
@@ -502,7 +502,7 @@ TEST(ConstexprTest, constexpr_lift_over_multiple_expected_args) {
 //---------------------------------------------------------------------------
 // Storage stays plain: std::expected only appears as a return value
 //---------------------------------------------------------------------------
-// constexpr: fallible results are expected, inside storage stays native
+// constexpr: fallible results are expected, num storage stays native
 TEST(ConstexprTest, constexpr_fallible_results_are_expected_num_stays_native) {
     using v = id<"[0..100]">;
     using q = decltype(v{} / v{});

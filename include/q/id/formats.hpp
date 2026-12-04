@@ -6,7 +6,7 @@
 
 #include <q/id.hpp>
 
-// formats: predefined `inside` aliases mapping to hardware byte widths,
+// formats: predefined num aliases mapping to hardware byte widths,
 // so you can write `q::uint8` / `q::unorm16` / `q::uq8_8` directly.
 // `uint8` … `uint64` and `int8` … `int64` are named after the std::uintN_t / std::intN_t they are stored in,
 // and each uses that type's full range: `uint8` is [0, 255] in a std::uint8_t.
@@ -45,7 +45,7 @@ namespace q::formats
   using uq8_8   = id<"[0..65535/256] 1/256 round_half_away">;          // uint16
   using uq16_16 = id<"[0..4294967295/65536] 1/65536 round_half_away">; // uint32
 
-  // Counters: an inside over [0, Max] whose overflow policy says what `++` does at the ceiling
+  // Counters: a num over [0, Max] whose overflow policy says what `++` does at the ceiling
   // (the boundary behavior is in the type).
   // Saturating counter: `++` caps at Max (never throws or wraps),
   // the honest "count up to a ceiling / ≥Max" tally. `--` saturates at 0.

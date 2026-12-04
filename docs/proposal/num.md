@@ -1,5 +1,5 @@
 ---
-title: "`inside`: numbers whose range and step size are part of the type"
+title: "Nums: numbers whose range and step size are part of the type"
 document: DxxxxR0
 date: today
 audience:
@@ -14,7 +14,7 @@ toc-depth: 2
 
 # Abstract
 
-We propose a class template `inside<grid, policy>` for numbers whose interval
+We propose a class template `num<grid, policy>` for numbers whose interval
 and step size (the *notch*, an exact rational) are compile-time properties of
 the type. Arithmetic computes its result grid at compile time, so `+`, `-` and
 `*` on a lattice cannot overflow. Division is exact; a rounded division names
@@ -27,13 +27,13 @@ clamp, the carry of a wrap. Named conversions, `std::numeric_limits`,
 
 This is the first of three papers, and it stands alone. Two companion papers
 build on it: [*Quantities on
-`inside`*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/quantity.md)
-puts units on the number, and [*Correctly rounded math for `inside` and
+nums*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/quantity.md)
+puts units on the number, and [*Correctly rounded math for nums and
 quantities*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/math.md)
 adds the functions of `<cmath>`.
 
 The reference implementation is
-[inside v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0). A
+[libq v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0). A
 long-form motivation with compiled exhibits is [*int considered
 harmful*](https://github.com/PeterNeiss/libq/blob/v0.5.0/docs/int-considered-harmful.pdf)
 (the *paper* below).
@@ -69,7 +69,7 @@ Each existing defence recovers part of the missing information.
   the full range of a built-in type.
 
 What each of them lacks is the same: the range a value may occupy, its step,
-the rounding rule and the edge behaviour. `inside` records all four in the
+the rounding rule and the edge behaviour. `num` records all four in the
 type, where the compiler can act on them. Because the compiler knows the range
 of every operand, it knows the range of every result, and most checks become
 proofs.
@@ -95,13 +95,13 @@ double total = 0.1 + 0.2;               // 0.30000000000000004
 int third = 100 / 3;                    // 33: the rounding is implicit
 ```
 
-### With `inside`
+### With `num`
 ```cpp
-using percent = inside<{0, 100}>;
+using percent = num<{0, 100}>;
 auto add_percent(percent a, percent b) {
-  return a + b;                         // inside<{0, 200}>, by type
+  return a + b;                         // num<{0, 200}>, by type
 }
-inside<{0, 10}> volume{v, clamp};       // saturates at 10
+num<{0, 10}> volume{v, clamp};       // saturates at 10
 auto total = 0.1_q + 0.2_q;             // exactly 3/10
 auto third = div(100_q, 3_q, round_floor);  // 33: the rounding is named
 ```
@@ -260,7 +260,7 @@ A grid is an interval `[lower, upper]` and a notch `n ≥ 0`. Its values are
 `lower + k·n` for `k = 0, 1, …` up to `upper`, so `n` must divide
 `upper − lower`. A notch of zero and a bound `D` on the denominators give a
 continuous grid: every rational in the interval whose denominator is at most
-`D` (`{{0, 1}, max_denominator{1000}}`). An `inside` on a continuous grid
+`D` (`{{0, 1}, max_denominator{1000}}`). A `num` on a continuous grid
 needs the bound, because it sizes the fraction of every exact result (below). A
 grid with `lower == upper` is a point. A floating-point limit is taken at its
 exact binary value; when the notch is derived from such a limit, one that is
@@ -276,7 +276,7 @@ in by one notch at construction: `{0, 360, bounds::half_open}` is the grid
 ## Grid numbers
 
 The limits and the notch of a grid are exact rationals of any size: `per<100>`
-is 1/100, and `inside<{0, 1e30_g}>` holds the integers up to 10³⁰. A grid is a
+is 1/100, and `num<{0, 1e30_g}>` holds the integers up to 10³⁰. A grid is a
 structural value, so it is a template argument. A grid number past 64 bits
 keeps its limbs in static storage through `std::define_static_array`
 ([@P3491R3]), so equal numbers are the same template argument, and equal grids
@@ -299,18 +299,18 @@ We propose that the storage be unspecified, with this as recommended practice.
 Equal grids give the same type, so values of the same grid always share a
 representation.
 
-A default-constructed `inside` holds a value of its grid: 0 when the grid
+A default-constructed `num` holds a value of its grid: 0 when the grid
 holds 0, else `Lower`. A zero-filled storage would not do: it decodes to
 `Lower` on an index, and to 0 (out of range) on `{5, 100}` stored by value.
 
 ## Arithmetic widens
 
-The result of `a + b`, `a - b`, `a * b` and `-a` is an `inside` whose grid holds
+The result of `a + b`, `a - b`, `a * b` and `-a` is a `num` whose grid holds
 every possible result. `[0, 100] + [0, 100]` is `[0, 200]`, and negation mirrors
 the interval. A continuous result's denominator bound follows from the
 operands': `D_a·D_b` for `+`, `-` and `*`, where `D` of a lattice is the lcm
 of the denominators of its lower limit and its notch. So no operation produces a value outside its result type,
-and these operators need no overflow check and always return a plain `inside`.
+and these operators need no overflow check and always return a plain `num`.
 The result keeps the policy its operands share, a point of the default policy
 counting as neutral; different policies give the default. A rounding mode in
 the operands' type therefore survives an intermediate step, and still governs
@@ -338,8 +338,8 @@ division of two values on the same notch `1/K` onto that notch).
 (`mod(a, b, mode)`: rounded by the mode), and lies on the lattice of the gcd
 of the two operands' value units (the largest rational that every value of a
 grid is an integer multiple of: its notch, or finer on a grid whose lower limit
-is off the notch). Either operator returns `std::expected<inside, error>` when
-the divisor's grid holds zero, and a plain `inside` when it does not.
+is off the notch). Either operator returns `std::expected<num, error>` when
+the divisor's grid holds zero, and a plain `num` when it does not.
 
 ## Policies
 
@@ -362,14 +362,14 @@ point, counted from the lattice's anchor.
 ## No bare scalars
 
 `a + 1` is ill-formed, with a diagnostic that names the fix. `1` has no grid,
-so the result grid cannot be computed. Constants are written `1_q`, which are point grids. An arithmetic value enters an `inside` only
+so the result grid cannot be computed. Constants are written `1_q`, which are point grids. An arithmetic value enters a `num` only
 through a store, which the grids prove or the store's channel checks.
 
 Compound assignment is the one exception: `x += n`, `x -= n` and `x *= n` take
 a builtin integer `n`. The result has a type, `x`'s, so `n` needs no grid of its
-own; it enters as the inside on its type's range, and the result is stored back
+own; it enters as the num on its type's range, and the result is stored back
 under the rules of every store, so a checked `x` names a channel
-(`x.on_error(ec) += n`). Division stays with insides, because a builtin
+(`x.on_error(ec) += n`). Division stays with nums, because a builtin
 integer's range holds 0.
 
 ## Checked by default, `std::expected` only at boundaries
@@ -396,10 +396,10 @@ failure is possible. A function that stores
 into an output it names (`mul<Out>`, `sum<T>`, `exact_cast<T>`, `f<Out>(x)`)
 returns `expected<Out, error>` exactly where the result can miss `Out`.
 
-Fallible results chain. The operators also accept a `std::expected<inside,
+Fallible results chain. The operators also accept a `std::expected<num,
 error>` operand, so `a / b * gain + offset` stays one `expected` from end to
 end. The first error passes through with its cause, and an operation that fails
-later in the chain reports its own. An `inside` never stores an `expected`
+later in the chain reports its own. A `num` never stores an `expected`
 implicitly: `B x = a / b;` is ill-formed, and `B::try_make(a / b)` passes the
 error on. What is left is a precondition with no call to report through (a
 cursor stepped past its end, an index past a dynamic extent): it reaches a
@@ -427,7 +427,7 @@ store of `v` into `B` would do under `B`'s own policy; a rounding policy that
 brings an out-of-range value onto the grid makes it a rounding, not an
 overflow.
 
-Out of an `inside`, `to<T>()` returns `T` where the grid proves the
+Out of a `num`, `to<T>()` returns `T` where the grid proves the
 conversion total (every value an integer in `T`'s range, or a rounding named;
 every floating-point `T`), else `std::expected<T, error>`. An integer `T`
 gets the value exactly; a fractional value needs permission to round, as a
@@ -435,11 +435,11 @@ store does: it rounds by the call's mode (`to<int, round_floor>()`), else by
 the type's, and with neither it is `rounding_error`. `overflow` reports a value
 past `T`'s range, a negative value into an unsigned `T` included; a floating-point
 `T` gets the value rounded once. `numerator()` and `denominator()`
-give the exact value in lowest terms, the sign on the numerator, as insides on
+give the exact value in lowest terms, the sign on the numerator, as nums on
 the integers that hold those parts of every value of the grid. `step()` gives
 a value's step (its count of notches above the lower limit) as a `step_t<B>`,
-the inside on `{0, step_count}`, and `B::from_step(i)` goes back: it is plain
-where `i`'s grid lies in `[0, step_count]`, else an `expected`. Run-time values are insides: a
+the num on `{0, step_count}`, and `B::from_step(i)` goes back: it is plain
+where `i`'s grid lies in `[0, step_count]`, else an `expected`. Run-time values are nums: a
 `grid_number` is a compile-time value, its arithmetic `consteval`, so `N - 1`
 with a constant `N` is evaluated while compiling wherever it appears, and
 counting at run time stays exact on any grid, past 2⁶⁴ points too.
@@ -459,15 +459,15 @@ another:
 - **One store.** `b.with<F>()` returns a proxy whose `=`, `+=`, `-=`, `*=`,
   `/=` and `%=` store into `b` under `P | F` (`b.with<clamp>() = v`). `b.on_error<F>(ec)` reports into `ec`. On a temporary,
   the proxy owns the value, so `(a * b).with<round_toward_zero>()` converts to any
-  `inside` that the rounded value fits.
+  `num` that the rounded value fits.
 
 An *action* is a callback that runs when the policy acts, so a program can see
 what it did. `b.on_wrap(f) += x` stores into `b` with `f` wired in:
 
 | Action | Runs when | Called as |
 |---|---|---|
-| `on_clamp(f)` | a stored value leaves the range and is saturated | `f(b, overshoot)`; the overshoot is an `inside`, the source minus the limit, exactly |
-| `on_wrap(f)` | a stored value leaves the range and is folded back | `f(b, carry)`; the carry is an `inside` whose grid holds every possible carry |
+| `on_clamp(f)` | a stored value leaves the range and is saturated | `f(b, overshoot)`; the overshoot is a `num`, the source minus the limit, exactly |
+| `on_wrap(f)` | a stored value leaves the range and is folded back | `f(b, carry)`; the carry is a `num` whose grid holds every possible carry |
 | `on_error(f)` | a checked store fails, or a compound assignment does (a zero divisor in `/=`); the store's channel | `f(b, error, message)` |
 
 `f` receives the destination by reference and may change it. An action implies
@@ -478,13 +478,13 @@ take no actions: they cannot fail but for a zero divisor, which stays in the
 
 ## Generic code
 
-`std::common_type` of two `inside` types is the *grid hull*: the smallest grid
+`std::common_type` of two `num` types is the *grid hull*: the smallest grid
 holding both (the interval hull, with the gcd of the notches refined by the
 offset between the lattices), under the policy both share, or the default
 policy when they differ. Of a type with itself, it is that type. So `std::max<std::common_type_t<A, B>>(a, b)`, ranges
 of mixed grids and other generic code compile.
 
-`std::numeric_limits<inside<G, P>>` describes the grid. `min()` and `lowest()`
+`std::numeric_limits<num<G, P>>` describes the grid. `min()` and `lowest()`
 are `lower`, `max()` is `upper`; `is_signed` holds when `lower < 0`, and
 `is_integer` when every value is an integer. `is_modulo` follows `wrap`,
 `traps` the checked policies, and `round_style` the policy's rounding mode.
@@ -496,7 +496,7 @@ number of bits whose every pattern names a value of the grid, `⌊log₂ n⌋` f
 `n` values, less a sign bit when the grid holds negatives (8 for `{0, 255}`, 7
 for `{-128, 127}`, 6 for `{0, 100}`), independent of the storage.
 
-`std::hash<inside<G, P>>` hashes the value, so an `inside` is a key of the
+`std::hash<num<G, P>>` hashes the value, so a `num` is a key of the
 unordered containers.
 
 ## Alternatives considered
@@ -508,8 +508,8 @@ unordered containers.
 - **A binary exponent instead of a rational notch.** Fixed-point types with a
   power-of-two step [@P0037R7] cannot hold cents or degrees exactly. The notch
   is any rational, and a power of two is one case of it.
-- **Integer ranges only.** Bounded integers widen as `inside` does, but stop
-  at the integers. An `inside` on an integer grid is that type.
+- **Integer ranges only.** Bounded integers widen as `num` does, but stop
+  at the integers. A `num` on an integer grid is that type.
 - **A failed store that throws.** The reference implementation's checked
   stores threw until v0.8. Now a store has no failure path of its own: it
   clamps, wraps, rounds, reports through a channel named before it, or does
@@ -535,7 +535,7 @@ keeps internal, which this paper names ([Implementation
 experience](#implementation-experience) lists them); see also [Open
 questions](#open-questions). A `grid_number` is an exact rational of any size
 and a structural type; its arithmetic is `consteval`, so a grid number exists
-only while compiling, and a run-time value is an `inside`.
+only while compiling, and a run-time value is a `num`.
 
 ```cpp
 namespace std {
@@ -545,7 +545,7 @@ namespace std {
     constexpr grid_number() noexcept;                    // 0
     template<integral T> constexpr grid_number(T v);
     template<floating_point T> constexpr grid_number(T v);  // the exact binary value; v finite
-    template<class B> constexpr grid_number(const B& b);    // B an inside: b's exact value
+    template<class B> constexpr grid_number(const B& b);    // B a num: b's exact value
     friend consteval grid_number operator-(const grid_number&);
     friend consteval grid_number operator+(const grid_number&, const grid_number&);  // also -, *, /
     friend constexpr bool operator==(const grid_number&, const grid_number&);
@@ -642,7 +642,7 @@ namespace std {
   template<class B, class P, class... Actions>
   struct policy_ref {
     template<class V> constexpr B& operator=(const V& v);    // also += -= *= /= %=
-    template<class T> constexpr operator T();                 // T an inside that the stored value fits
+    template<class T> constexpr operator T();                 // T a num that the stored value fits
   };
   template<class B, class P, class... Actions>            // the same for a temporary: owns the value
   struct policy_buffer {
@@ -651,80 +651,80 @@ namespace std {
 
   // the type
   template<grid G, policy_flag P = checked>               // G continuous: MaxDenominator != 0
-  struct inside {
-    constexpr inside();                                   // 0, or Lower on a grid without 0
-    template<class A> constexpr inside(A value);          // A arithmetic or an inside: a store the grids prove
-    template<class A> consteval inside(A value);          // A arithmetic, not proven: a constant, checked
+  struct num {
+    constexpr num();                                   // 0, or Lower on a grid without 0
+    template<class A> constexpr num(A value);          // A arithmetic or a num: a store the grids prove
+    template<class A> consteval num(A value);          // A arithmetic, not proven: a constant, checked
                                                           // while compiling
-    consteval inside(const grid_number& value);           // a constant
+    consteval num(const grid_number& value);           // a constant
     template<class A, class Pol>
-      constexpr inside(A value, Pol p);                   // p a policy_constant or a call_policy: its rounding
+      constexpr num(A value, Pol p);                   // p a policy_constant or a call_policy: its rounding
                                                           // mode, clamp or wrap replace P's
-    template<class A> constexpr inside& operator=(const A& value);  // as the constructor
+    template<class A> constexpr num& operator=(const A& value);  // as the constructor
     template<policy_flag F = checked, class A>
-      static constexpr expected<inside, error> try_make(const A& value);  // also of expected<A, error>
+      static constexpr expected<num, error> try_make(const A& value);  // also of expected<A, error>
                                                                           // and of a grid_number
 
-    // out of an inside
+    // out of a num
     template<integral T, policy_flag Round = checked>
       constexpr auto to() const;                          // T where every value converts (an integer in
                                                           // T's range, or Round names a mode), else
                                                           // expected<T, error>
     template<floating_point T> constexpr T to() const;    // rounded once (no operator double)
-    constexpr inside<numerator_grid(G)> numerator() const;      // lowest terms, the sign here
-    constexpr inside<denominator_grid(G)> denominator() const;  // > 0
-    constexpr step_t<inside> step() const noexcept;       // (value - Lower) / Notch; not continuous
-    template<class I> static constexpr auto from_step(const I& i);  // Lower + i·Notch; I an inside on
-                                                          // the integers or a builtin integer: inside
+    constexpr num<numerator_grid(G)> numerator() const;      // lowest terms, the sign here
+    constexpr num<denominator_grid(G)> denominator() const;  // > 0
+    constexpr step_t<num> step() const noexcept;       // (value - Lower) / Notch; not continuous
+    template<class I> static constexpr auto from_step(const I& i);  // Lower + i·Notch; I a num on
+                                                          // the integers or a builtin integer: num
                                                           // where i's grid lies in [0, step_count],
-                                                          // else expected<inside, error>
+                                                          // else expected<num, error>
     template<class I, class Pol> static constexpr auto from_step(const I& i, Pol p);
 
     // one store under another policy, or with an action
     template<policy_flag F = checked>
-      constexpr policy_ref<inside, call_policy<P | F>> with() &;
+      constexpr policy_ref<num, call_policy<P | F>> with() &;
     template<policy_flag F = checked>
-      constexpr policy_buffer<inside, call_policy<P | F>> with() &&;
+      constexpr policy_buffer<num, call_policy<P | F>> with() &&;
     template<policy_flag F = checked>
-      constexpr policy_ref<inside, call_policy<P | F, error_ref>> on_error(error& ec);
-    template<class F> constexpr policy_ref<inside, call_policy<P | clamp>, on_clamp_t<F>> on_clamp(F f);
-    template<class F> constexpr policy_ref<inside, call_policy<P | wrap>, on_wrap_t<F>> on_wrap(F f);
-    template<class F> constexpr policy_ref<inside, call_policy<P>, on_error_t<F>> on_error(F f);
+      constexpr policy_ref<num, call_policy<P | F, error_ref>> on_error(error& ec);
+    template<class F> constexpr policy_ref<num, call_policy<P | clamp>, on_clamp_t<F>> on_clamp(F f);
+    template<class F> constexpr policy_ref<num, call_policy<P | wrap>, on_wrap_t<F>> on_wrap(F f);
+    template<class F> constexpr policy_ref<num, call_policy<P>, on_error_t<F>> on_error(F f);
 
-    constexpr inside operator+() const noexcept;
-    constexpr inside<-G, P> operator-() const;
-    constexpr inside& operator++();                       // one notch; not continuous
-    constexpr inside  operator++(int);
-    constexpr inside& operator--();
-    constexpr inside  operator--(int);
-    template<class R> constexpr inside& operator+=(const R& r);  // also -= *= /= %=: a store by P;
-                                                          // R an inside, or a builtin integer for += -= *=
+    constexpr num operator+() const noexcept;
+    constexpr num<-G, P> operator-() const;
+    constexpr num& operator++();                       // one notch; not continuous
+    constexpr num  operator++(int);
+    constexpr num& operator--();
+    constexpr num  operator--(int);
+    template<class R> constexpr num& operator+=(const R& r);  // also -= *= /= %=: a store by P;
+                                                          // R a num, or a builtin integer for += -= *=
   };
 
   // observers
   template<class T> constexpr bool is_num_v = false;
-  template<grid G, policy_flag P> constexpr bool is_num_v<inside<G, P>> = true;
+  template<grid G, policy_flag P> constexpr bool is_num_v<num<G, P>> = true;
   template<class T> concept num_like = is_num_v<remove_cvref_t<T>>;
   template<class B> constexpr grid grid_of;
   template<class B> constexpr interval interval_of;        // also of a builtin integer type: its range
   template<class B> constexpr policy_flag policy_of;
   template<class B> constexpr grid_number lower_of, upper_of, notch_of;
   template<num_like B> requires(notch_of<B> != 0 || lower_of<B> == upper_of<B>)
-    using step_t = inside<grid_of<B>.step_count() == 0 ? grid{0}
+    using step_t = num<grid_of<B>.step_count() == 0 ? grid{0}
                                                         : grid{0, grid_of<B>.step_count(), 1}>;
   template<num_like B> requires(notch_of<B> != 0 || lower_of<B> == upper_of<B>)
-    constexpr inside<grid{grid_of<B>.step_count()}> step_count_of{};  // the largest step, a point
+    constexpr num<grid{grid_of<B>.step_count()}> step_count_of{};  // the largest step, a point
 
   // constants: a literal is a point grid, exactly
   template<char... Cs> constexpr auto operator""_q();       // 3_q, 0.25_q, 0x1p-15_q; suffix to be renamed
   template<value-text T> consteval auto operator""_q();     // "2/3"_q a point, "42 [1..100)"_q a typed value
 
-  // operators (L, R are inside types, or expected<inside, error>; a std::constant_wrapper<V>, std::cw<N>,
+  // operators (L, R are num types, or expected<num, error>; a std::constant_wrapper<V>, std::cw<N>,
   // is the point V, so a value computed while compiling needs no spelling of its own)
   template<class L, class R> constexpr auto operator+(const L&, const R&);  // the widened result grid
   template<class L, class R> constexpr auto operator-(const L&, const R&);
   template<class L, class R> constexpr auto operator*(const L&, const R&);
-  template<class L, class R> constexpr auto operator/(const L&, const R&);  // inside or expected
+  template<class L, class R> constexpr auto operator/(const L&, const R&);  // num or expected
   template<class L, class R> constexpr auto operator%(const L&, const R&);
   template<class L, class R> constexpr bool operator==(const L&, const R&);
   template<class L, class R> constexpr auto operator<=>(const L&, const R&);
@@ -747,10 +747,10 @@ namespace std {
     constexpr auto divmod(const L&, const R&, Args&&...);  // divmod_result, or expected of it
 
   // generic code
-  template<grid G, policy_flag P> struct numeric_limits<inside<G, P>>;
-  template<grid G, policy_flag P> struct hash<inside<G, P>>;
+  template<grid G, policy_flag P> struct numeric_limits<num<G, P>>;
+  template<grid G, policy_flag P> struct hash<num<G, P>>;
   template<grid G1, policy_flag P1, grid G2, policy_flag P2>
-    struct common_type<inside<G1, P1>, inside<G2, P2>>;  // the grid hull
+    struct common_type<num<G1, P1>, num<G2, P2>>;  // the grid hull
 }
 ```
 
@@ -758,21 +758,21 @@ namespace std {
 
 | Expression | Result | Notes |
 |---|---|---|
-| `inside<G, P>{v}` | stores `v` by `P` | proven by the grids, or a constant (`consteval`); ill-formed when no value of `v`'s type can fit, and for a run-time `v` the grids cannot prove |
+| `num<G, P>{v}` | stores `v` by `P` | proven by the grids, or a constant (`consteval`); ill-formed when no value of `v`'s type can fit, and for a run-time `v` the grids cannot prove |
 | `B::try_make<F>(v)` | `expected<B, error>` | the store under `P | F`, reporting |
-| `-a` | `inside<-G, P>` | mirrored interval, same notch |
+| `-a` | `num<-G, P>` | mirrored interval, same notch |
 | `a + b`, `a - b` | interval sum or difference; notch `gcd(n_a, n_b)` | continuous if either operand is, with denominator bound `D_a·D_b` |
 | `a * b` | interval product; notch `n_a·n_b`, refined by the operands' offsets | a point `c` scales the other notch by `|c|`; continuous as for `+` |
 | `a / b` | a point `c`: `a`'s notch scaled by `1/|c|`; else continuous with denominator bound `D_a·max|b|·D_b` | always exact; `div(a, b, mode)` rounds onto the dividend's notch (the integers for an integer dividend), and a continuous dividend's quotient stays exact; `expected` iff `b`'s grid holds 0 |
 | `a % b` | on the lattice of `u`, the gcd of the two value units (1 on integers), the values `r` can take: truncation `r` has `a`'s sign, `|r| ≤ min(m, max|a|)`; floor `b`'s sign, ceil the opposite, `|r| ≤ m`; nearest `|r| ≤ min(⌊max|b|/2u⌋·u, max|a|)`; `m = max|b| − u` | notched grids required; `r = a − q·b` for the integer `q` truncated or rounded by the policy |
 | `e op b`, `a op e` (`e` an `expected`) | `expected` of `a op b`'s result | the first error passes through |
 | `++a`, `--a` | `a` moved by one notch | a store by `P` (wraps under `wrap`); ill-formed where the step may leave the grid without `clamp`/`wrap`; absent on a continuous grid |
-| `a += b`, `a -= b`, `a *= b` | `a = a op b` | a store by `a`'s policy: ill-formed where the grids cannot prove it and `P` has no `clamp`/`wrap`; `b` an inside or a builtin integer; `a.on_error(ec) += b` reports |
+| `a += b`, `a -= b`, `a *= b` | `a = a op b` | a store by `a`'s policy: ill-formed where the grids cannot prove it and `P` has no `clamp`/`wrap`; `b` a num or a builtin integer; `a.on_error(ec) += b` reports |
 | `a /= b`, `a %= b` | the exact quotient stored by `P` (rounded by `P`'s mode); `mod(a, b, P)` | ill-formed when `b`'s grid holds 0 (also under `clamp` or `wrap`): `a.on_error(ec) /= b` reports a zero divisor |
-| `a == b`, `a <=> b` | exact comparison of values | any two grids, or an inside and an integer; no floating-point operand (0.1 is not 1/10) |
+| `a == b`, `a <=> b` | exact comparison of values | any two grids, or a num and an integer; no floating-point operand (0.1 is not 1/10) |
 | `b.to<T>()` | `T` where total, else `expected<T, error>` | integer `T`: exact, or rounded by `Round`, else by `P`'s mode; `rounding_error` for a fractional value when neither names one; `overflow` out of `T`'s range. Floating-point `T`: rounded once |
-| `b.numerator()`, `b.denominator()` | the value in lowest terms, as insides | with `D` the grid's largest denominator: numerator in `[⌈L⌉, ⌊U·D⌋]` (`⌈L·D⌉` for `L < 0`, `⌊U⌋` for `U ≤ 0`), denominator in `[1, D]` |
-| `b.step()`, `B::from_step(i)` | `(b − L)/n` as a `step_t<B>`; `L + i·n` | `i` an inside on the integers or a builtin integer; `from_step` is plain when `i`'s grid lies in `[0, step_count]`, else `expected<B, error>` (plain under a call's `clamp`/`wrap`); `step()` is ill-formed on a continuous grid |
+| `b.numerator()`, `b.denominator()` | the value in lowest terms, as nums | with `D` the grid's largest denominator: numerator in `[⌈L⌉, ⌊U·D⌋]` (`⌈L·D⌉` for `L < 0`, `⌊U⌋` for `U ≤ 0`), denominator in `[1, D]` |
+| `b.step()`, `B::from_step(i)` | `(b − L)/n` as a `step_t<B>`; `L + i·n` | `i` a num on the integers or a builtin integer; `from_step` is plain when `i`'s grid lies in `[0, step_count]`, else `expected<B, error>` (plain under a call's `clamp`/`wrap`); `step()` is ill-formed on a continuous grid |
 | `B{v, clamp | M}` | `v` saturated into `B`, rounded by `M` | `M == checked`: off the notch as `B`'s policy |
 | `B{v, wrap}` | `v` modulo `B`'s interval | |
 | `exact_cast<B>(v)` | `v`, or `expected<B, error>` where it can fail | `overflow`, `rounding_error`, `not_finite` (a floating-point `v` that is not finite) |
@@ -780,9 +780,9 @@ namespace std {
 | `conversion_overflows<B>(v)`, `conversion_rounds<B>(v)` | what `B{v}` would report or round | a rounding that brings `v` in is a rounding |
 | `op(a, b, p)` (`op` one of `add` … `mod`) | `a op b` | `add`, `sub` and `mul` are total and ignore `p`; `div` and `mod` round by `p`'s mode (the operands contribute only `unsafe`); an `error&` is set by a zero divisor, which also stays in the `expected`; actions are ill-formed |
 | `divmod(a, b, …)` | `{q, r}`, `q·b + r == a` | as `/` and `%` |
-| `b.with<F>() = v` etc. | stores `v` into `b` under `P | F` | a `policy_ref`; on an rvalue a `policy_buffer`, which converts to any `inside` the value fits |
+| `b.with<F>() = v` etc. | stores `v` into `b` under `P | F` | a `policy_ref`; on an rvalue a `policy_buffer`, which converts to any `num` the value fits |
 | `b.on_wrap(f) += v` etc. | `b += v`, `f` called when the policy acts | one action per store: a `policy_ref` has no `on_*` members, so actions do not chain |
-| `common_type_t<A, B>` | `inside<hull(grid_of<A>, grid_of<B>), P>` | `P`: the shared policy, a point of the default policy counting as neutral, else `checked`; `A` when `A == B` |
+| `common_type_t<A, B>` | `num<hull(grid_of<A>, grid_of<B>), P>` | `P`: the shared policy, a point of the default policy counting as neutral, else `checked`; `A` when `A == B` |
 | `numeric_limits<B>::min()`, `max()` | `lower`, `upper` | `epsilon()`, `round_error()`: 0, only when 0 is on the grid; `digits`: `bit_width(step_count + 1) − 1`, one less when the grid holds negatives, 0 on a point or a continuous grid |
 
 # Future work
@@ -801,11 +801,11 @@ below is a candidate for a later paper:
 4. **Predefined types**: `uint8` … `int64` on their full ranges,
    `unorm8`, `unorm16` and `unorm32`, the Q formats `uq4_4`, `uq8_8` and
    `uq16_16`, and the counters `clamp_counter<Max>` and `wrap_counter<Max>`.
-5. **Indices**: an `inside` that holds only valid indices converts implicitly
+5. **Indices**: a `num` that holds only valid indices converts implicitly
    to the builtin integers that hold its whole grid, so it subscripts a
    container directly; with `std::mdspan`, `extents_of<B...>` builds the
-   extents from index types, `index_for` and `indices` give the index insides
-   of an extent, and value and raw accessors read and write insides.
+   extents from index types, `index_for` and `indices` give the index nums
+   of an extent, and value and raw accessors read and write nums.
 
 The companion papers propose quantities and the math functions.
 
@@ -826,8 +826,8 @@ Release v0.5.0 is the same library with 64-bit grid numbers, for C++23
 compilers (GCC 14+, Clang 19+, Clang 18 with libc++, AppleClang, MSVC 19.51+),
 tested in 50 CI configurations. Its measurements carry over: integer-aligned
 arithmetic compiles to the same instructions as `int` [@INTHARMFUL], "The fast
-path is byte-identical to native"; `inside<unsafe>` runs at native speed, and
-`inside<checked>` at 88% of the fastest hand-written range-enforcing code
+path is byte-identical to native"; `num<unsafe>` runs at native speed, and
+`num<checked>` at 88% of the fastest hand-written range-enforcing code
 [@INTHARMFUL], "The like-for-like comparison". The current release's
 measurements, every operation against a native twin, are in the repository's
 `docs/performance.md`.
@@ -847,7 +847,7 @@ The synopsis names a few types that the reference implementation keeps in
 
 # Impact on the standard
 
-A pure library addition: a new header (`<inside>`, name open) with the
+A pure library addition: a new header (`<num>`, name open) with the
 declarations above, and specializations of `numeric_limits`, `hash` and
 `common_type`. Nothing in the core language or the existing library changes.
 
@@ -871,13 +871,13 @@ the semantics tables above state the intended behaviour.
 | Paper | Group | Relation |
 |---|---|---|
 | [@P0543R3], [@P4052R0] | C++26 | `saturating_cast<T>(v)` saturates into a builtin type's full range; `B{v, clamp}` saturates into any grid, and `clamp` is one of several policies. |
-| [@P2993R0] | SG6, 2024 | Constrained numbers: a constraint (intervals, masks, multiples) on a builtin type, checked or clamped on assignment. `inside` keeps the constraint exact and rational and computes it for every result. |
-| [@P4412R0] | SG6, 2026 | Range validation (check, clamp, wrap, reflect) on quantity points. `inside` puts the same policies on the number, so any quantity, point or not, has them. |
+| [@P2993R0] | SG6, 2024 | Constrained numbers: a constraint (intervals, masks, multiples) on a builtin type, checked or clamped on assignment. `num` keeps the constraint exact and rational and computes it for every result. |
+| [@P4412R0] | SG6, 2026 | Range validation (check, clamp, wrap, reflect) on quantity points. `num` puts the same policies on the number, so any quantity, point or not, has them. |
 | [@P3724R4] | LEWG | Integer division with named rounding. `div(a, b, mode)` names the same modes; the names should agree. |
 | [@P3161R6], [@P3018R0] | SG6 | Carry and wide primitives on builtin integers. An implementation of wide grids can use them. |
-| [@P4444R1] | SG6, 2026 | `std::big_int` at run time. `grid_number` is an exact rational at compile time; run-time values past 64 bits are `inside`s with wide storage. |
-| [@P0037R7], [@P0828R1], [@P0554R1], [@P1050R1] | — | CNL: fixed point with a binary exponent, elastic integers, composition. `inside` generalises the exponent to a rational notch and an interval. |
-| [@P1438R1] | — | Rational numbers at run time. A continuous `inside` holds a rational whose size its type bounds. |
+| [@P4444R1] | SG6, 2026 | `std::big_int` at run time. `grid_number` is an exact rational at compile time; run-time values past 64 bits are `num`s with wide storage. |
+| [@P0037R7], [@P0828R1], [@P0554R1], [@P1050R1] | — | CNL: fixed point with a binary exponent, elastic integers, composition. `num` generalises the exponent to a rational notch and an interval. |
+| [@P1438R1] | — | Rational numbers at run time. A continuous `num` holds a rational whose size its type bounds. |
 | [@P0105R1], [@P0103R1], [@P0106R0] | — | Rounding and overflow modes as run-time choices, overflow detection, binary fixed point. Here the modes are part of the type or of a call. |
 | [@P0228R0] | — | Safe integers (Boost.SafeNumerics). |
 | [@P1619R2] | — | Boundary tests for integer operations; `conversion_overflows` and `conversion_rounds` are the same questions for grids. |
@@ -885,7 +885,7 @@ the semantics tables above state the intended behaviour.
 | [@P1889R1] | — | The numerics TS draft. |
 
 Libraries: **bounded::integer** (David Stone) has integer ranges in the type
-and widening arithmetic; `inside` generalises it to rational grids. **Ada**
+and widening arithmetic; `num` generalises it to rational grids. **Ada**
 range and fixed-point types put a range and a step (`delta`) in a declaration.
 **Boost.SafeNumerics** (Robert Ramey) and **SafeInt** detect overflow of
 builtin integers. **Intel safe-arithmetic** proves interval unions at compile
@@ -893,7 +893,7 @@ time. The repository's `docs/resources.md` compares their features.
 
 # Open questions
 
-1. **Naming.** `inside`, `grid`, `notch`, `per` and the policy names are the
+1. **Naming.** `num`, `grid`, `notch`, `per` and the policy names are the
    implementation's. The committee may prefer others (`bounded`, `ranged`). A
    standard literal suffix cannot begin with `_`, so `_q` and `_g` need new
    names.

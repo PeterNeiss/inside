@@ -80,10 +80,10 @@ namespace q::detail
   }
 
   // The on_clamp overshoot: the source minus the limit it was clamped to, exactly,
-  // as an inside for every source kind (as the wrap carry is).
+  // as a num for every source kind (as the wrap carry is).
   // Its grid is the source's grid minus L's limits as a two-point grid {Lower, Upper},
   // so a floating source minus a continuous L stays a lattice.
-  // The source's grid: an inside's own, an integer type's limits,
+  // The source's grid: a num's own, an integer type's limits,
   // a float or double's whole range on its least subnormal (about 2100 bits for a double),
   // a long double's stand-in range (exact_of_long_double: ±2^1100 on 2^-1130),
   // a rational's 64-bit range with denominators up to 2^63.
@@ -153,10 +153,10 @@ namespace q::detail
     return exact_value_result<T>(exact_of<exact_limbs<T>>(negative ? lower_of<T> : upper_of<T>));
   }
 
-  // The on_wrap carry is an inside whose grid holds every carry the source kind can produce,
+  // The on_wrap carry is a num whose grid holds every carry the source kind can produce,
   // ⌊(v − Lower)/period⌋ over the source's range (overshoot_source_grid).
   // So minutes += carry compiles for every source, and carry.to<long long>() reads it;
-  // a double source's carries pass 2^1000 (a wide inside).
+  // a double source's carries pass 2^1000 (a wide num).
   // The period is the span plus one notch, the span alone on a continuous grid.
   // A point never wraps (dispatch_out_of_range rejects it): its carry grid is 0.
   template <num_like L, typename R>
@@ -178,7 +178,7 @@ namespace q::detail
   }
 
   // The carry from the exact fold count q:
-  // an int64, a wide integer, or the carry inside of another source kind (re-typed, the same value).
+  // an int64, a wide integer, or the carry num of another source kind (re-typed, the same value).
   template <num_like L, typename R, typename Q>
   constexpr auto make_wrap_carry(const Q& q)
   {

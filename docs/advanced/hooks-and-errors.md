@@ -14,8 +14,8 @@ hook also adds the flag it implies: `on_clamp` adds `clamp`, `on_wrap` adds
 
 | Hook | Fires when | Called as |
 |---|---|---|
-| `on_clamp(f)` | a stored value leaves the range and is saturated | `f(x, overshoot)`; the overshoot is an inside |
-| `on_wrap(f)` | a stored value leaves the range and is folded back | `f(x, carry)`; the carry is an inside |
+| `on_clamp(f)` | a stored value leaves the range and is saturated | `f(x, overshoot)`; the overshoot is a num |
+| `on_wrap(f)` | a stored value leaves the range and is folded back | `f(x, carry)`; the carry is a num |
 | `on_error(f)` | a checked store fails (`overflow`, `rounding_error`, `not_finite`), or a compound op does (a zero divisor in `/=` or `%=`); the store's channel | `f(x, error, const char* message)` |
 
 `f` gets `x` by reference, so it can change the stored value: `on_error`'s
@@ -28,11 +28,11 @@ divisor as `unexpected(error::division_by_zero)`, as `/` does.
 
 ### The carry
 
-The carry is an inside, so it adds straight into another inside, and a hook
+The carry is a num, so it adds straight into another num, and a hook
 reads it as a number with `carry.to<long long>()`. Its grid holds every carry
 the source can produce, exactly: for `125_q` into a period of 60, `[2, 2]`;
 for an `int`, that type's limits divided by the period; for a `double`, its
-whole range divided by the period (an inside past 64 bits). No carry
+whole range divided by the period (a num past 64 bits). No carry
 saturates.
 
 ```cpp
@@ -45,10 +45,10 @@ p.on_wrap([&](auto&, auto) { ++wraps; }) += 65.5_q;
 
 ### The overshoot
 
-The overshoot is the source minus the limit it was clamped to, exactly, as an
-inside. Its grid holds every value of the source kind minus either limit: an
-integer type's range, an inside's grid, or a
-`double`'s whole range down to its least subnormal (an inside of about 2100
+The overshoot is the source minus the limit it was clamped to, exactly, as a
+num. Its grid holds every value of the source kind minus either limit: an
+integer type's range, a num's grid, or a
+`double`'s whole range down to its least subnormal (a num of about 2100
 bits, built only when the hook runs). 150.7 into `{0, 100}` reports the
 double 150.7 minus 100, not 50 (a `double` reaches a clamp hook as a
 constant). A `long double` is exact below 2¹⁰²⁴, the
@@ -64,9 +64,9 @@ acc.on_clamp([&](auto&, auto over) { /* over == 850 */ }) += big;   // acc == 10
 
 ### The right-hand side
 
-The right-hand side of a hook's `+=` is an inside or a quantity. A raw
+The right-hand side of a hook's `+=` is a num or a quantity. A raw
 `double` is rejected, as for plain compound assignment: give it a grid
-(`0.5_q`, or an inside over its range).
+(`0.5_q`, or a num over its range).
 
 ### Hooks on quantities
 
@@ -112,7 +112,7 @@ Errors are reported as a `q::error`. The library does not use
 
 | Code | Means |
 |---|---|
-| `overflow` | the value does not fit its destination: an inside's range, a native type (`to<T>()`) |
+| `overflow` | the value does not fit its destination: a num's range, a native type (`to<T>()`) |
 | `rounding_error` | the value is between two notches, and the policy does not round |
 | `division_by_zero` | the divisor is 0, or a fraction's denominator is (`parse("1/0")`) |
 | `domain_error` | the argument is outside the function's mathematical domain: `sqrt` of a negative, `pow` of a negative base |
@@ -181,10 +181,10 @@ not bound (`exp` of `|x|` past 4096, `pow` of a base grid reaching 0) needs
 `clamp` or `wrap`.
 
 A grid number's arithmetic is compile time only: an overflow or a zero
-divisor there is a compile error. At run time an exact value is an inside,
+divisor there is a compile error. At run time an exact value is a num,
 whose grid bounds every result.
 
-An inside never stores a `std::expected`: `T x = a / b;`, `x = a / b;`,
+A num never stores a `std::expected`: `T x = a / b;`, `x = a / b;`,
 `x += a / b;` and the policy handles' `=` are deleted. Check the `expected`
 and store `*e`, or call `T::try_make(e)`, which passes its error on. No path
 throws `std::bad_expected_access`; only calling `.value()` on an `expected`

@@ -58,7 +58,7 @@ namespace q
       return (offset_of(From) - offset_of(To)) / m.Ratio;
     }
 
-    // Whether shift<C> forms on V: inside's v + C exists.
+    // Whether shift<C> forms on V: num's v + C exists.
     template <grid_number C, class V>
     concept shift_forms = C == grid_number{0} || requires(const V& v) { v + detail::point_v<C>; };
 
@@ -204,7 +204,7 @@ namespace q
   // A value with its quantity or point type: "42 [1..100) [km/h]"_q is 42 km/h of type id<"[1..99] [km/h]">,
   // "21.5 [-40..125] 1/10 [deg_C] @ice_point"_q is 21.5 ℃: the number in the type's unit (counted from its origin),
   // stored while compiling as Q{point, unit} stores it; "42 [km/h]"_q is the point 42 km/h.
-  // (Without a unit, the literal is an inside's: id/detail/core.hpp.)
+  // (Without a unit, the literal is a num's: id/detail/core.hpp.)
   inline namespace literals
   {
     template <detail::value_text T>

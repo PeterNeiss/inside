@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Physical units on insides: every conversion is exact, and the grid of every result is known at compile time;
+// Physical units on nums: every conversion is exact, and the grid of every result is known at compile time;
 // text reads back with its unit, in any unit that converts exactly.
 
 #include <iostream>

@@ -94,7 +94,7 @@ namespace q
     template <typename L, typename R, typename Pol>
     concept store_proven_with = store_proven<twin_with<L, Pol>, R, flags_with<L, Pol>> || reports_into_errc<Pol>;
 
-    // R's notch for a diagnostic (0 for a non-inside, which never fails there).
+    // R's notch for a diagnostic (0 for a non-num, which never fails there).
     template <typename R>
     consteval grid_number notch_or_zero()
     {
@@ -124,7 +124,7 @@ namespace q
   // Diagnostic helper: instantiating `num_assignable_why<L,R,P>` fires a named static_assert per failed clause,
   // with the two grids' intervals and notches.
   // Backs the public `explain_assignable` probe below;
-  // inside's deleted stores (id/detail/core.hpp) name only the clause,
+  // num's deleted stores (id/detail/core.hpp) name only the clause,
   // as a deletion's reason is a fixed string.
   namespace detail
   {
@@ -140,7 +140,7 @@ namespace q
       static constexpr bool is_numeric   = numeric<R>;
       static constexpr bool intervals_ok = detail::assign_intervals_ok<L, R, P>;
       static constexpr bool notch_ok     = detail::assign_notch_ok<L, R, P>;
-      static_assert(is_numeric, "num_assignable: rhs is not numeric (must be an inside or arithmetic type)");
+      static_assert(is_numeric, "num_assignable: rhs is not numeric (must be a num or arithmetic type)");
       static_assert(
         intervals_ok,
         detail::diag_text{} << "num_assignable: rhs interval lies entirely outside lhs interval and the policy "

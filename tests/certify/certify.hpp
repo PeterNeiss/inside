@@ -13,7 +13,7 @@
 //
 // A program lists its pairs and hands them to certify::main:
 //
-//   #include "certify.hpp"            // before any inside header
+//   #include "certify.hpp"            // before any libq header
 //   void pairs(q::certify::runner& r) {
 //       r.unary<Out, In>("sin", [](In x) { return q::math::sin<Out>(x); });
 //   }
@@ -40,7 +40,7 @@
 #define LIBQ_CERTIFY_HPP
 
 #if defined(LIBQ_ID_DETAIL_CONFIG_HPP)
-    #error "certify.hpp must be included before every inside header"
+    #error "certify.hpp must be included before every libq header"
 #endif
 #define LIBQ_MATH_INSTRUMENT 1 // the counters; every call computes (no table tier)
 

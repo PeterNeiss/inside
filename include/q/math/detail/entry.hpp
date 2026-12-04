@@ -398,7 +398,7 @@ namespace q::math::detail::entry
   // Deduced outputs on notch N: the range the function takes over In, rounded outward to N,
   // with In's policy (rounding to nearest unless it names a mode).
   // sin and cos give [-1, 1], tan its range over In's branch, atan2 [-π, π].
-  // Every one is a plain inside: a domain the input grid leaves is a compile error.
+  // Every one is a plain num: a domain the input grid leaves is a compile error.
   namespace results
   {
     template <grid_number N, num_like In>

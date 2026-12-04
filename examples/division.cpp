@@ -48,7 +48,7 @@ int main()
   if (by_zero || by_zero.error() != error::division_by_zero)
     return 1;
 
-  // A divisor grid without 0 cannot fail: a plain inside, nothing to unwrap.
+  // A divisor grid without 0 cannot fail: a plain num, nothing to unwrap.
   const auto plain{number{42} / positive{4}};
   static_assert(num_like<decltype(plain)>);
   std::cout << "42 / 4 (zero-free)     = " << plain << "\n";

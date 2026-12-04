@@ -4,7 +4,7 @@
 
 #include <q/id/detail/config.hpp>
 
-#include <q/id/compare.hpp> // the inside type and its comparisons
+#include <q/id/compare.hpp> // the num type and its comparisons
 
 #include <compare>
 #include <cstddef>
@@ -12,7 +12,7 @@
 #include <limits>
 #include <ranges>
 
-// num_range<N>: the values of the inside type N as a range, from any start,
+// num_range<N>: the values of the num type N as a range, from any start,
 // and values<T>, every value of T from Lower (of a quantity type, its values as quantities).
 // Walks by notch index (any non-zero notch), each `*it` computing the exact `Lower + index·Notch`;
 // the iterator wraps modulo the slot count so a mid-range start visits every slot once.

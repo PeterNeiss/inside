@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// std::mdspan with insides and quantities (id/mdspan.hpp,
+// std::mdspan with nums and quantities (id/mdspan.hpp,
 // units/mdspan.hpp).
 
 #include <q/id.hpp>
@@ -21,7 +21,7 @@
 #include <type_traits>
 #include <vector>
 
-// std::mdspan with insides (id/mdspan.hpp): insides on non-negative
+// std::mdspan with nums (id/mdspan.hpp): nums on non-negative
 // integers as indices of std::mdspan, the std containers and builtin arrays, extents from index types,
 // index_for, indices, the value and raw accessors, exact sum / dot / matrix
 // products, and transform_into.
@@ -90,7 +90,7 @@ TEST(MdspanTest, an_index_converts_to_the_integers_that_hold_it) {
                   !std::is_convertible_v<row, double> && !std::is_convertible_v<row, float>);
     static_assert(!assigns_from<double, row> && !assigns_from<bool, row> && !assigns_from<char, row>);
     static_assert(assigns_from<int, row> && assigns_from<std::size_t, row>);
-    // An index is an inside on non-negative integers, under any policy; a
+    // An index is a num on non-negative integers, under any policy; a
     // result is one where its grid is.
     static_assert(std::is_convertible_v<id<"[3..11] clamp">, int> &&
                   std::is_convertible_v<id<"[0..9] unsafe">, int>);
@@ -233,7 +233,7 @@ TEST(MdspanTest, indexing_std_mdspan) {
     EXPECT_TRUE((img[std::size_t{2}, std::size_t{3}]) == 130);
     EXPECT_TRUE((img[row{2}, std::size_t{3}]) == 130);
     EXPECT_TRUE((img[std::array{row{2}, row{3}}]) == 130);
-    // An inside that is no index is no argument.
+    // A num that is no index is no argument.
     static_assert(subscripts2<img_t, row, col>);
     static_assert(!subscripts2<img_t, id<"[-1..3]">, col>);
     static_assert(!subscripts2<img_t, id<"[0..3] 1/2">, col>);

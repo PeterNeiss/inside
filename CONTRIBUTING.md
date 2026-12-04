@@ -86,7 +86,7 @@ runs:
 ## Header smoke tests
 
 Every header compiles on its own (`all_verify_interface_header_sets`, the
-interface header set of the `inside` target). Three translation units check
+interface header set of the `libq` target). Three translation units check
 what the headers promise together:
 
 - `freestanding_smoke`: every header but the text ones, with exceptions off
@@ -103,7 +103,7 @@ smoke tests that should see it.
 
 `tools/` holds what no test runs: the minimax generator, the
 perf comparison scripts below, `symbol_lengths.sh` (how long the names of
-`inside` and quantity types are, mangled and printed) and
+num and quantity types are, mangled and printed) and
 `units_compile_time.sh`.
 
 ## Generated files

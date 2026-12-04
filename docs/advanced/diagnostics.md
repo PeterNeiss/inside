@@ -1,15 +1,15 @@
 # Reading compiler errors
 
-An inside is `id<key K>`, its grid and policy as text (`id<key{G, P}>` names
+A num is `id<key K>`, its grid and policy as text (`id<key{G, P}>` names
 the same type), and so is a quantity, its unit and kind in the text too. Compilers
 print template arguments structurally, so an error shows the *whole* type.
 This page decodes the types, lists the named messages the library gives
 instead of bare "could not convert" errors, and shows how to probe an
 operation without an error at all.
 
-## Decoding an inside
+## Decoding a num
 
-An inside prints as the text that spells it ([spelling a type as
+A num prints as the text that spells it ([spelling a type as
 text](../guide/id.md)). The point `3_q`, the sum of two digits, and a
 heading:
 
@@ -145,7 +145,7 @@ The two clauses are *interval lies entirely outside* (the value cannot fit
 the range) and *incompatible notches* (the value is off the grid's step:
 allow rounding with `with<round_toward_zero>()` or a rounding policy). Because the overload
 is deleted, `std::is_constructible`, `std::convertible_to` and `requires`
-probes answer `false`, so insides work in `std::variant`, `std::optional` and
+probes answer `false`, so nums work in `std::variant`, `std::optional` and
 other code that probes convertibility. For the two grids' numbers, ask:
 
 ```cpp
@@ -155,7 +155,7 @@ static_assert(q::explain_assignable<Dst, decltype(src)>);   // prints the interv
 ## A store that names no channel
 
 A store the grids cannot prove (some values of the source fit, some may not)
-names what happens, or does not compile. For an inside, a compound
+names what happens, or does not compile. For a num, a compound
 assignment, `++` or a flag proxy, the deleted overload says so:
 
 ```text
@@ -213,7 +213,7 @@ cases pin each message.
 
 Every operator, `add`, `sub`, `mul`, `div`, `mod`, `divmod`, the compound
 assignments, the stores and `try_make` are constrained on whether the
-operation has a result, and so are the quantity operations. An inside with a
+operation has a result, and so are the quantity operations. A num with a
 raw scalar (`x + 1`) and a free function given a hook are deleted too. A requires-expression or
 `if constexpr` probe answers truthfully:
 

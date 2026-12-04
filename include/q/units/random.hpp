@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Opt-in: uniform sampling of quantities, as id/random.hpp is for insides.
+// Opt-in: uniform sampling of quantities, as id/random.hpp is for nums.
 // `uniform<Q>(rng)` draws Q's number uniformly from its grid's slots, in Q's unit.
 // Brings <random> through id/random.hpp; units.hpp alone does not.
 #ifndef LIBQ_UNITS_RANDOM_HPP

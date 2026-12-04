@@ -1,6 +1,6 @@
 # Ranges and the STL
 
-The values of a grid form a range you can loop over, and insides work with
+The values of a grid form a range you can loop over, and nums work with
 the standard containers and algorithms.
 
 ```cpp
@@ -34,7 +34,7 @@ auto it = std::ranges::find_if(values<bin>, [](bin b) { return b * b > 50; });  
 
 ## Stepping loops: `cursor<T, Step>`
 
-`for (T t = lo; t <= hi; t += step)` does not work on an inside: the last
+`for (T t = lo; t <= hi; t += step)` does not work on a num: the last
 step needs a value past `hi`, which `T` cannot hold. A `cursor<T, Step>` can.
 It steps through `T`'s range by `Step`, starting at `T`'s lower limit, and
 `end(t)` is the value one step past the last:
@@ -49,7 +49,7 @@ for (cursor<fine, per<4>> x = -2_q; x <= 2; ++x)    // any start, the classic te
 
 - `Step` defaults to `T`'s notch. It must be a whole number of notches and
   divide `T`'s range, which is checked at compile time.
-- `*t` is the value as a `T`. A cursor is also an inside, so arithmetic,
+- `*t` is the value as a `T`. A cursor is also a num, so arithmetic,
   printing and comparison work on it directly.
 - A cursor is its own bidirectional iterator, with `end(t)` as its sentinel:
   `std::ranges::find(t, end(t), 1.5_q)`.
@@ -59,7 +59,7 @@ quantity, and the step is a number in the quantity's unit.
 
 ## Standard algorithms
 
-Insides and quantities sort, search and compare like integers, and as fast.
+Nums and quantities sort, search and compare like integers, and as fast.
 A predicate on quantities compares with a value of the same kind, never a bare
 number; here the readings are ℃ points:
 
@@ -75,8 +75,8 @@ auto [lo, hi] = std::ranges::minmax_element(temps);
 To add up a range, use [`sum<Target>`](arithmetic.md#sums-of-many-values),
 which checks the total once, rather than `std::accumulate` into a wider type.
 
-For arrays of more than one dimension, `std::mdspan` holds insides too, and
-takes insides as [indices](conversions.md#indices);
+For arrays of more than one dimension, `std::mdspan` holds nums too, and
+takes nums as [indices](conversions.md#indices);
 [`<q/id/mdspan.hpp>`](../advanced/mdspan.md) adds extents
 from index types, views of raw buffers, and exact sums and
 matrix products.
@@ -102,8 +102,8 @@ store it with the flag: `T{v, clamp}`.
 
 ## Hashing and limits
 
-`std::hash` and `std::numeric_limits` are specialised for insides and
-quantities, so an inside works as a key of `std::unordered_set` and
+`std::hash` and `std::numeric_limits` are specialised for nums and
+quantities, so a num works as a key of `std::unordered_set` and
 `std::unordered_map`:
 
 ```cpp

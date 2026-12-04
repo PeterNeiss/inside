@@ -34,7 +34,7 @@ A non-empty spec formats the value:
 |---|---|
 | an integer grid whose values fit `int64` | the integer specs: `{:>4}`, `{:#x}`, `{:b}` |
 | an integer grid past `int64` (`uint64`, a grid past 64 bits) | `d`, `b`, `B`, `o`, `x`, `X` with fill, align, sign, `#` (the base prefix), `0` and width, of any size; and `f`, `e`, `g` |
-| every other inside | `f`, `e`, `g` with fill, align, sign, `#`, `0`, width and precision |
+| every other num | `f`, `e`, `g` with fill, align, sign, `#`, `0`, width and precision |
 
 The digits are **rounded once from the exact value by the type's own
 rounding mode**, the digits a store at that precision would give. A type

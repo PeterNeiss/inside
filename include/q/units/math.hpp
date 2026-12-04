@@ -10,12 +10,12 @@
 //                                      exact at Niven's values (name the notch then: sin<per<K>>(q))
 //   asin, acos, atan(x), atan2(y, x)   an angle in radians (x a dimensionless quantity; atan2 of two that add)
 //   hypot(x, y), gcd(x, y), lcm(x, y)  in the common unit (gcd and lcm exact)
-//   exp … atanh, pow_base<B>, pow      of numbers: dimensionless quantities (and insides): a number
+//   exp … atanh, pow_base<B>, pow      of numbers: dimensionless quantities (and nums): a number
 //   math::exp(x) of a multivector      units/detail/geoalg_exp.hpp; log(x), sqrt(x) in geoalg_log.hpp
 //   value_cast<si::radian, Out>(q)     degree → radian (a pi factor): the exact x·π/180, rounded once onto Out
 //
 // fn<L>(q) names only the result's number L (the unit follows), fn<C>(q) the whole quantity, whose unit must be
-// the result's. Every result rounds as the inside function does: onto the output grid, under its rounding mode.
+// the result's. Every result rounds as the num function does: onto the output grid, under its rounding mode.
 #ifndef LIBQ_UNITS_MATH_HPP
 #define LIBQ_UNITS_MATH_HPP
 
@@ -717,7 +717,7 @@ namespace q
     template <class X>
     using number_of_t = decltype(number_of(std::declval<const X&>()));
 
-    // The math functions on quantities (math/detail/functions.hpp): each takes its arguments' numbers to the inside
+    // The math functions on quantities (math/detail/functions.hpp): each takes its arguments' numbers to the num
     // function, by one of these rules, and puts the result in its unit.
     namespace m = q::math::detail;
     enum class math_rule
@@ -797,7 +797,7 @@ namespace q
             return std::type_identity<with<C>>{};
           else
           {
-            static_assert(!Number, "q::math: f<C>(q) - the result is a number: C is an inside");
+            static_assert(!Number, "q::math: f<C>(q) - the result is a number: C is a num");
             static_assert(quantity_like<C>, "q::math: f<C>(q) - C is a quantity or its number");
             static_assert((C::reference.unit() == To.unit() && implicit_v<To, C::reference>)
                             || (PiAngles && pi_angle_output_v<C>),
@@ -918,7 +918,7 @@ namespace q
       static constexpr reference to     = Rule == math_rule::arc2 ? radian_reference : C::to;
     };
 
-    // Numbers (insides or dimensionless quantities): a number.
+    // Numbers (nums or dimensionless quantities): a number.
     template <class F, class... X>
     struct quantity_rule<math_rule::number, F, X...> : rule_base
     {

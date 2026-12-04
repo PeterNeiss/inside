@@ -10,16 +10,16 @@
 #include <limits>
 #include <utility>
 
-// Comparisons of insides: across grids (by value index when both fit int64, else exactly)
+// Comparisons of nums: across grids (by value index when both fit int64, else exactly)
 // and against integers and rationals.
 // A floating point is a deleted overload (0.1 is not 1/10 in binary).
-// The inside type itself comes with it, so this is the smallest public header that declares an inside.
+// The num type itself comes with it, so this is the smallest public header that declares a num.
 namespace q
 {
   namespace detail
   {
     // Integer value-index comparison eligibility:
-    // an integer-backed anchored inside whose value indices (value/Notch, integers) fit int64,
+    // an integer-backed anchored num whose value indices (value/Notch, integers) fit int64,
     // so it compares with a scalar as `bias + raw` without a rational decode.
     template <num_like B>
     inline constexpr bool index_cmp_fits = []
@@ -30,8 +30,8 @@ namespace q
         return std::in_range<std::int64_t>(lower_index64<B>.Num) && std::in_range<std::int64_t>(upper_index64<B>.Num);
     }();
 
-    // Inside values are finite and exact, so they are always ordered:
-    // <=> of two insides, or of an inside and an integer or rational, is a strong_ordering whatever the storage.
+    // Num values are finite and exact, so they are always ordered:
+    // <=> of two nums, or of a num and an integer or rational, is a strong_ordering whatever the storage.
     // Integers of mixed signedness compare by value (std::cmp_*), not by the usual arithmetic conversions;
     // same-signed pairs keep the plain operator.
     template <typename A, typename B>
@@ -64,7 +64,7 @@ namespace q
     inline constexpr raw_t<X> point_slot_of =
       static_cast<raw_t<X>>(exact_quotient(lower_of<P> - lower_of<X>, notch_of<X>));
 
-    // inside ⋈ inside (⋈ = `cmp`: <=> or ==) in the cheapest exact form the two storage shapes allow.
+    // num ⋈ num (⋈ = `cmp`: <=> or ==) in the cheapest exact form the two storage shapes allow.
     template <num_like L, num_like R, class Cmp>
     constexpr auto compare(const L& lhs, const R& rhs, Cmp cmp)
     {
@@ -89,7 +89,7 @@ namespace q
         return cmp(as_rational(lhs), as_rational(rhs));
     }
 
-    // Two insides, or an inside and a std::cw<V>, its point (id/detail/constant.hpp): x <= std::cw<upper_of<T>>.
+    // Two nums, or a num and a std::cw<V>, its point (id/detail/constant.hpp): x <= std::cw<upper_of<T>>.
     template <class L, class R>
     concept compared_nums =
       (num_like<L> && num_like<R>) || (constant_operands<L, R> && (num_like<L> || num_like<R>));
@@ -111,7 +111,7 @@ namespace q
 
   namespace detail
   {
-    // inside ⋈ integral scalar without the rational decode:
+    // num ⋈ integral scalar without the rational decode:
     // with the positive notch n/d, value ⋈ c ⟺ (bias + raw)·n ⋈ c·d, both sides exact integers
     // (bias + raw is the signed value index, exact ordering AND equality since c·d is exact too).
     // Eligible when both cross terms provably fit int64 for every representable c of type A.
@@ -135,9 +135,9 @@ namespace q
       }
     }();
 
-    // inside ⋈ integer or rational.
+    // num ⋈ integer or rational.
     // Integer storage compares as integers when the scalar's type fits int64;
-    // a wide inside or an integer past 64 bits (__int128) compares exactly; everything else goes through rational.
+    // a wide num or an integer past 64 bits (__int128) compares exactly; everything else goes through rational.
     template <class A>
     concept exact_scalar = std::integral<A> || std::same_as<A, rational>;
     template <num_like B, exact_scalar A, class Cmp>
@@ -178,11 +178,11 @@ namespace q
   }
 
   // No comparison with a floating-point value:
-  // 0.1 is not 1/10 in binary, so an inside holding 1/10 would compare unequal to 0.1.
-  // Compare with a point (0.1_q) or an inside. (So with std::cw<0.1>.)
+  // 0.1 is not 1/10 in binary, so a num holding 1/10 would compare unequal to 0.1.
+  // Compare with a point (0.1_q) or a num. (So with std::cw<0.1>.)
 #define LIBQ_WHY_float_compare                                                                           \
   "libq: no comparison with a floating-point value - 0.1 is not 1/10 in binary; compare with 0.1_q or an " \
-  "inside"
+  "num"
   namespace detail
   {
     template <class A>

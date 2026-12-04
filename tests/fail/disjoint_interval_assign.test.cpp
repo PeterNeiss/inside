@@ -1,6 +1,6 @@
 // EXPECT: lies entirely outside this grid
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Assigning from an inside whose interval cannot overlap the target is a
+// Assigning from a num whose interval cannot overlap the target is a
 // deleted store whose message names the failing clause.
 #include <q/id.hpp>
 

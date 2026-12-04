@@ -1,13 +1,13 @@
-# inside for fixed-point users
+# libq for fixed-point users
 
-If you think in Qm.n, inside will feel familiar: it *is* fixed point, with the
+If you think in Qm.n, libq will feel familiar: it *is* fixed point, with the
 scale and the range moved into the type so that the compiler tracks them. This
 page maps the Qm.n habits onto grids, says which grids are fast, and shows the
 same formats with physical units.
 
 ## A grid is a fixed-point format
 
-An inside's type is a **grid** `{interval, notch}`:
+A num's type is a **grid** `{interval, notch}`:
 
 - the **notch** is the resolution, the value of one LSB: `per<(1 << 8)>` is 2⁻⁸,
   that is **8 fractional bits**;
@@ -34,7 +34,7 @@ Any other format is one line: a signed Q1.14 sample is
 `id<"[-1..1] 1/16384 round_half_away">`, a 0.5 °C step
 `id<"[-40..60] 0.5 round_half_away">`.
 
-## What inside adds over a raw Qm.n integer
+## What libq adds over a raw Qm.n integer
 
 - **The scale is in the type.** `uq8_8{1.5}` stores 384; you never track the
   radix point or the shifts.

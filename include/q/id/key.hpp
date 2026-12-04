@@ -13,7 +13,7 @@
 #include <cstddef>
 #include <string_view>
 
-// key: the template argument of an inside type, its grid and policy as text, q::id<"[0..10) 1/4 clamp">.
+// key: the template argument of a num type, its grid and policy as text, q::id<"[0..10) 1/4 clamp">.
 // The type holds the canonical text (id/detail/id_text.hpp), so that it reads in diagnostics as it is written,
 // q::id<q::key{"[0..10) 1/4 clamp"}>, and every spelling of one grid and policy is the same type:
 // id<"[0..10)"> is id<"[0..9]">. (GCC prints a class-typed template argument member by member, a char array as a
@@ -125,7 +125,7 @@ namespace q
       write_id_text(t, g, p, q.Unit.view(), q.Kind.view(), q.Origin.view());
       return k;
     }
-    // A text's quantity, canonical (nothing for an inside), or where it went wrong.
+    // A text's quantity, canonical (nothing for a num), or where it went wrong.
     template <class Reader>
     consteval bool read_quantity_of(const id_spec& s, quantity_name& q, std::string_view& expected, std::size_t& at)
     {
@@ -180,13 +180,13 @@ namespace q
     inline constexpr grid key_grid = key_spec<K>.Grid;
     template <key K>
     inline constexpr policy_flag key_policy = key_spec<K>.Policy;
-    // A key with a unit names a quantity (units/detail/quantity.hpp), one without an inside.
+    // A key with a unit names a quantity (units/detail/quantity.hpp), one without a num.
     template <key K>
     concept quantity_id_key = !key_spec<K>.Unit.empty() && key_spec<K>.Origin.empty();
     // A key with an origin names a point (units/detail/point.hpp).
     template <key K>
     concept origin_key = !key_spec<K>.Origin.empty();
-    // A key without a unit names an inside.
+    // A key without a unit names a num.
     template <key K>
     concept num_key = key_spec<K>.Unit.empty();
 
@@ -263,7 +263,7 @@ namespace q
     }
   } // namespace detail
 
-  // An inside type: the grid and the policy its key spells (id/detail/core.hpp).
+  // A num type: the grid and the policy its key spells (id/detail/core.hpp).
   template <key Key>
   struct id;
 } // namespace q

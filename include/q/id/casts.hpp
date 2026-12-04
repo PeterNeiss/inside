@@ -4,7 +4,7 @@
 
 #include <q/id/detail/config.hpp>
 
-#include <q/id/compare.hpp> // the inside type and its comparisons
+#include <q/id/compare.hpp> // the num type and its comparisons
 
 // exact_cast<B>(v): v stored into B exactly, or a report, whatever B's policy says about rounding or the range.
 // (The other one-shot stores are the flag constructor: B{v, clamp}, B{v, wrap | round_floor}, B{v, unsafe}.)
@@ -13,7 +13,7 @@ namespace q
   // B itself where the grids prove every v fits B's interval and lands on its notch,
   // else a std::expected<B, error> holding error::overflow (out of the interval, as to<T> and the predicate name it)
   // or error::rounding_error (off the notch).
-  // Any numeric source, insides included.
+  // Any numeric source, nums included.
   template <num_like B, detail::numeric A>
     requires num_assignable<B, A, policy_of<B> | detail::snap>
   [[nodiscard]] constexpr auto exact_cast(A value)

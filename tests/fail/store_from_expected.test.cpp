@@ -1,6 +1,6 @@
 // EXPECT: a std::expected is not stored implicitly
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// A division by a grid that holds 0 is a std::expected; an inside does not
+// A division by a grid that holds 0 is a std::expected; a num does not
 // store it implicitly - check it and store *e, or use try_make.
 #include <q/id.hpp>
 

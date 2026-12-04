@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Opt-in: physical units and quantity kinds on inside, the main features of mp-units
-// with an inside as the only representation.
+// Opt-in: physical units and quantity kinds on nums, the main features of mp-units
+// with a num as the only representation.
 //
 //   id<"[0..10] [m]"> d{7, si::metre};           // 7 m: a number and its unit
 //   auto k = 5_q * si::kilo(si::metre);          // 5 km, a point grid
@@ -12,7 +12,7 @@
 // A unit conversion is a grid rescale: km → m multiplies the interval and notch by 1000 and keeps the raw,
 // so it is exact, total and free.
 // A sum of two units runs in their common unit (the gcd of the magnitudes), so it is exact too.
-// Products and quotients take inside's result grids.
+// Products and quotients take num's result grids.
 //
 // Compile time: dimensions, magnitudes, units, kinds and references are structural values
 // combined by consteval functions: no type lists, no type-level sorting.
@@ -33,7 +33,7 @@
 //   q.on_wrap / on_clamp / on_error, ++q, Q::try_make(v, u)
 //   mul<C>, div<C>, add_all, mul_all, sum<Q>, divmod,
 //   conversion_overflows / rounds / loses<Q>(v, u), Q{v, u, clamp} / Q{q, wrap},
-//   dot, cross, lerp                             inside's algorithms
+//   dot, cross, lerp                             num's algorithms
 //   percent, per_mille                           dimensionless units
 // The catalog: isq, si, si2019, international.
 // The derived physical constants are in units/constants.hpp;

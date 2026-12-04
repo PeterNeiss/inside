@@ -40,7 +40,7 @@ static constexpr decibels linear_to_db(linear_gain amp)
 
 int main()
 {
-  // std::println works on insides: io.hpp has their std::formatter, which writes what << writes.
+  // std::println works on nums: io.hpp has their std::formatter, which writes what << writes.
   println("dB → linear → dB round-trip:");
   println("    dB       linear         round-trip dB");
 

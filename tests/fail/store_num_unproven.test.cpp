@@ -1,6 +1,6 @@
 // EXPECT: may fall outside this grid
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// An inside whose grid is wider than the target's does not store implicitly.
+// A num whose grid is wider than the target's does not store implicitly.
 #include <q/id.hpp>
 
 using namespace q;

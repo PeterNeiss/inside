@@ -15,7 +15,7 @@
 // (a reduced fraction, no leading zero limbs, inline when it fits), so equal values are the same template argument.
 // Interning is consteval, so a value past 64 bits exists only at compile time, and so are the operators:
 // a grid number is formed during compilation, N - 1 folds wherever N is a constant,
-// and run-time code computes with insides, which hold any value of their grid.
+// and run-time code computes with nums, which hold any value of their grid.
 // The same arithmetic by name (big_int::add, big_rational::mul, …) is constexpr,
 // for the constexpr grid constructors, normalization and printing a grid;
 // at run time a result past one limb reports error::overflow.
@@ -494,7 +494,7 @@ namespace q::detail
   template <class T>
   concept big_operand = std::integral<T> || std::same_as<T, rational>;
 
-  // A class other than the exact numbers that converts to the 64-bit rational (an inside: -1.2_q):
+  // A class other than the exact numbers that converts to the 64-bit rational (a num: -1.2_q):
   // a grid number or a big_rational takes that one conversion, so it can be a grid limit or notch.
   template <class T>
   concept rational_convertible = std::is_class_v<T> && !std::same_as<T, rational> && !std::same_as<T, grid_number>

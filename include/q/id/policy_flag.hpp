@@ -95,7 +95,7 @@ namespace q
     // Every bit a flag names: a policy holds no other.
     inline constexpr policy_flag known_bits = mode_bits | snap | clamp | wrap | unsafe_marker | cursor_marker;
 
-    // How many explicit rounding modes a flag set names (an inside takes one).
+    // How many explicit rounding modes a flag set names (a num takes one).
     [[nodiscard]] constexpr int rounding_modes(policy_flag f) noexcept
     {
       int n{0};
@@ -141,7 +141,7 @@ namespace q
     }
 
     // Runtime checks run unless the flag set carries `unsafe`, which wins over `checked`
-    // (the default policy's own bit, so `x.with<unsafe>()` opts a default inside out).
+    // (the default policy's own bit, so `x.with<unsafe>()` opts a default num out).
     // `id<key{G, round_half_away}>` and `id<key{G, clamp}>` are checked, exactly like the default `id<key{G}>`.
     [[nodiscard]] constexpr bool is_checked(policy_flag set) noexcept { return !has_flag(set, unsafe_marker); }
 
@@ -176,7 +176,7 @@ namespace q
     struct no_action {};
 
     // Tagged actions: opt-in callbacks for each failure path.
-    // The lambda receives the inside by mutable reference as its first argument,
+    // The lambda receives the num by mutable reference as its first argument,
     // so the handler can override the value the policy was about to store.
     template <typename F>
     struct on_clamp_t

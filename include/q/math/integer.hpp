@@ -25,7 +25,7 @@
 // Each result type holds exactly the values its inputs can produce, worked out at compile time:
 // factorial of id<"[0..20]"> is id<key{grid{1, 20!}}>, of id<"[0..100]"> a wide raw.
 // fn<Out>(…) stores the result into Out by Out's policy (math/detail/functions.hpp has every call form).
-// A count (n, k) is an inside on the integers from 0, of any size; gcd and lcm take integer grids of any sign and
+// A count (n, k) is a num on the integers from 0, of any size; gcd and lcm take integer grids of any sign and
 // size. A result whose limit would pass max_count_bits has no type: its grid number is computed while compiling.
 namespace q::math
 {
@@ -36,7 +36,7 @@ namespace q::math
     // The bits a counting result's limit may have (16384: 1754!, C(16000, 8000)).
     inline constexpr int max_count_bits = 16384;
 
-    // A count: an inside on the integers from 0, of any size.
+    // A count: a num on the integers from 0, of any size.
     template <class N>
     concept count = num_like<N> && integer_lattice<N> && lower_of<N> >= 0;
 
@@ -50,7 +50,7 @@ namespace q::math
     template <num_like N>
     using count_t = count_work_t<bit_width_of(count_upper<N>)>;
 
-    // The value of an integer-lattice inside as the integer type W (a builtin or a wide_int wide enough for it).
+    // The value of an integer-lattice num as the integer type W (a builtin or a wide_int wide enough for it).
     template <class W, num_like X>
     constexpr W integer_value(const X& x)
     {
@@ -376,7 +376,7 @@ namespace q::math
       }
     }
 
-    // The inside of R (an integer lattice) holding the integer v, which the caller proves lies in R.
+    // The num of R (an integer lattice) holding the integer v, which the caller proves lies in R.
     // (Every caller returns a point result itself.)
     template <num_like R, class W>
     constexpr R lattice_num(const W& v) noexcept
@@ -413,7 +413,7 @@ namespace q::math
       return t;
     }();
 
-#define LIBQ_WHY_count(fn) "q::math::" #fn ": the counts are insides on the integers from 0 (id<\"[0..20]\">)"
+#define LIBQ_WHY_count(fn) "q::math::" #fn ": the counts are nums on the integers from 0 (id<\"[0..20]\">)"
 #define LIBQ_WHY_too_large(fn)                                                                      \
   "q::math::" #fn ": the result would pass 16384 bits (math::detail::max_count_bits) - narrow the " \
   "input grids"

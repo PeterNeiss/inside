@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // std::common_type works with the umbrella header alone:
-// mixed-grid insides meet in the grid hull, so generic code compiles.
+// mixed-grid nums meet in the grid hull, so generic code compiles.
 #include <q/id.hpp>
 
 #include <gtest/gtest.h>

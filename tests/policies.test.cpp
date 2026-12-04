@@ -142,7 +142,7 @@ TEST(PolicyActionsTest, try_make_on_fixed_point_grids) {
     }
 }
 
-// on_wrap action receives inside& and carry
+// on_wrap action receives num& and carry
 TEST(PolicyActionsTest, on_wrap_action_receives_num_and_carry) {
     using sec = id<"[0..59] wrap">;
     sec          s{0};
@@ -163,21 +163,21 @@ TEST(PolicyActionsTest, on_wrap_action_receives_num_and_carry) {
     ASSERT_EQ(s2, 0);
 }
 
-// on_wrap carry is an inside for an inside RHS
+// on_wrap carry is a num for a num RHS
 TEST(PolicyActionsTest, on_wrap_carry_is_a_num_for_a_num_rhs) {
-    // A num_like RHS routes the wrap through inside arithmetic, so the carry is a
-    // id<key{excess-grid}>. `carry + 0_q` is inside+inside (compiles only for an inside;
+    // A num_like RHS routes the wrap through num arithmetic, so the carry is a
+    // id<key{excess-grid}>. `carry + 0_q` is num+num (compiles only for a num;
     // an int64 carry would hit the grid-less-scalar guidance overload).
     using w10 = id<"[0..9] wrap">; // wraps at 10
     w10            x{8};
-    id<"[0..5]"> add{4}; // inside RHS
+    id<"[0..5]"> add{4}; // num RHS
     std::int64_t   carry_val = -99;
     x.on_wrap([&](auto&, auto carry) { carry_val = to<std::int64_t>(carry + 0_q); }) += add;
     ASSERT_EQ(x, 2);         // 8 + 4 = 12 -> 12 mod 10
     ASSERT_EQ(carry_val, 1); // floor(12 / 10)
 
     // Fractional grid (notch 1/2) exercises the rational wrap path; the carry is
-    // still an inside (range = 3 + 0.5 = 3.5).
+    // still a num (range = 3 + 0.5 = 3.5).
     using pos = id<"[0..3] 1/2 wrap">;
     pos                      p{2.5};
     id<"[0..2] 1/2"> fadd{1.5};
@@ -193,16 +193,16 @@ TEST(PolicyActionsTest, on_clamp_action_receives_overshoot) {
     u100         x{0};
     std::int64_t overshoot = 0;
     x.on_clamp([&](auto& self, auto over) {
-        overshoot = to<std::int64_t>(over); // an inside for every source
+        overshoot = to<std::int64_t>(over); // a num for every source
         (void)self;
     })                     = 150;
     ASSERT_EQ(x, 100);
     ASSERT_EQ(overshoot, 50);
 }
 
-// on_clamp overshoot is an inside for an inside RHS
+// on_clamp overshoot is a num for a num RHS
 TEST(PolicyActionsTest, on_clamp_overshoot_is_a_num_for_a_num_rhs) {
-    // A num_like RHS routes clamp through inside arithmetic, so the overshoot is a
+    // A num_like RHS routes clamp through num arithmetic, so the overshoot is a
     // id<key{grid_of<R> - grid_of<L>}>, read with to<std::int64_t>() (it would not compile
     // against a raw expected<rational>).
     using c100 = id<"[0..100] clamp">;
@@ -348,8 +348,8 @@ TEST(PolicyActionsTest, policy_ec_catches_rounding_error_on_float_assignment) {
     ASSERT_EQ(ec, error::rounding_error);
 }
 
-// The on_wrap carry is an inside for every source kind, so it adds straight
-// into another inside; an `int64` callback parameter still binds.
+// The on_wrap carry is a num for every source kind, so it adds straight
+// into another num; an `int64` callback parameter still binds.
 TEST(PolicyActionsTest, on_wrap_carry_is_a_num_for_every_source) {
     using sec = id<"[0..59] wrap">;
     using min = id<"[0..59] clamp">; // (the carries stay in range)
@@ -389,7 +389,7 @@ TEST(PolicyActionsTest, on_wrap_carry_is_a_num_for_every_source) {
     EXPECT_EQ(c, 2);
 }
 
-// The on_clamp overshoot is an inside for every source kind, as the wrap carry
+// The on_clamp overshoot is a num for every source kind, as the wrap carry
 // is: the source minus the limit, exactly. Its grid holds every value of the
 // source kind minus either limit.
 TEST(PolicyActionsTest, on_clamp_overshoot_is_a_num_for_every_source) {
@@ -513,7 +513,7 @@ TEST(PolicyHandleTest, clamp_float_rhs) {
     ASSERT_EQ(x, 3.5_r);
 }
 
-// with<clamp>: inside rhs
+// with<clamp>: num rhs
 TEST(PolicyHandleTest, clamp_num_rhs) {
     using wide   = id<"[0..200]">;
     using narrow = id<"[0..100]">;
@@ -528,7 +528,7 @@ TEST(PolicyHandleTest, clamp_num_rhs) {
     ASSERT_EQ(n, 0);
 }
 
-// with<clamp>: signed inside
+// with<clamp>: signed num
 TEST(PolicyHandleTest, clamp_signed_num) {
     using s = id<"[-100..100]">;
     s x{0};
@@ -559,7 +559,7 @@ TEST(PolicyHandleTest, wrap_integer_rhs_both_directions) {
     ASSERT_EQ(x, 5); // in-range
 }
 
-// with<wrap>: signed inside
+// with<wrap>: signed num
 TEST(PolicyHandleTest, wrap_signed_num) {
     using s = id<"[-5..5]">; // 11 values
     s x{0};
@@ -575,7 +575,7 @@ TEST(PolicyHandleTest, wrap_signed_num) {
     ASSERT_EQ(x, 5);
 }
 
-// with<wrap>: inside rhs
+// with<wrap>: num rhs
 TEST(PolicyHandleTest, wrap_num_rhs) {
     using src = id<"[0..100]">;
     using dst = id<"[0..9]">;
@@ -589,7 +589,7 @@ TEST(PolicyHandleTest, wrap_num_rhs) {
 //---------------------------------------------------------------------------
 // with<round_toward_zero> (truncates toward zero)
 //---------------------------------------------------------------------------
-// with<round_toward_zero>: inside rhs with finer notch
+// with<round_toward_zero>: num rhs with finer notch
 TEST(PolicyHandleTest, round_toward_zero_num_rhs_with_finer_notch) {
     using coarse = id<"[0..10] 2">;
     using fine   = id<"[0..10] 1">;
@@ -643,7 +643,7 @@ TEST(PolicyHandleTest, round_half_away_float_rhs) {
     ASSERT_EQ(h, 3); // 3.0
 }
 
-// with<round_half_away>: inside rhs incompatible notches
+// with<round_half_away>: num rhs incompatible notches
 TEST(PolicyHandleTest, round_half_away_num_rhs_incompatible_notches) {
     using coarse = id<"[0..10] 2">;
     using fine   = id<"[0..10] 1">;
@@ -890,7 +890,7 @@ TEST(ErrorHandlerTest, handler_swaps_while_other_threads_raise) {
 } // namespace error_handler_tests
 
 // The error vocabulary has two shapes, each by role (see docs/internals.md):
-//   policy cascade        — narrowing INTO an inside,
+//   policy cascade        — narrowing INTO a num,
 //   std::expected<T,error> — every fallible result: division and modulo by a
 //                           grid that holds 0, pow at its pole, queries.
 // These tests cover the expected-lift operators that chain those results.
@@ -926,7 +926,7 @@ TEST(ErrorVocabularyTest, expected_lift_operators_keep_the_cause_end_to_end) {
     ASSERT_EQ(both.error(), error::domain_error);
 }
 
-// inside division returns expected with the division_by_zero cause
+// num division returns expected with the division_by_zero cause
 TEST(ErrorVocabularyTest, num_division_reports_division_by_zero) {
     auto q = num_t{10} / den_t{2};
     static_assert(detail::expected_like<decltype(q)>);
@@ -989,7 +989,7 @@ constexpr bool plain_add_ok = requires(T a, U b) { a += b; };
 template <class Ref, class E>
 concept stores_expected = requires(Ref r, E e) { r = e; };
 
-// += of an inside under wrap: the new raw's offset from a negative raw_lo
+// += of a num under wrap: the new raw's offset from a negative raw_lo
 // passed the work type.
 TEST(PolicyTest, wrap_offset_from_a_negative_lower) {
     using L = id<key{grid{-(1ll << 62), 1ll << 61}, wrap}>;
@@ -1053,7 +1053,7 @@ TEST(PolicyTest, policy_handle_compound_is_constrained) {
     static_assert(proxy_add_ok<id<"[0..100]">> && proxy_add_ok<sixteenth, whole>);
 }
 
-// on_error was dropped when the value to store came from a continuous inside
+// on_error was dropped when the value to store came from a continuous num
 // (a quotient) and was off the notch: the store reported to the policy, which
 // threw, instead of calling the handler.
 TEST(PolicyTest, on_error_sees_rounding_from_a_continuous_source) {
@@ -1098,7 +1098,7 @@ TEST(PolicyTest, on_clamp_hears_of_infinities) {
     id<"[0..100]"> x{50};
     int              fired = 0;
     bool             top   = false;
-    x.on_clamp([&](auto&, auto o) { // an inside: ±∞ reports the end of its grid
+    x.on_clamp([&](auto&, auto o) { // a num: ±∞ reports the end of its grid
         ++fired;
         top = o == std::cw<upper_of<decltype(o)>>;
     })                     = std::numeric_limits<double>::infinity();
@@ -1290,7 +1290,7 @@ TEST(PolicyTest, error_message_stringifies_every_error) {
     ASSERT_EQ(std::string_view{error_message(error::unknown_unit)}, "unknown unit");
     ASSERT_EQ(std::string_view{error_message(error::incompatible_unit)},
               "unit does not convert exactly to the quantity's");
-    ASSERT_EQ(std::string_view{error_message(static_cast<error>(999))}, "unknown inside error");
+    ASSERT_EQ(std::string_view{error_message(static_cast<error>(999))}, "unknown libq error");
 }
 
 //---------------------------------------------------------------------------
@@ -1302,7 +1302,7 @@ TEST(PolicyTest, unsafe_stores_without_a_range_check) {
     // The += must not throw, even with an out-of-range value. Storage holds
     // the raw value as-is (UB on read, but that's the `unsafe` contract).
     L b{50};
-    // A delta inside with Lower==0 keeps the raw-add fast path (a singleton `200_q`
+    // A delta num with Lower==0 keeps the raw-add fast path (a singleton `200_q`
     // would widen to a disjoint grid that only clamp/wrap can absorb).
     ASSERT_NO_THROW((void)((b += id<"[0..200]">{200})));
     // No assertion on the value — `unsafe` doesn't promise meaningful behaviour
@@ -1396,7 +1396,7 @@ TEST(PolicyActionsTest, wrap_carry_past_int64_is_exact) {
     using digit   = id<"[0..9] wrap">;
     using quarter = id<"[0..10] 1/4 wrap">; // period 10.25
     using W       = id<"[0..1180591620717411303424]">;
-    // An inside source past 64 bits: ⌊2^70 / 10⌋ and ⌊2^70 / 10.25⌋.
+    // A num source past 64 bits: ⌊2^70 / 10⌋ and ⌊2^70 / 10.25⌋.
     EXPECT_TRUE((carry_is<digit>(W{1180591620717411303424_g}, 118059162071741130342_q)));
     EXPECT_TRUE((carry_is<quarter>(W{1180591620717411303424_g}, 115179670313893785699_q)));
     // A uint64 source: (2^64 − 1) / 10, past int64.
@@ -1405,7 +1405,7 @@ TEST(PolicyActionsTest, wrap_carry_past_int64_is_exact) {
     // A double source: the carry grid spans the double's range.
     EXPECT_TRUE((carry_is<digit, 0x1p100>(126765060022822940149670320537_q)));
     EXPECT_TRUE((carry_is<digit, -0x1p100>(-126765060022822940149670320538_q)));
-    // A rational source, and an inside one into a fractional destination.
+    // A rational source, and a num one into a fractional destination.
     EXPECT_TRUE((carry_is<quarter, rational{229, 4}>(5)));
     EXPECT_TRUE((carry_is<quarter>(id<"[0..20] 1/4">{15}, 1)));
     // The carry's type holds every carry of the source kind.

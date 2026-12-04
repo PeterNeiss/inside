@@ -14,9 +14,9 @@ using namespace q;
 // ADC counts: a base dimension, its quantity and its unit.
 inline constexpr auto cts = base_unit<"cts", "count">;
 
-using reading    = quantity<cts, inside<{0, 4095}>>;   // 12-bit ADC
-using gain_t     = quantity<cts / si::volt, inside<{{1000, 1500}, per<1000>}>>;
-using millivolts = quantity<si::milli(si::volt), inside<{-5000, 5000}, round_half_away>>;
+using reading    = quantity<cts, num<{0, 4095}>>;   // 12-bit ADC
+using gain_t     = quantity<cts / si::volt, num<{{1000, 1500}, per<1000>}>>;
+using millivolts = quantity<si::milli(si::volt), num<{-5000, 5000}, round_half_away>>;
 
 template <class A, class B>
 concept comparable = requires(A a, B b) { a < b; };
@@ -24,7 +24,7 @@ concept comparable = requires(A a, B b) { a < b; };
 int main()
 {
   const reading                          raw{2048, cts};
-  const quantity<cts, inside<{-64, 64}>> offset{12, cts};
+  const quantity<cts, num<{-64, 64}>> offset{12, cts};
   const gain_t                           gain{just<1240909, 1000>, cts / si::volt};
   const millivolts                       limit{2000, si::milli(si::volt)};
 

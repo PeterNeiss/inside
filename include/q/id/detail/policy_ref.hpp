@@ -12,7 +12,7 @@
 #include <utility>
 
 // policy_ref and policy_buffer, the proxies that b.with<F>(), b.on_error(ec) and on_*() return
-// (id/detail/core.hpp): an inside (by reference, or owned for a temporary) with a call_policy<…>
+// (id/detail/core.hpp): a num (by reference, or owned for a temporary) with a call_policy<…>
 // and at most one on_* action A (no_action for with<F>() and on_error(ec)).
 // Stores and compound ops go through them, which routes the action to its callback at the right stage.
 namespace q
@@ -20,7 +20,7 @@ namespace q
   namespace detail
   {
     // The shared assignment dispatch: src stored into dst under the policy and the action.
-    // It backs policy_ref (dst is the wrapped inside) and policy_buffer (dst is a fresh target),
+    // It backs policy_ref (dst is the wrapped num) and policy_buffer (dst is a fresh target),
     // so the store logic lives in one place.
     template <num_like Dst, numeric C, typename P, typename A>
     constexpr Dst& dispatch_assign(Dst& dst, const C& src, P& policy, A& action)
@@ -39,7 +39,7 @@ namespace q
     }
 
     // policy_buffer, the sibling of policy_ref that with<F>() returns on a temporary:
-    // it owns the inside by value (the temporary moves in), so the rounded value can be returned or stored
+    // it owns the num by value (the temporary moves in), so the rounded value can be returned or stored
     // without dangling, and `auto square(small n) { return (n*n).with<round_toward_zero>(); }` is safe.
     // Value read-out only (no operator=: assigning into a throwaway means nothing),
     // with policy_ref's constrained conversion, so it stays SFINAE-friendly.
@@ -57,8 +57,8 @@ namespace q
       && !std::same_as<T, char8_t> && !std::same_as<T, char16_t> && !std::same_as<T, char32_t>;
 
     // A builtin integer on the right of x += n, x -= n, x *= n:
-    // an inside on the whole range of its type (an int is an id<key{grid{INT_MIN, INT_MAX}}>),
-    // so the result is stored back into x by the rules for any inside.
+    // a num on the whole range of its type (an int is an id<key{grid{INT_MIN, INT_MAX}}>),
+    // so the result is stored back into x by the rules for any num.
     // (The binary x + n has no such reading: its type would be that range.)
     template <index_integer A>
     using lifted_t = id<key{grid{interval_of<A>, grid_number{1}}}>;
@@ -155,7 +155,7 @@ namespace q
         requires(!proxy_store_ok<B, C, P, A>)
       B& operator=(const C&) = delete (LIBQ_WHY_proxy_unproven);
 
-      // The value read-out: a one-shot policy ref converts to any inside the assignment could satisfy,
+      // The value read-out: a one-shot policy ref converts to any num the assignment could satisfy,
       // under the target's own policy (range) plus this ref's flags (notch, rounding), merged by uses_flag.
       // So `Target t = (a * b).with<round_toward_zero>();` and `return (a * b).with<round_toward_zero>();` compile.
       // Constrained, so the proxy stays SFINAE-friendly (no over-broad convertibility).
@@ -185,7 +185,7 @@ namespace q
                                       || !grid_of<C>.representable(grid_number{0});
 
     public:
-      // The compound ops with an inside: the inside's arithmetic, then dispatch_assign,
+      // The compound ops with a num: the num's arithmetic, then dispatch_assign,
       // so the hooks fire on the narrowing back to B.
       // An expected result carrying an error (a zero divisor) reports through on_error if there is one,
       // else the policy.
@@ -216,7 +216,7 @@ namespace q
       LIBQ_REF_COMPOUND(%, mod, true)
 #undef LIBQ_REF_COMPOUND
 
-      // A builtin integer steps as the inside on its type's range (above).
+      // A builtin integer steps as the num on its type's range (above).
       template <step_integer N>
         requires requires(policy_ref& r, const lifted_t<N>& v) { r += v; }
       constexpr B& operator+=(N n)
@@ -236,12 +236,12 @@ namespace q
         return *this *= lift_integer(n);
       }
 
-      // A rational has no grid: as on the inside itself, a compound assignment takes an inside
+      // A rational has no grid: as on the num itself, a compound assignment takes a num
       // (0.5_q, "1/3"_q). (The message serves id/detail/core.hpp and arithmetic.hpp too; id.hpp undefines
       // it.)
-#define LIBQ_WHY_rational                                                                             \
-  "an inside cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
-  "or store the rational into an inside first"
+#define LIBQ_WHY_rational                                                                         \
+  "a num cannot be combined with a rational: write the constant as 0.5_q or \"1/3\"_q (a grid), " \
+  "or store the rational into a num first"
 #define LIBQ_NO_RATIONAL_ASSIGN(op)                        \
   template <std::same_as<rational> C>                      \
   B& operator op(const C&) = delete (LIBQ_WHY_rational);

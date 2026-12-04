@@ -399,7 +399,7 @@ namespace q::math
   template <detail::constant_id Id>
   struct constant
   {
-    // The constant correctly rounded onto an inside type (a grid with a rounding mode), computed while compiling.
+    // The constant correctly rounded onto a num type (a grid with a rounding mode), computed while compiling.
     template <key K>
       requires(q::detail::num_key<K>)
     [[nodiscard]] constexpr operator id<K>() const

@@ -454,7 +454,7 @@ namespace q::detail
   }
 
   // rational_add, rational_mul and rational_div, the arithmetic bodies, library-internal
-  // (the public operators are consteval: a rational is compile-time vocabulary, run-time values are insides).
+  // (the public operators are consteval: a rational is compile-time vocabulary, run-time values are nums).
   // Checked returns expected<rational, error> with overflow or division_by_zero
   // (Loud: a compile error during constant evaluation);
   // unchecked overflows silently, and the caller guarantees it cannot (a grid bound proves it).
@@ -771,7 +771,7 @@ namespace q::detail
   // The binary operators: the rational ⋈ rational cores, the arithmetic-operand forms and the compound assignments.
   // All consteval: a rational's arithmetic is compile-time vocabulary, like a grid number's,
   // and an overflow is a compile error naming the operation, so the result is a plain rational.
-  // At run time exact values are insides, whose grids bound every result;
+  // At run time exact values are nums, whose grids bound every result;
   // the library's own run-time steps on rational raws are the named functions above
   // (a grid proves the unchecked ones fit; a try_* step that misses falls back to the exact wide value).
 
@@ -860,7 +860,7 @@ namespace q::detail
   }
 } // namespace q::detail
 
-// (detail::rational is the library's own: the raw of a bounded continuous inside and the fast path of exact
-// arithmetic. It is no part of the user API: an exact value is an inside (0.1_q, "1/3"_q, a / b).)
+// (detail::rational is the library's own: the raw of a bounded continuous num and the fast path of exact
+// arithmetic. It is no part of the user API: an exact value is a num (0.1_q, "1/3"_q, a / b).)
 
 #endif // LIBQ_ID_DETAIL_RATIONAL_HPP

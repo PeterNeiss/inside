@@ -209,7 +209,7 @@ if(LIBQ_BUILD_TOOLS)
     )
 
     # Regenerates the committed performance tables: every nanobench group
-    # prints native first, so the relative column is the inside-vs-native ratio.
+    # prints native first, so the relative column is the num-vs-native ratio.
     # One run pinned to one core with taskset, as the report's header says.
     set(LIBQ_BENCH_CPU
         3

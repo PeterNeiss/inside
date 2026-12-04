@@ -6,7 +6,7 @@ about performance or about the units layer. For the user's view start with
 [Getting started](getting-started.md).
 
 The exact-fraction type is `q::detail::rational`: no part of the
-user API, where an exact value is an inside. It is the raw of continuous grids and
+user API, where an exact value is a num. It is the raw of continuous grids and
 the type of the 64-bit fast paths; grids themselves use `grid_number`
 (§2a). "Rational" below always means this type.
 
@@ -36,7 +36,7 @@ checks these when the type is instantiated:
 - **Notch 0 is legal** and means any fraction in the interval whose
   denominator is at most the grid's bound, `MaxDenominator`
   (`{{0, 1}, max_denominator{1000}}`); the storage changes accordingly (§2).
-  An inside needs the bound: it sizes every exact result's fraction, so
+  A num needs the bound: it sizes every exact result's fraction, so
   `+ − ×` are total. A grid *value* may lack it (`grid{{0, 1}, 0}`, or a
   result whose fractions would pass 1024 bits), and
   `id<key{G}>` then does not compile.
@@ -68,7 +68,7 @@ stored closed, so it is the same value, and type, as the closed spelling. A
 continuous grid has no next point, and an open grid must keep at least one;
 both are compile errors.
 
-**No run-time grids.** A grid exists while compiling: it is an inside's
+**No run-time grids.** A grid exists while compiling: it is a num's
 template argument, and its numbers past 64 bits are interned. A malformed
 grid (Lower above Upper, a negative notch, a notch that does not divide the
 interval, a continuous grid without a bound) is a compile error naming the
@@ -101,7 +101,7 @@ point with an even index counted from the anchor. `rounds_up`
 ## 2. Storage encoding
 
 Storage is a function of the grid alone: `raw_for_t<G>` (`grid.hpp`). No
-policy flag changes it, so two insides on one grid share their encoding:
+policy flag changes it, so two nums on one grid share their encoding:
 
 ```text
   Lower == Upper (a point)          ───▶  empty raw      (the value is in the type;
@@ -120,7 +120,7 @@ policy flag changes it, so two insides on one grid share their encoding:
 `raw_for_t<G>` picks the smallest integer type that holds every index, using
 each type's full range ([Storage](advanced/storage.md)).
 
-The storage **concepts** in `id/detail/storage.hpp` partition every inside by what
+The storage **concepts** in `id/detail/storage.hpp` partition every num by what
 its raw holds. The leaves are disjoint; the raw type alone decides all but the
 integer pair, which the grid decides (`integer_raw_holds_value` is
 `deduces_value<G>`). The groups are disjunctions of leaves, so they subsume
@@ -178,7 +178,7 @@ and `notch64`, which fail the build for a grid number past 64 bits instead of
 truncating it. The math engine and the grid operations read `lower_of`,
 `upper_of`, `notch_of` and exact values, so they take any size. Naming such a
 view instantiates it even in a short-circuited `&&`, so predicates that every
-inside instantiates compare grid numbers, or hide the view behind
+num instantiates compare grid numbers, or hide the view behind
 `if constexpr`.
 
 **Wide raws.** `int_for_bits_t<Bits, Signed>` (`id/detail/wide_int.hpp`) is
@@ -246,7 +246,7 @@ stays within int64; larger denominators take the rational path.
 
 ## 4. The policy cascade
 
-When a value is stored into an inside, an out-of-range value meets a
+When a value is stored into a num, an out-of-range value meets a
 four-level cascade:
 
 ```text
@@ -281,19 +281,19 @@ alone), `round_half_away`, `round_floor`, `round_ceil`, `round_half_even`
 (each a mode bit plus `detail::snap`), `clamp`, `wrap`, `checked` (no bits),
 `unsafe` (= `detail::unsafe_marker | detail::snap`), and the internal
 `detail::none` (no bits, the default of a parameter that adds flags) and
-`detail::cursor_marker`. An inside accepts only `detail::known_bits` and one
+`detail::cursor_marker`. A num accepts only `detail::known_bits` and one
 rounding mode. `detail::is_checked(P)`
 decides whether step 4 runs, and whether a zero divisor is checked: true
 unless P carries `unsafe_marker`, so every policy is checked unless it says
 `unsafe`. A call's policy is a `detail::call_policy<F, E>` (id/detail/call_policy.hpp), from
 a flag or `make_policy<F>(ec)`. The bit
-values are listed in [Reading compiler errors](advanced/diagnostics.md#decoding-an-inside).
+values are listed in [Reading compiler errors](advanced/diagnostics.md#decoding-a-num).
 
 The cascade lives in `id/detail/assignment.hpp` and `id/detail/assign_exact.hpp`:
-`dispatch_out_of_range` (shared by every source kind), `try_clamp_or_fail` (an
-inside source), `handle_out_of_range` (an integral source), and `apply_clamp`
+`dispatch_out_of_range` (shared by every source kind), `try_clamp_or_fail` (a
+num source), `handle_out_of_range` (an integral source), and `apply_clamp`
 and `apply_wrap`. The `is_*_action<A>` traits in `policy_flag.hpp` decide
-which step takes a given set of hooks. A quantity's hooks wrap the inside's
+which step takes a given set of hooks. A quantity's hooks wrap the num's
 (§9).
 
 ---
@@ -336,21 +336,21 @@ Two shapes, by role:
 
 | Shape | Role | Why |
 |---|---|---|
-| the policy cascade (`error&`, clamp, wrap, hooks; else a compile error) | **storing** a value into an inside: construction, assignment, compound assignment | the caller chose the failure behaviour on the type or the store |
+| the policy cascade (`error&`, clamp, wrap, hooks; else a compile error) | **storing** a value into a num: construction, assignment, compound assignment | the caller chose the failure behaviour on the type or the store |
 | `std::expected<T, error>` | every fallible **result**: arithmetic (`/`, `%` by a grid holding 0), queries (`to<T>()`, `try_make`, `parse`) and math (`tan`, `pow`, `sqrt` of a grid that crosses 0) | the caller tests the result and can read the cause; it chains through the lift operators |
 
-`std::expected<inside, error>` is larger than an inside (a flag and an `error`),
+`std::expected<num, error>` is larger than a num (a flag and an `error`),
 so it appears only as a **parameter or return value**, never as stored state
 (a member, a container element, iterator state), and only where the operation
-can fail: a result the grids prove total stays a plain inside.
+can fail: a result the grids prove total stays a plain num.
 
 | Operation | Shape | Causes |
 |---|---|---|
-| `a + b`, `a − b`, `a × b` on integer raws | inside | total: the result grid holds every value |
-| the same with a continuous result | inside | total: the bound sizes the raw (`exact_fits`, `exact_path_fits`, `id/detail/op_result.hpp`) |
-| `a / b`, `a % b`, divisor grid without 0 | inside | total |
+| `a + b`, `a − b`, `a × b` on integer raws | num | total: the result grid holds every value |
+| the same with a continuous result | num | total: the bound sizes the raw (`exact_fits`, `exact_path_fits`, `id/detail/op_result.hpp`) |
+| `a / b`, `a % b`, divisor grid without 0 | num | total |
 | `a / b`, `a % b`, divisor grid with 0 | expected | `division_by_zero` |
-| `math::sin`, `cos`, `exp`, `log`, … | inside | total over the asserted domain |
+| `math::sin`, `cos`, `exp`, `log`, … | num | total over the asserted domain |
 | `math::tan` | expected | `division_by_zero` (a pole), `overflow` (past `Out`) |
 | `math::pow` | expected | `domain_error` (a negative base), `division_by_zero` (0 to a negative power), `overflow` |
 | `math::sqrt` of a grid that crosses 0 | expected | `domain_error` |
@@ -359,14 +359,14 @@ can fail: a result the grids prove total stays a plain inside.
 | construction, assignment | the cascade | by the channel: `overflow`, `rounding_error`, `not_finite` |
 | `sum<Target>` | expected (`Target` under clamp, wrap or unsafe) | `overflow`, `rounding_error`, once for the total |
 | `mul<Out>`, `div<Out>`, `exact_cast<T>`, `f<Out>(x)`, `value_cast` | `Out`, or expected where it can miss | `overflow`, `rounding_error` |
-| a quantity's `/`, `div<C>`, `value_cast`, `parse<Q>`, `Q::try_make` | as the inside's | the inside's causes, with the quantity as the value |
+| a quantity's `/`, `div<C>`, `value_cast`, `parse<Q>`, `Q::try_make` | as the num's | the num's causes, with the quantity as the value |
 
 Chaining (`id/detail/lift.hpp`, `arithmetic.hpp`): the expected-lift operators keep an
 `expected` chain intact, so `a / b * gain + offset` stays an
-`expected<inside, error>` end to end. The first (left) error wins and keeps its
+`expected<num, error>` end to end. The first (left) error wins and keeps its
 cause; an operation that fails inside the chain reports its own.
 `detail::lift_operand_v<T>` decides which types the lift operators take:
-insides, and quantities (units.hpp specializes it).
+nums, and quantities (units.hpp specializes it).
 
 ---
 
@@ -404,9 +404,9 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `id/cursor.hpp` | `cursor<T, Step>`, `end(t)` |
 | `id/predicates.hpp` | `conversion_overflows`, `conversion_rounds`, `conversion_loses` |
 | `id/generic.hpp` | the `num_assignable` concept, `explain_assignable` (and `detail::num_assignable_why` behind it) |
-| `id/numeric_limits.hpp` | `std::numeric_limits` and `std::hash` for insides (part of the umbrella) |
+| `id/numeric_limits.hpp` | `std::numeric_limits` and `std::hash` for nums (part of the umbrella) |
 | `id/formats.hpp` | the native aliases `uint8` … `uq16_16`, `clamp_counter`, `wrap_counter` (opt-in) |
-| `id/io.hpp` | the text of insides: `to_string`, `to_string_debug`, `<<`, `>>`, `parse(string_view)`, `std::formatter`, `type_name_of`. Opt-in; with `units/io.hpp` the only headers that bring `<ostream>` and `<format>` |
+| `id/io.hpp` | the text of nums: `to_string`, `to_string_debug`, `<<`, `>>`, `parse(string_view)`, `std::formatter`, `type_name_of`. Opt-in; with `units/io.hpp` the only headers that bring `<ostream>` and `<format>` |
 | `id/random.hpp` | `uniform<B>(rng)` (opt-in, `<random>`) |
 | `math.hpp` | `q::math`: the grid operations, `unit_amplitude<K>`, the transcendentals ([Math](guide/math.md)); includes `math/constants.hpp` |
 | `math/constants.hpp` | the 18 math constants as rationals below 2³¹; needs only `id.hpp` |
@@ -432,7 +432,7 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `id/detail/lift.hpp` | `lift`, the combinator behind the lift operators; `is_expected_v`, `unwrap_t` |
 | `id/detail/op_result.hpp` | what the result of `+`, `×` or `÷` needs: `exact_fits`, `exact_path_fits` (an exact wide path where the 64-bit kernels' intermediates could overflow), `point_scale` |
 | `id/detail/rounding.hpp` | `classify_remainder`, `rounds_up`, `rounds_away`: the one rounding decision every integer path shares |
-| `id/detail/assignment.hpp`, `assign_exact.hpp` | stores for integral, fractional and inside sources; the exact and wide store, the out-of-range cascade, the `on_wrap` carry grid |
+| `id/detail/assignment.hpp`, `assign_exact.hpp` | stores for integral, fractional and num sources; the exact and wide store, the out-of-range cascade, the `on_wrap` carry grid |
 | `id/detail/addition.hpp`, `multiplication.hpp`, `division.hpp` | `addition<L, R>`, `multiplication<L, R>`, `division<L, R, F>`, `modulo<L, R, F>`, `divmod_result` |
 | `id/detail/diag_text.hpp` | `diag_text`: `static_assert` messages with values |
 | `id/detail/rational.hpp` | `rational` and its checked and unchecked arithmetic |
@@ -448,10 +448,10 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `math/detail/minimax.hpp` | the double tier's minimax polynomials and their certified error bounds; generated by `tools/minimax/gen.py` (Sollya), not edited by hand |
 | `math/detail/tiers.hpp` | the `double` and double-double tiers: which kernel applies, the per-call error bound, the decision |
 | `math/detail/entry.hpp` | the engine's functions as tags in `math::detail::entry` (`exp_fn`, …): each one's domain, deduced output and evaluation onto a named output; the table, the unanchored grids |
-| `math/detail/functions.hpp` | the call forms of every math function (`f(x)`, `f<Spec…>(x)`, `f<C>(x)`, `f<C, D…>(x)`): output specs, the kinds of arguments (insides here, quantities in `units/math.hpp`, multivectors in `units/detail/geoalg_exp.hpp`), and the macro that declares a function's public templates |
+| `math/detail/functions.hpp` | the call forms of every math function (`f(x)`, `f<Spec…>(x)`, `f<C>(x)`, `f<C, D…>(x)`): output specs, the kinds of arguments (nums here, quantities in `units/math.hpp`, multivectors in `units/detail/geoalg_exp.hpp`), and the macro that declares a function's public templates |
 | `units/detail/algebra.hpp` | dimensions, magnitudes, kinds, origins, units, their definition objects, references, the exact unit conversion |
 | `units/detail/define.hpp` | the declarations of your own: `unit`, `kind`, `base_dimension`, `base_unit`, `origin`, `basis_vector`, `pi` |
-| `units/detail/quantity.hpp` | `id<quantity_key<R, Rep>>`: construction, arithmetic, casts, inside's algorithms on quantities |
+| `units/detail/quantity.hpp` | `id<quantity_key<R, Rep>>`: construction, arithmetic, casts, num's algorithms on quantities |
 | `units/detail/point.hpp` | `id<point_key<R, O, Rep>>`: points from an origin, their shifts and comparisons |
 
 `fwd.hpp` holds the forward declarations: `id/key.hpp` (a key is a
@@ -462,7 +462,7 @@ template argument of class type, so it is complete) and
 
 ## 9. The units layer
 
-`units.hpp` builds quantities on top of insides, with no type-list
+`units.hpp` builds quantities on top of nums, with no type-list
 metaprogramming. Its parts are in `units/`: the algebra, quantities and
 points in `units/detail/` (together `units/core.hpp`), and the
 catalog in `units/systems.hpp`.
@@ -489,7 +489,7 @@ own, and the kinds of a product; a quantity's type spells it as the text of
 its key, so the reference itself prints only where it is a template argument.
 
 **A conversion is a rescale.** `conversion_factor<From, To>` is the ratio of
-the two magnitudes. `detail::rescale<M>(v)` multiplies an inside by the
+the two magnitudes. `detail::rescale<M>(v)` multiplies a num by the
 rational M as `v * std::cw<M>`, which scales the grid and keeps the raw (§1, point
 operands), then re-wraps it in v's policy. So km → mm on `id<"[0..10]">` is
 the same `uint8_t`. A factor with π has no exact grid; `in()` refuses it, and
@@ -498,7 +498,7 @@ at the bits the output needs.
 
 **The common unit.** `+`, `-`, `%` and the comparisons convert both operands
 to `sum_reference<A, B>()`, whose magnitude is the gcd of the two, then run
-inside's operator. The common kind is the nearest common ancestor in the ISQ
+num's operator. The common kind is the nearest common ancestor in the ISQ
 tree. `*` and `/` combine units and kinds with `product_reference<A, B, ±1>()`.
 
 **Kinds.** `implicit_v<From, To>` decides implicit conversion: up the tree, from
@@ -509,14 +509,14 @@ operation it runs (`number_op`, `summable`), so `requires` probes are honest.
 Each reason a units operation can be wrong is a deleted overload with a
 message (`= delete("…")`).
 
-**inside's algorithms on quantities** (`mul<C>`, `div<C>`, `sum`, `divmod`,
+**num's algorithms on quantities** (`mul<C>`, `div<C>`, `sum`, `divmod`,
 `parse`, the predicates, the casts, `lerp`) all follow one
 pattern: convert the operands exactly into the target's unit with `rescale`,
-call the inside function on the numbers, and wrap the result
+call the num function on the numbers, and wrap the result
 (`detail::wrap_out`, `make_quantity`). `mul<C>` and `div<C>` fold the
 factor between the product's unit and `Out`'s into the dividend's grid, so
 the one rounding stays one. The hooks (`q.on_wrap(f)` …) return a
-`quantity_action_ref` around the inside's `policy_ref`; its stores take
+`quantity_action_ref` around the num's `policy_ref`; its stores take
 quantities, and `on_quantity` wraps `f` so that it sees the quantity.
 
 **Trig of π-scaled angles.** `units/math.hpp`'s `engine::pi_trig_core` takes an

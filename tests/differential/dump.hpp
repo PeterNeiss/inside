@@ -2,7 +2,7 @@
 // The differential oracle's dumpers: each family prints random cases as
 // text lines (a tag, the operands, the results), and check.py recomputes
 // every result exactly (Python Fraction, π to 200 digits). Values print
-// through inside's own operator<<, which is exact (a decimal or N/D).
+// through num's own operator<<, which is exact (a decimal or N/D).
 
 #ifndef LIBQ_TESTS_DIFFERENTIAL_DUMP_HPP
 #define LIBQ_TESTS_DIFFERENTIAL_DUMP_HPP

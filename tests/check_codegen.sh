@@ -48,7 +48,7 @@ calls_besides_raise() {
     /[[:space:]]call[a-z]*[[:space:]]/ { call = $0; pending = 1 }
     END { if (pending) print call }'
 }
-for fn in ins_perf_add_fast ins_perf_add_loop ins_perf_mul_fast ins_perf_sub_compound ins_perf_to_double ins_perf_range_sum ins_perf_unit_in ins_perf_unit_sum; do
+for fn in num_perf_add_fast num_perf_add_loop num_perf_mul_fast num_perf_sub_compound num_perf_to_double num_perf_range_sum num_perf_unit_in num_perf_unit_sum; do
   body="$(printf '%s\n' "$DIS" | sed -n "/<$fn>:/,/^\$/p")"
   [ -n "$body" ] || fail "could not find $fn in the disassembly" "$DIS"
   if [ -n "$(calls_besides_raise "$body")" ]; then
@@ -56,18 +56,18 @@ for fn in ins_perf_add_fast ins_perf_add_loop ins_perf_mul_fast ins_perf_sub_com
   fi
 done
 
-# A unit conversion keeps the raw: ins_perf_unit_in is a move and a return,
+# A unit conversion keeps the raw: num_perf_unit_in is a move and a return,
 # with no arithmetic.
-unit_in="$(printf '%s\n' "$DIS" | sed -n '/<ins_perf_unit_in>:/,/^$/p')"
+unit_in="$(printf '%s\n' "$DIS" | sed -n '/<num_perf_unit_in>:/,/^$/p')"
 if printf '%s\n' "$unit_in" | grep -qE '\b(add|sub|imul|mul|lea|shl|sar|shr|div|idiv)[a-z]*\b'; then
-  fail "ins_perf_unit_in does arithmetic — a unit conversion no longer keeps the raw" "$unit_in"
+  fail "num_perf_unit_in does arithmetic — a unit conversion no longer keeps the raw" "$unit_in"
 fi
 
 # Vectorization is reported but NOT gated: whether the loop autovectorizes at -O2
 # varies by compiler version (e.g. GCC 14 vs 15 on the same loop), so it is too
 # brittle to fail on. A packed-integer add (SSE2 paddd/paddq, AVX vpaddd/vpaddq)
 # means it still vectorizes; its absence is a soft heads-up, not a failure.
-loop="$(printf '%s\n' "$DIS" | sed -n '/<ins_perf_add_loop>:/,/^$/p')"
+loop="$(printf '%s\n' "$DIS" | sed -n '/<num_perf_add_loop>:/,/^$/p')"
 if printf '%s\n' "$loop" | grep -qE '\b(paddd|paddq|vpaddd|vpaddq)\b'; then
   echo "codegen guard OK: fast paths are call-free (bar error reports); loop vectorizes (packed add)"
 else

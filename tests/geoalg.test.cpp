@@ -224,7 +224,7 @@ TEST(GeoalgTest, the_algebra_holds) {
     EXPECT_TRUE((3_q * g0 + 2_q * g1) * (3_q * g0 + 2_q * g1) == 5_q * one);
     EXPECT_TRUE(5_q * one == (3_q * g0 + 2_q * g1) * (3_q * g0 + 2_q * g1));
     EXPECT_FALSE(u == 14_q * one);
-    // A multivector never compares with a number; a scalar quantity without a unit does, as a plain inside does.
+    // A multivector never compares with a number; a scalar quantity without a unit does, as a plain num does.
     using g0_squared = decltype((3_q * g0) * (3_q * g0));
     static_assert(can_equal<g0_squared, decltype(9_q * one)> && can_equal<g0_squared, decltype(one)>);
     static_assert(can_equal<g0_squared, int> && can_equal<g0_squared, decltype(9_q)>);
@@ -296,7 +296,7 @@ TEST(GeoalgTest, declared_multivectors_convert) {
     EXPECT_EQ(to_string(b), "2 + 0 xy");
     EXPECT_EQ(to_string(c), "0 + 1 xy");
     static_assert(!std::is_constructible_v<complex, decltype(1_q * z)>);
-    // Narrowing a part's grid is checked, as for an inside, or takes a policy.
+    // Narrowing a part's grid is checked, as for a num, or takes a policy.
     using small = multivector<id<"[-1..1]">, id<"[-1..1] [xy]">>;
     const small s{a, clamp};
     EXPECT_EQ(to_string(s), "1 + 1 xy");

@@ -1,7 +1,7 @@
 // EXPECT: was removed: use
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Fallible construction is try_make (std::expected); the former
-// `inside(value, error&)` constructor names the replacement.
+// `id(value, error&)` constructor names the replacement.
 #include <q/id.hpp>
 
 using namespace q;

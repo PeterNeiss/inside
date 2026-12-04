@@ -88,7 +88,7 @@ int main()
   }
   std::cout << "\nclip events:     " << clip_events << "\n";
 
-  // The clamp flag pushes a wider-grid inside into a sample,
+  // The clamp flag pushes a wider-grid num into a sample,
   // as in a std::transform over a sum bus.
   using mix_bus = id<"[-4..4] 1/16384 [FS] round_half_away">;
   const mix_bus hot{2.5, FS};

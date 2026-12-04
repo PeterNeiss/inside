@@ -5,7 +5,7 @@
 #include <q/id.hpp>
 
 namespace id_reader_order_tests {
-// Read before the units header: an inside text as long as the quantity texts below.
+// Read before the units header: a num text as long as the quantity texts below.
 using before  = q::id<"[0..12345]">;    // 10 characters, as [0..1] [m]
 using before2 = q::id<"[0..12345678]">; // 13, as [0..1] [km/h] and the literal's 1 [0..1] [m]
 static_assert(q::upper_of<before> == 12345 && q::upper_of<before2> == 12345678);

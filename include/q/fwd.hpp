@@ -2,7 +2,7 @@
 // Forward declarations, as <iosfwd> is for the streams: a header that only names the library's types includes this
 // instead of the definitions (id.hpp, units.hpp, math.hpp).
 //
-//   void store(const q::id<"[0..100] 1/4 clamp">& x);   // an inside
+//   void store(const q::id<"[0..100] 1/4 clamp">& x);   // a num
 //   q::id<"[0..300] [km/h]">* speed;                     // a quantity: its unit's text is kept, read later
 //   template <q::unit_key U> void f(q::unit_t<U>);     // a unit tag
 //

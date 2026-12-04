@@ -154,7 +154,7 @@ TEST(StorageTest, per_operation_policies_work_on_dyadic_bounds) {
     ASSERT_TRUE(ec != error{});
     ASSERT_TRUE(static_cast<double>(rational{d}) == 2.0);
 
-    // inside rhs through the per-operation clamp.
+    // num rhs through the per-operation clamp.
     using S = id<"[0..100]">;
     R e{2.0};
     e.with<clamp>() = S{50};
@@ -167,7 +167,7 @@ TEST(StorageTest, per_operation_policies_work_on_dyadic_bounds) {
     ASSERT_TRUE(static_cast<double>(rational{w}) == 10.0);
 }
 
-// Checked arithmetic on notched grids returns a plain inside: the result grid
+// Checked arithmetic on notched grids returns a plain num: the result grid
 // holds every result. Continuous (Notch == 0) grids store arbitrary
 // rationals, so nothing is provable and they keep the wrapper.
 TEST(StorageTest, notched_arithmetic_returns_a_plain_num) {
@@ -209,7 +209,7 @@ TEST(StorageTest, sin_cos_tan_accept_radians_up_to_2_20) {
     }
 }
 
-// pown<E> - exact compile-time integer powers on any inside
+// pown<E> - exact compile-time integer powers on any num
 TEST(StorageTest, pown_e_exact_compile_time_integer_powers_on_any_num) {
     using s8 = id<"[-10..10]">;
     ASSERT_TRUE(math::pown<3>(s8{-2}) == -8);
@@ -244,7 +244,7 @@ TEST(StorageTest, tan_saturates_instead_of_erroring_when_out_carries_clamp) {
 }
 } // namespace storage_tests
 
-// The default value: a default-constructed or value-initialized inside is 0
+// The default value: a default-constructed or value-initialized num is 0
 // when its grid holds 0, else Lower — a value of the grid on every storage.
 // A failed error-code construction keeps the default value.
 namespace default_value_tests {
@@ -498,7 +498,7 @@ template <class T>
 concept steps = requires(T x) { ++x; };
 } // namespace
 
-// Insides: an integer grid, a Q format with a rounding and clamp, a bounded
+// Nums: an integer grid, a Q format with a rounding and clamp, a bounded
 // continuous grid, a grid past 64 bits, a point, a cursor.
 template struct q::id<"[0..100]">;
 template struct q::id<"[0..1] 1/4 clamp|round_half_away">;

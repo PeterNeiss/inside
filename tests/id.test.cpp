@@ -163,7 +163,7 @@ TEST(IdTextTest, the_canonical_text_reads_back) {
     static_assert(round_trips(grid{0, 18446744073709551615ull}));
     static_assert(round_trips(grid{0, grid_number{detail::grid_int{1} << 20000}}));
     static_assert(round_trips(grid{{0, 1}, grid_number{1} / grid_number{detail::grid_int{3} << 150}}));
-    // Grids no inside holds read back too: a type names them (an operator's constraint tests the grid).
+    // Grids no num holds read back too: a type names them (an operator's constraint tests the grid).
     static_assert(round_trips(grid{{0, 1}, grid_number{0}}));            // continuous, unbounded
     static_assert(round_trips(grid{{0, 10}, 3}));                        // a notch that does not divide
     static_assert(round_trips(grid{{1, 1}, max_denominator{10}}));       // a point with a bound

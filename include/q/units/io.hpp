@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Opt-in: text for quantities, as io.hpp is for insides: a unit's symbol (unit_symbol), a quantity or point as
+// Opt-in: text for quantities, as io.hpp is for nums: a unit's symbol (unit_symbol), a quantity or point as
 // "5 km" (to_string, <<, std::format), and read back with its unit (parse<Q>, >> into an expected).
 // Brings <string>, <ostream> and <format> through io.hpp; units.hpp alone does not.
 #ifndef LIBQ_UNITS_IO_HPP
@@ -266,7 +266,7 @@ namespace q
   }
 } // namespace q
 
-// std::format: the spec formats the number as for its inside ({:.2f}, {:>8}), then the unit symbol follows
+// std::format: the spec formats the number as for its num ({:.2f}, {:>8}), then the unit symbol follows
 // ("5 km", "90°").
 template <q::quantity_like Q>
 struct std::formatter<Q> : std::formatter<typename Q::rep>

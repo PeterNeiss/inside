@@ -1762,7 +1762,7 @@ namespace q
       return u;
     }
 
-    // Whether rescale<M>(v) forms: inside's v · M exists. A pi factor passes, for rescale's static_assert to explain.
+    // Whether rescale<M>(v) forms: num's v · M exists. A pi factor passes, for rescale's static_assert to explain.
     template <magnitude M, class V>
     concept rescale_forms = !exact_factor_v<M> || M.is_one() || requires(const V& v) { v * detail::point_v<M.Ratio>; };
 
@@ -1770,7 +1770,7 @@ namespace q
     template <unit_value From, unit_value To, class V>
     concept rescalable = rescale_forms<conversion_factor<From, To>, V>;
 
-    // Whether inside's x Op y exists (Op one of + - % * / = <, the last two for == and <=>).
+    // Whether num's x Op y exists (Op one of + - % * / = <, the last two for == and <=>).
     template <class X, class Y, char Op>
     concept number_op = (Op == '+' && requires(const X& x, const Y& y) { x + y; })
                      || (Op == '-' && requires(const X& x, const Y& y) { x - y; })

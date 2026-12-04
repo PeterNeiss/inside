@@ -24,7 +24,7 @@
 using namespace q;
 
 namespace {
-// Exact value of an inside (or grid constant) as long double, via rational.
+// Exact value of a num (or grid constant) as long double, via rational.
 long double to_long_double(rational r) { return static_cast<long double>(r.Num) / static_cast<long double>(r.Den); }
 
 struct stats {
@@ -50,7 +50,7 @@ stats sweep(EngineFn engine_fn, ReferenceFn reference_fn, long target_samples = 
         const long double value = lo + static_cast<long double>(i) * in_notch;
         const In          x     = test::store<In>(static_cast<double>(value));
 
-        // Some ops return expected<inside, error> (runtime-failable domains);
+        // Some ops return expected<num, error> (runtime-failable domains);
         // unwrap and skip the rare out-of-domain sample.
         const auto     outcome  = engine_fn(x);
         constexpr bool failable = requires {

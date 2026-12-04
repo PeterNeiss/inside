@@ -85,7 +85,7 @@ report state through the handler and the error codes instead.
 
 Besides the handler, errors come back as values, without `std::error_code`:
 
-- construction through `try_make`, an `std::expected<inside, error>`;
+- construction through `try_make`, an `std::expected<num, error>`;
 - stores and free functions through an `error&` out-parameter;
 - `clamp` and `wrap` policies, which never fail;
 - `std::expected` results of division, math and named outputs (`mul<Out>`,
