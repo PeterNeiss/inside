@@ -481,9 +481,36 @@ TEST(UnitsApiTest, specs_and_units_are_identified_by_all_their_parts) {
     // Same name and dimension, another parent: another spec.
     static_assert(!(length_of_width == isq::length));
     static_assert(length_of_width == length_of_width);
-    // Same dimension and magnitude, another kind: another unit.
-    static_assert(!(per_second_f == per_second_a));
-    static_assert(per_second_f == per_second_f);
+    // Same dimension and magnitude, another kind: another unit, and one that does not compare.
+    static_assert(!can_equal<decltype(per_second_f), decltype(per_second_a)>);
+    static_assert(per_second_f == per_second_f && per_second_f == one / si::second);
+}
+
+TEST(UnitsApiTest, units_compare_as_one_of_each) {
+    using metre_t = decltype(si::metre);
+    using hertz_t = decltype(si::hertz);
+    // Two units compare by value; their types stay their texts.
+    static_assert(si::kilo(si::metre) == ins::detail::mag<1000> * si::metre);
+    static_assert(!std::same_as<decltype(si::kilo(si::metre)), decltype(ins::detail::mag<1000> * si::metre)>);
+    // Units whose points count from different zeros do not compare (℃: the ice point, K: absolute zero, ℉);
+    // their steps and points do. Units at one origin compare by value, and so does a unit without an origin.
+    using celsius_t = decltype(si::degree_Celsius);
+    static_assert(!can_equal<celsius_t, decltype(si::kelvin)> && !can_less<celsius_t, decltype(si::kelvin)>);
+    static_assert(!can_equal<celsius_t, decltype(international::degree_Fahrenheit)>);
+    static_assert(1_q * si::degree_Celsius == 1_q * si::kelvin);
+    static_assert(point<si::degree_Celsius>(0_q) == point<si::kelvin>(273.15_q));
+    static_assert(si::milli(si::kelvin) < si::kelvin && si::milli(si::kelvin) != si::kelvin);
+    static_assert(si::degree_Celsius < ins::detail::mag<2> * si::kelvin);
+    static_assert(si::degree_Celsius / si::second == si::kelvin / si::second);
+    static_assert(isq::height[si::metre] == si::metre && si::joule == si::newton * si::metre);
+    // Kinds as for quantities: a kindless 1/s meets either kind, the two kinds never meet each other.
+    static_assert(si::hertz == one / si::second && si::becquerel == one / si::second);
+    static_assert(!can_equal<hertz_t, decltype(si::becquerel)> && !can_less<hertz_t, decltype(si::becquerel)>);
+    static_assert(!can_equal<metre_t, decltype(si::second)> && !can_less<metre_t, decltype(si::second)>);
+    static_assert(!can_equal<decltype(si::radian), decltype(one)> && !can_equal<decltype(si::degree), decltype(si::radian)>);
+    // An order within one kind and dimension.
+    static_assert(si::metre < si::kilo(si::metre) && si::minute > si::second && percent < one);
+    static_assert(si::metre != si::kilo(si::metre));
 }
 
 TEST(UnitsApiTest, mismatches_are_constraint_failures) {
@@ -496,7 +523,7 @@ TEST(UnitsApiTest, mismatches_are_constraint_failures) {
     static_assert(can_atan2<metres, metres> && !can_atan2<metres, seconds>);
 }
 
-TEST(UnitsApiTest, quantities_compare_only_with_compatible_quantities) {
+TEST(UnitsApiTest, quantities_compare_with_compatible_quantities_and_number_like_ones_with_numbers) {
     using plain      = id<"[0..10]">;
     using kilometres = id<"[0..10] [km]">;
     using percents   = id<"[0..100] [%]">;
@@ -509,11 +536,15 @@ TEST(UnitsApiTest, quantities_compare_only_with_compatible_quantities) {
     // A quantity compares with a quantity of its kind, in any unit.
     static_assert(can_compare<metres, kilometres>);
     static_assert(can_compare<percents, decltype(0_q * percent)> && can_compare<percents, ones>);
-    // Never with a number, not even a dimensionless one: % and unit one take no int, double or plain inside.
+    // A dimensionless quantity that is a plain number (% and unit one) also compares with a number, by its value
+    // in unit one; one of a dimension or a kind never does, and a double never.
     static_assert(cannot_compare<metres, int> && cannot_compare<metres, plain>);
-    static_assert(cannot_compare<percents, int> && cannot_compare<percents, double> && cannot_compare<percents, plain>);
-    static_assert(cannot_compare<ones, int> && cannot_compare<ones, plain>);
+    static_assert(can_compare<percents, int> && can_compare<percents, plain> && cannot_compare<percents, double>);
+    static_assert(can_compare<ones, int> && can_compare<ones, plain> && can_compare<ones, decltype(std::cw<2>)>);
+    static_assert(cannot_compare<id<"[0..7] [rad]">, int> && cannot_compare<id<"[0..7] [rad]">, plain>);
     static_assert(cannot_compare<celsius_q, int> && cannot_compare<metres, seconds>);
+    static_assert(percents(5, percent) == 0.05_q && 0.05_q == percents(5, percent) && percents(5, percent) != 5);
+    static_assert(percents(5, percent) < 1 && 1 > percents(5, percent) && ones(2, one) == 2);
     // A point compares with a point of the same absolute origin, never with a quantity or a number.
     static_assert(can_compare<celsius_pt, kelvin_pt>);
     static_assert(cannot_compare<celsius_pt, celsius_q> && cannot_compare<celsius_pt, int>
@@ -521,11 +552,38 @@ TEST(UnitsApiTest, quantities_compare_only_with_compatible_quantities) {
     // A unit compares as one of itself, under the same rule; −u is −1 u.
     static_assert(can_compare<metres, decltype(si::metre)> && can_compare<kilometres, decltype(si::metre)>);
     static_assert(can_compare<percents, decltype(percent)> && can_compare<percents, decltype(one)>);
-    static_assert(cannot_compare<plain, decltype(one)> && cannot_compare<metres, decltype(si::second)>
+    static_assert(can_compare<plain, decltype(one)> && can_compare<int, decltype(percent)>
+                  && cannot_compare<plain, decltype(si::metre)> && cannot_compare<metres, decltype(si::second)>
                   && cannot_compare<celsius_pt, decltype(si::degree_Celsius)>);
+    static_assert(one == 1 && percent == 0.01_q && percent < 1);
     EXPECT_TRUE(metres(1, si::metre) == si::metre && si::metre == metres(1, si::metre));
     EXPECT_TRUE(-si::metre < metres(0, si::metre) && kilometres(1, km) > si::metre);
     static_assert(-si::metre == -1_q * si::metre);
+}
+
+TEST(UnitsApiTest, number_like_quantities_take_an_insides_grid_in_arithmetic) {
+    using percents = id<"[0..100] [%]">;
+    using rads     = id<"[0..7] [rad]">;
+    // The number counts in unit one, under the rule of two quantities: 5 % + 1 is 105 %.
+    static_assert(percents(5, percent) + 1_q == 105_q * percent && 1_q + percents(5, percent) == 105_q * percent);
+    static_assert(1_q - percents(5, percent) == 95_q * percent && percents(5, percent) % 1_q == 5_q * percent);
+    static_assert(min(percents(5, percent), 1_q) == 5_q * percent && max(1_q, percents(5, percent)) == 1_q * one);
+    static_assert(midpoint(percents(5, percent), 1_q) == 52.5_q * percent);
+    static_assert(percent + 1_q == 101_q * percent && 1_q - percent == 99_q * percent);
+    static_assert(percents(5, percent) + std::cw<1> == 105_q * percent);
+    EXPECT_EQ(to_string(percents(5, percent) + 1_q), "105 %");
+    EXPECT_EQ(to_string(percents(5, percent) + id<"[0..2] 1/4">{0.25}), "30 %");
+
+    id<"[0..200] [%]"> q{5, percent};
+    q.with<clamp>() += 1_q;
+    EXPECT_TRUE(q == 1.05_q);
+    q.with<clamp>() -= 2_q;
+    EXPECT_TRUE(q == 0);
+
+    // A builtin number has no grid; a quantity of a dimension or a kind is no number.
+    static_assert(!can_add<percents, int> && !can_add<int, percents> && !can_subtract<percents, int>);
+    static_assert(!can_add<metres, decltype(1_q)> && !can_add<decltype(1_q), metres>);
+    static_assert(!can_add<rads, decltype(1_q)> && !can_subtract<decltype(1_q), rads>);
 }
 
 TEST(UnitsApiTest, a_unit_is_one_of_itself_in_arithmetic) {
@@ -673,7 +731,7 @@ TEST(UnitsApiTest, any_number_of_base_dimensions_of_your_own) {
 // the catalog's are one type.
 TEST(UnitsApiTest, si_base_dimensions_are_base_dimensions) {
     static_assert(dimension_of(si::metre.value) == base_dimension<"length">);
-    static_assert(base_unit<"m", "length"> == si::metre);
+    static_assert(std::same_as<decltype(base_unit<"m", "length">), decltype(si::metre)>);
     using I = id<"[0..100]">;
     static_assert(std::is_same_v<id<quantity_key<base_unit<"m", "length">, I>>, id<"[0..100] [m]">>);
     constexpr id<"[0..100] [m]"> m = id<quantity_key<base_unit<"m", "length">, I>>{3, base_unit<"m", "length">};
@@ -721,7 +779,7 @@ TEST(UnitsApiTest, a_unit_is_its_text) {
     static_assert(std::is_same_v<unit_t<"m·s⁻¹">, unit_t<"m/s">>);
     static_assert(std::is_same_v<decltype(one), const unit_t<"1">>);
     static_assert(unit_t<"km/h">::value == (si::kilo(si::metre) / si::hour).value);
-    static_assert(si::kilo(si::metre) / si::hour == unit_t<"km/h">{});
+    static_assert(std::same_as<decltype(si::kilo(si::metre) / si::hour), unit_t<"km/h">>);
     static_assert(std::is_same_v<unit_type<(si::metre / si::second).value>, unit_t<"m/s">>);
     // A named unit's tag holds its definition (a text finds a unit of your own by it), a prefixed one its prefix.
     static_assert(si::kilo(si::metre).Named && si::kilo(si::metre).Prefix == 3
@@ -735,12 +793,12 @@ TEST(UnitsApiTest, a_unit_is_its_text) {
 
 TEST(UnitsApiTest, named_definitions) {
     using I = id<"[0..100]">;
-    static_assert(named_fathom == line_fathom);
-    static_assert(named_cts == base_unit<"cnt", "count">);
-    static_assert(defined_by<named_watt_def> == si::watt);
+    static_assert(std::same_as<decltype(named_fathom), decltype(line_fathom)>);
+    static_assert(std::same_as<decltype(named_cts), decltype(base_unit<"cnt", "count">)>);
+    static_assert(std::same_as<decltype(defined_by<named_watt_def>), decltype(si::watt)>);
     static_assert(defined_by<named_velocity_def> == isq::velocity);
     static_assert(defined_by<named_angle_def> == isq::angular_measure);
-    static_assert(defined_by<named_e1_def> == basis_vector<"e1", geometric<+1>>);
+    static_assert(std::same_as<decltype(defined_by<named_e1_def>), decltype(basis_vector<"e1", geometric<+1>>)>);
     static_assert(ins::detail::same(origin_ref{defined_by<named_ice_def>},
                                     origin_ref{origin<"ice", si::absolute_zero + 273.15_q * si::kelvin>}));
     static_assert(ins::detail::same(origin_ref{defined_by<named_zero_def>},

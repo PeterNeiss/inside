@@ -135,7 +135,8 @@ total.in(km);                                                // 13.300 km
 
 A unit conversion only rescales the grid, so it is exact and costs nothing at
 run time. A quantity compares only with a quantity of its kind
-(`total > 10_q * km`), never with a bare number. Temperatures are points
+(`total > 10_q * km`), never with a bare number; only a dimensionless one, such
+as a percentage, does (`p < 1`). Temperatures are points
 on a scale:
 
 ```cpp

@@ -707,7 +707,7 @@ namespace ins
     return detail::mv_add(a, detail::mv_negate(b));
   }
   // Equality: a multivector with a multivector or a quantity, never with a plain number
-  // (only plain insides compare with numbers; a scalar part is a quantity: z * conj(z) == 25_q * one).
+  // (a scalar quantity without a unit does, units/detail/quantity.hpp: x * x == 1, (3_q * x) * (3_q * x) == 9).
   template <class A, class B>
     requires detail::mv_operands<A, B> && detail::mv_addable<A, B> && (!insidable<A>) && (!insidable<B>)
   [[nodiscard]] constexpr bool operator==(const A& a, const B& b)
