@@ -372,14 +372,14 @@ translation units (best of three). On the maintainer's machine:
 
 | Compiler | inside | units.hpp | 200 inside expressions | as quantities |
 |---|---:|---:|---:|---:|
-| GCC 16, C++26 | 0.59 s | 1.16 s | 4.69 s | 7.98 s |
+| GCC 16, C++26 | 0.59 s | 1.83 s | 5.37 s | 11.04 s |
 
-The header adds about 0.5 s; printing (`units/io.hpp`, through
+The header adds about 1.2 s; printing (`units/io.hpp`, through
 `inside/io.hpp`) adds another 0.4 s. Units of your own need only
-`units/core.hpp`, without the catalog, which saves about 0.4 s of it: the
-catalog interns the dimension of each of its kinds and units. Each of the 200
-expressions uses its own grid, so most of the time is inside's arithmetic on
-those grids; units add about 16 ms per expression.
+`units/core.hpp`, without the catalog, which saves about 1.0 s of it: the
+catalog defines and indexes each of its kinds and units, so a text can read
+them. Each of the 200 expressions uses its own grid, so half of the time is
+inside's arithmetic on those grids; units add about 22 ms per expression.
 
 ## Differences from mp-units
 

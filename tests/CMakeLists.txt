@@ -210,10 +210,18 @@ if(INSIDE_BUILD_TOOLS)
 
     # Regenerates the committed performance tables: every nanobench group
     # prints native first, so the relative column is the inside-vs-native ratio.
+    # One run pinned to one core with taskset, as the report's header says.
+    set(INSIDE_BENCH_CPU
+        3
+        CACHE STRING
+        "The core the performance report runs on (taskset -c)"
+    )
+    find_program(INSIDE_TASKSET taskset REQUIRED)
     add_custom_target(
         inside.perf_report
         COMMAND
             ${CMAKE_COMMAND} -E env NANOBENCH_SUPPRESS_WARNINGS=1
+            ${INSIDE_TASKSET} -c ${INSIDE_BENCH_CPU}
             $<TARGET_FILE:inside.bench>
             ${PROJECT_SOURCE_DIR}/docs/performance.md
         COMMENT "Regenerating docs/performance.md"

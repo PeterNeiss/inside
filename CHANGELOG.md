@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 — 2026-12-04
 
 An inside type can be spelled as text, and prints the same way:
 `ins::id<"[0..10) 1/4 clamp">` is the grid from 0 to 39/4 in quarters that
@@ -15,9 +15,21 @@ with a kind that is not the unit's own after it in braces
 (`id<"[0..9] [m]{height}">`, `[m*s]{any duration*length}`), and
 `"42 [1..100) [km/h]"_q` a quantity value. Every quantity is an `id`.
 
+Units and references are typed by their text too
+(`unit_t<unit_key{"km/h"}>`, `reference_t<reference_key{"[m]{height}"}>`),
+read among the units of `ins::units`: the catalog and your own. Two units
+compare by value, as one of each (`i * j == k`, `si::metre < km`), and units
+of other kinds, dimensions or origins do not compile. A dimensionless quantity
+that is a plain number meets numbers: `5 % == 0.05_q`, and `5 % + 1_q` is
+105 %. The single header gives way to the feature headers and
+`<inside/fwd.hpp>`, so a translation unit pays only for what it includes.
+
 Shorter type names for insides and quantities: a grid holds its limits as
 members of their own, a zero grid number is all zero bits (so a mangled name
-leaves it out), and kind and origin references are plain pointers.
+leaves it out), and kind and origin references are plain pointers. Compile
+time is higher: `units.hpp` parses in 1.8 s (1.1 s in 0.11.0) and 200
+quantity expressions take 11.0 s (7.7 s), on the same machine
+(`tools/units_compile_time.sh`).
 
 ### Upgrading from 0.11.0
 
