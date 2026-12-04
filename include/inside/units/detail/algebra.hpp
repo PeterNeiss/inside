@@ -1327,6 +1327,20 @@ namespace ins
 
   namespace detail
   {
+    // The default origin of a unit's points: its named unit's (K, ℃, ℉), else none.
+    consteval origin_ref origin_of_unit(const unit_value& u)
+    {
+      return is_single_named(u) ? u.Atoms[0].U->Origin : &origin_def::none;
+    }
+    // Two origins at one place: the same absolute origin, the same offset from it (K and mK: absolute zero).
+    consteval bool same_place(origin_ref a, origin_ref b)
+    {
+      return same(absolute_of(a), absolute_of(b)) && offset_of(a) == offset_of(b);
+    }
+  } // namespace detail
+
+  namespace detail
+  {
     // The kind a unit defined by U inherits: its one factor's (min: 60 s).
     consteval kind_ref inherited_kind(const unit_value& u)
     {

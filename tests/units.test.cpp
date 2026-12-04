@@ -492,8 +492,16 @@ TEST(UnitsApiTest, units_compare_as_one_of_each) {
     // Two units compare by value; their types stay their texts.
     static_assert(si::kilo(si::metre) == ins::detail::mag<1000> * si::metre);
     static_assert(!std::same_as<decltype(si::kilo(si::metre)), decltype(ins::detail::mag<1000> * si::metre)>);
-    static_assert(si::degree_Celsius == si::kelvin); // a step: the origin is a point's
-    static_assert(!std::same_as<decltype(si::degree_Celsius), decltype(si::kelvin)>);
+    // Units whose points count from different zeros do not compare (℃: the ice point, K: absolute zero, ℉);
+    // their steps and points do. Units at one origin compare by value, and so does a unit without an origin.
+    using celsius_t = decltype(si::degree_Celsius);
+    static_assert(!can_equal<celsius_t, decltype(si::kelvin)> && !can_less<celsius_t, decltype(si::kelvin)>);
+    static_assert(!can_equal<celsius_t, decltype(international::degree_Fahrenheit)>);
+    static_assert(1_q * si::degree_Celsius == 1_q * si::kelvin);
+    static_assert(point<si::degree_Celsius>(0_q) == point<si::kelvin>(273.15_q));
+    static_assert(si::milli(si::kelvin) < si::kelvin && si::milli(si::kelvin) != si::kelvin);
+    static_assert(si::degree_Celsius < ins::detail::mag<2> * si::kelvin);
+    static_assert(si::degree_Celsius / si::second == si::kelvin / si::second);
     static_assert(isq::height[si::metre] == si::metre && si::joule == si::newton * si::metre);
     // Kinds as for quantities: a kindless 1/s meets either kind, the two kinds never meet each other.
     static_assert(si::hertz == one / si::second && si::becquerel == one / si::second);
@@ -502,7 +510,7 @@ TEST(UnitsApiTest, units_compare_as_one_of_each) {
     static_assert(!can_equal<decltype(si::radian), decltype(one)> && !can_equal<decltype(si::degree), decltype(si::radian)>);
     // An order within one kind and dimension.
     static_assert(si::metre < si::kilo(si::metre) && si::minute > si::second && percent < one);
-    static_assert(si::degree_Celsius <= si::kelvin && si::metre != si::kilo(si::metre));
+    static_assert(si::metre != si::kilo(si::metre));
 }
 
 TEST(UnitsApiTest, mismatches_are_constraint_failures) {

@@ -71,12 +71,6 @@ namespace ins
         return v + detail::point_v<C>;
     }
 
-    // The default origin of a unit's points: its named unit's (K, ℃, ℉).
-    consteval origin_ref origin_of_unit(const unit_value& u)
-    {
-      return is_single_named(u) ? u.Atoms[0].U->Origin : &origin_def::none;
-    }
-
     template <origin_ref O, class Q>
     constexpr auto make_point(Q&& q)
     {

@@ -66,10 +66,12 @@ A quantity compares only with a quantity it could be added to. A unit is one
 of itself, in comparisons and in arithmetic: `len > si::metre` is
 `len > 1 m`, `jar += international::pound` adds a pound, `divmod(t, si::hour)`
 counts hours, and `-si::metre` is −1 m. Two units compare as one of each:
-`si::metre < km`, `si::degree_Celsius == si::kelvin` (as a step), while units
-of other kinds or dimensions do not compare (`si::hertz == si::becquerel` does
-not compile). Equal units keep their own types and symbols: `std::same_as`
-tells the same unit.
+`si::metre < km`, while units of other kinds or dimensions do not compare
+(`si::hertz == si::becquerel` does not compile). Nor do units whose points
+count from different zeros: `si::degree_Celsius == si::kelvin` does not
+compile; compare one step of each (`1_q * si::degree_Celsius == 1_q *
+si::kelvin`) or points on one scale (`p.point_in(si::kelvin) == q`). Equal
+units keep their own types and symbols: `std::same_as` tells the same unit.
 
 A dimensionless quantity that is a plain number (a percentage, a quantity of
 unit `one`, `i * i` in an algebra; not an angle) also meets numbers. It

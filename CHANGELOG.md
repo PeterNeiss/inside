@@ -137,11 +137,14 @@ leaves it out), and kind and origin references are plain pointers.
   magnitudes (same units).
 - Two units (and two `kind[unit]` references) compare by value, as one of
   each, the way a unit already compared with a quantity: `i * j == k` for
-  the quaternion units, `si::metre < km`, `si::degree_Celsius == si::kelvin`
-  (as a step). Units of other dimensions or kinds do not compile, with the
-  reason (`si::hertz == si::becquerel`: "comparing units of different
-  kinds"), as their quantities do not. `u == v` was the identity of their
-  texts; a test for the same unit is `std::same_as<decltype(u), decltype(v)>`.
+  the quaternion units, `si::metre < km`, `si::milli(si::kelvin) < si::kelvin`.
+  Units of other dimensions or kinds do not compile, with the reason
+  (`si::hertz == si::becquerel`: "comparing units of different kinds"), as
+  their quantities do not; nor do units whose points count from different
+  zeros (`si::degree_Celsius == si::kelvin`: compare `1_q * u` steps or
+  points). A unit without an origin of its own compares by value. `u == v`
+  was the identity of their texts; a test for the same unit is
+  `std::same_as<decltype(u), decltype(v)>`.
 
 ### Changed
 

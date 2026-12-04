@@ -26075,6 +26075,20 @@ namespace ins
 
   namespace detail
   {
+    // The default origin of a unit's points: its named unit's (K, ℃, ℉), else none.
+    consteval origin_ref origin_of_unit(const unit_value& u)
+    {
+      return is_single_named(u) ? u.Atoms[0].U->Origin : &origin_def::none;
+    }
+    // Two origins at one place: the same absolute origin, the same offset from it (K and mK: absolute zero).
+    consteval bool same_place(origin_ref a, origin_ref b)
+    {
+      return same(absolute_of(a), absolute_of(b)) && offset_of(a) == offset_of(b);
+    }
+  } // namespace detail
+
+  namespace detail
+  {
     // The kind a unit defined by U inherits: its one factor's (min: 60 s).
     consteval kind_ref inherited_kind(const unit_value& u)
     {
@@ -28950,36 +28964,46 @@ namespace ins
   }
 
   // Two units (or kind[unit] references) compare as one of each, under the same rule: km == mag<1000> * m,
-  // i * j == k, ℃ == K (a kelvin as a step; the origin is a point's), si::metre < km. Units of other dimensions or
-  // kinds do not compare, as their quantities do not. A unit's type stays its text: std::same_as tells the same unit.
+  // i * j == k, si::metre < km. Units of other dimensions or kinds do not compare, as their quantities do not, nor
+  // do units whose points count from different zeros (℃ and K); a unit without an origin of its own is a step and
+  // compares with either. A unit's type stays its text: std::same_as tells the same unit.
+  namespace detail
+  {
+    template <class A, class B, sum_error E>
+    concept tag_error_is = sum_error_of<reference_of_tag<A>, reference_of_tag<B>>() == E;
+    template <class A, class B>
+    concept tag_origins_differ = has(origin_of_unit(tag_unit<A>)) && has(origin_of_unit(tag_unit<B>))
+                              && !same_place(origin_of_unit(tag_unit<A>), origin_of_unit(tag_unit<B>));
+  } // namespace detail
   template <detail::reference_tag A, detail::reference_tag B>
-    requires requires(A a, B b) { 1_q * a == 1_q * b; }
+    requires(!detail::tag_origins_differ<A, B>) && requires(A a, B b) { 1_q * a == 1_q * b; }
   consteval bool operator==(A a, B b)
   {
     return 1_q * a == 1_q * b;
   }
   template <detail::reference_tag A, detail::reference_tag B>
-    requires requires(A a, B b) { 1_q * a <=> 1_q * b; }
+    requires(!detail::tag_origins_differ<A, B>) && requires(A a, B b) { 1_q * a <=> 1_q * b; }
   consteval auto operator<=>(A a, B b)
   {
     return 1_q * a <=> 1_q * b;
   }
-  namespace detail
-  {
-    template <class A, class B, sum_error E>
-    concept tag_error_is = sum_error_of<reference_of_tag<A>, reference_of_tag<B>>() == E;
-  } // namespace detail
-#define INSIDE_UNITS_TAG_DELETED(ret, op)                                                                  \
-  template <detail::reference_tag A, detail::reference_tag B>                                              \
-    requires detail::tag_error_is<A, B, detail::sum_error::dimensions>                                     \
-  ret op(A, B) = delete ("units: comparing units of different dimensions");                                \
-  template <detail::reference_tag A, detail::reference_tag B>                                              \
-    requires detail::tag_error_is<A, B, detail::sum_error::kinds>                                          \
-  ret op(A, B) = delete ("units: comparing units of different kinds");                                     \
-  template <detail::reference_tag A, detail::reference_tag B>                                              \
-    requires detail::tag_error_is<A, B, detail::sum_error::pi>                                             \
-  ret op(A, B) = delete ("units: no common unit of a pi multiple and a rational one - compare quantities " \
-                         "after a value_cast");
+#define INSIDE_UNITS_TAG_DELETED(ret, op)                                                                    \
+  template <detail::reference_tag A, detail::reference_tag B>                                                \
+    requires detail::tag_error_is<A, B, detail::sum_error::dimensions>                                       \
+  ret op(A, B) = delete ("units: comparing units of different dimensions");                                  \
+  template <detail::reference_tag A, detail::reference_tag B>                                                \
+    requires detail::tag_error_is<A, B, detail::sum_error::kinds>                                            \
+  ret op(A, B) = delete ("units: comparing units of different kinds");                                       \
+  template <detail::reference_tag A, detail::reference_tag B>                                                \
+    requires detail::tag_error_is<A, B, detail::sum_error::pi>                                               \
+  ret op(A, B) = delete ("units: no common unit of a pi multiple and a rational one - compare quantities "   \
+                         "after a value_cast");                                                              \
+  template <detail::reference_tag A, detail::reference_tag B>                                                \
+    requires detail::tag_error_is<A, B, detail::sum_error::none> && detail::tag_origins_differ<A, B>         \
+  ret op(A, B) = delete ("units: comparing units of different origins: their points count from different "   \
+                         "zeros (℃ from the ice point, K from absolute zero) - compare one step of each as " \
+                         "quantities, 1_q * si::degree_Celsius == 1_q * si::kelvin, or cast a point to the " \
+                         "other's scale, p.point_in(si::kelvin) == q");
   INSIDE_UNITS_TAG_DELETED(bool, operator==)
   INSIDE_UNITS_TAG_DELETED(std::strong_ordering, operator<=>)
 #undef INSIDE_UNITS_TAG_DELETED
@@ -29799,12 +29823,6 @@ namespace ins
         return v;
       else
         return v + detail::point_v<C>;
-    }
-
-    // The default origin of a unit's points: its named unit's (K, ℃, ℉).
-    consteval origin_ref origin_of_unit(const unit_value& u)
-    {
-      return is_single_named(u) ? u.Atoms[0].U->Origin : &origin_def::none;
     }
 
     template <origin_ref O, class Q>
