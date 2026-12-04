@@ -30,7 +30,7 @@ int main()
 
   // Iterating the valid slots exactly, with no off-by-one to get wrong.
   int sum = 0;
-  for (auto k : inside_range<{0, 9}>{})
+  for (auto k : num_range<{0, 9}>{})
     sum += data[k];
   std::cout << "sum of all slots   = " << sum << "\n";
   return 0;

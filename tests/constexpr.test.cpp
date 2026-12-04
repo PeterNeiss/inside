@@ -214,7 +214,7 @@ TEST(ConstexprTest, constexpr_storage_kind_classification) {
 // inside arithmetic
 //---------------------------------------------------------------------------
 // constexpr: inside +/-/* on signed value-storage grids
-TEST(ConstexprTest, constexpr_inside_plus_on_signed_direct_grids) {
+TEST(ConstexprTest, constexpr_num_plus_on_signed_direct_grids) {
     using s = id<"[-100..100]">;
     constexpr s a{30}, b{20};
     static_assert(a + b == 50);
@@ -225,7 +225,7 @@ TEST(ConstexprTest, constexpr_inside_plus_on_signed_direct_grids) {
 }
 
 // constexpr: inside +/-/* on offset-encoded grids
-TEST(ConstexprTest, constexpr_inside_plus_on_offset_encoded_grids) {
+TEST(ConstexprTest, constexpr_num_plus_on_offset_encoded_grids) {
     using o = id<"[200..300]">; // offset encoding (uint8 raw)
     static_assert(index_storage<o>);
 
@@ -235,7 +235,7 @@ TEST(ConstexprTest, constexpr_inside_plus_on_offset_encoded_grids) {
 }
 
 // constexpr: inside +/-/* on fractional-notch grids
-TEST(ConstexprTest, constexpr_inside_plus_on_fractional_notch_grids) {
+TEST(ConstexprTest, constexpr_num_plus_on_fractional_notch_grids) {
     using f = id<key{grid{{0, 10}, rational{1u, 2}}}>; // notch 1/2
     constexpr f a{rational{3u, 2}}, b{rational{5u, 2}};
     static_assert(a + b == 4);
@@ -364,7 +364,7 @@ TEST(ConstexprTest, constexpr_conversion_predicates) {
 // numeric_limits
 //---------------------------------------------------------------------------
 // constexpr: numeric_limits<inside>
-TEST(ConstexprTest, constexpr_numeric_limits_inside) {
+TEST(ConstexprTest, constexpr_numeric_limits_num) {
     using pct = id<"[0..100]">;
     using nl  = std::numeric_limits<pct>;
     static_assert(nl::is_specialized);
@@ -387,14 +387,14 @@ TEST(ConstexprTest, constexpr_numeric_limits_inside) {
 }
 
 //---------------------------------------------------------------------------
-// inside_range
+// num_range
 //---------------------------------------------------------------------------
-// constexpr: inside_range iterates the full grid
-TEST(ConstexprTest, constexpr_inside_range_iterates_the_full_grid) {
+// constexpr: num_range iterates the full grid
+TEST(ConstexprTest, constexpr_num_range_iterates_the_full_grid) {
     // 0 + 1 + ... + 9 = 45
     constexpr std::int64_t sum = [] {
         std::int64_t s = 0;
-        for (auto i : inside_range<id<"[0..9]">>{})
+        for (auto i : num_range<id<"[0..9]">>{})
             s += i.to<std::int64_t>();
         return s;
     }();
@@ -403,20 +403,20 @@ TEST(ConstexprTest, constexpr_inside_range_iterates_the_full_grid) {
     // wrap-start: visits every element exactly once, starting mid-range
     constexpr std::int64_t sum_from_5 = [] {
         std::int64_t s = 0;
-        for (auto i : inside_range<id<"[0..9]">>{id<"[0..9]">{5}})
+        for (auto i : num_range<id<"[0..9]">>{id<"[0..9]">{5}})
             s += i.to<std::int64_t>();
         return s;
     }();
     static_assert(sum_from_5 == 45);
 }
 
-// constexpr: inside_range on fractional notch grid
-TEST(ConstexprTest, constexpr_inside_range_on_fractional_notch_grid) {
+// constexpr: num_range on fractional notch grid
+TEST(ConstexprTest, constexpr_num_range_on_fractional_notch_grid) {
     // {-1, 1} with notch 1/2: visits -1, -0.5, 0, 0.5, 1 (5 slots).
     // Sum: -1 + -0.5 + 0 + 0.5 + 1 = 0 (so we count instead).
     constexpr int count = [] {
         int n = 0;
-        for (auto v : inside_range<id<"[-1..1] 1/2">>{}) {
+        for (auto v : num_range<id<"[-1..1] 1/2">>{}) {
             (void)v;
             ++n;
         }
@@ -427,7 +427,7 @@ TEST(ConstexprTest, constexpr_inside_range_on_fractional_notch_grid) {
     // Sum the doubled values (-1 + -0.5 + 0 + 0.5 + 1) * 2 = 0
     constexpr std::int64_t twice_sum = [] {
         std::int64_t s = 0;
-        for (auto v : inside_range<id<"[-1..1] 1/2">>{})
+        for (auto v : num_range<id<"[-1..1] 1/2">>{})
             s += static_cast<std::int64_t>(2 * v.to<double>());
         return s;
     }();
@@ -503,7 +503,7 @@ TEST(ConstexprTest, constexpr_lift_over_multiple_expected_args) {
 // Storage stays plain: std::expected only appears as a return value
 //---------------------------------------------------------------------------
 // constexpr: fallible results are expected, inside storage stays native
-TEST(ConstexprTest, constexpr_fallible_results_are_expected_inside_stays_native) {
+TEST(ConstexprTest, constexpr_fallible_results_are_expected_num_stays_native) {
     using v = id<"[0..100]">;
     using q = decltype(v{} / v{});
     static_assert(is_expected_v<q>);

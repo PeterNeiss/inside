@@ -37,7 +37,7 @@ namespace q::math
     using namespace q::detail;
 
     // Policy of an auto-deduced output: the input's (a cursor's output is no cursor).
-    template <insidable In>
+    template <num_like In>
     inline constexpr policy_flag out_policy = value_policy<In>;
 
     // The sign of a grid number, for the deduced sign() output.
@@ -45,12 +45,12 @@ namespace q::math
 
     // The lattice of ±x: x's notch, refined by 2·Lower when x's lattice does not pass through 0
     // (±(0.25 + k/2) lie on 0.25 + ℤ/2; ±(0.5 + k) on ℤ/2).
-    template <insidable In>
+    template <num_like In>
     inline constexpr grid_number sym_notch =
       anchored<In> ? notch_of<In> : gcd(notch_of<In>, lower_of<In> + lower_of<In>);
 
     // The lowest non-negative point of that lattice: 0 when it passes through 0.
-    template <insidable In>
+    template <num_like In>
     inline constexpr grid_number sym_floor = []
     {
       if constexpr (anchored<In>)
@@ -71,51 +71,51 @@ namespace q::math
     }
 
     // The smallest |x|: the lattice's lowest non-negative point when x's range spans 0, else the limit nearer 0.
-    template <insidable Mag>
+    template <num_like Mag>
     inline constexpr grid_number abs_result_lower = (lower_of<Mag> <= 0 && upper_of<Mag> >= 0) ? sym_floor<Mag>
                                                   : (abs(lower_of<Mag>) < abs(upper_of<Mag>)) ? abs(lower_of<Mag>)
                                                                                                : abs(upper_of<Mag>);
 
     // |x| ranges over [smallest |x|, largest |x|].
-    template <insidable In>
+    template <num_like In>
     using abs_result_t =
       id<key{exact_out_grid({abs_result_lower<In>, abs_bound<In>}, sym_notch<In>, den_bound(grid_of<In>)),
              out_policy<In>}>;
 
     // sign(x) ∈ {sign(Lower) … sign(Upper)}, integer notch.
-    template <insidable In>
+    template <num_like In>
     using sign_result_t = id<key{grid{grid_sign(lower_of<In>), grid_sign(upper_of<In>)}, out_policy<In>}>;
 
     // copysign(mag, sgn): |mag| with sgn's possible signs.
     // |mag| ranges over [m_lo, m_hi] (abs_result_lower, abs_bound);
     // ±|mag| lies on sym_notch's lattice (mag's own when it passes through 0).
 
-    template <insidable Mag, insidable Sgn>
+    template <num_like Mag, num_like Sgn>
     using copysign_result_t =
       id<key{exact_out_grid({lower_of<Sgn> < 0 ? -abs_bound<Mag> : abs_result_lower<Mag>,
                              upper_of<Sgn> >= 0 ? abs_bound<Mag> : -abs_result_lower<Mag>},
                             sym_notch<Mag>,
                             den_bound(grid_of<Mag>)), out_policy<Mag>}>;
 
-    template <insidable In, round_mode M>
+    template <num_like In, round_mode M>
     using integer_result_t =
       id<key{grid{{grid_round<M>(lower_of<In>), grid_round<M>(upper_of<In>)}, 1}, out_policy<In>}>;
 
-    template <insidable In>
+    template <num_like In>
     using floor_result_t = integer_result_t<In, round_mode::floor>;
-    template <insidable In>
+    template <num_like In>
     using ceil_result_t = integer_result_t<In, round_mode::ceil>;
-    template <insidable In>
+    template <num_like In>
     using round_result_t = integer_result_t<In, round_mode::nearest>;
-    template <insidable In>
+    template <num_like In>
     using trunc_result_t = integer_result_t<In, round_mode::trunc>;
 
     // The exact path: an input or output past the 64-bit rationals
     // (more than 2^64 slots, or grid numbers past 64 bits) computes on exact values.
-    template <insidable... Bs>
+    template <num_like... Bs>
     inline constexpr bool any_wide_valued = (wide_valued<Bs> || ...);
 
-    template <insidable Out, std::size_t E>
+    template <num_like Out, std::size_t E>
     constexpr Out store_exact(const wide_rational<E>& v)
     {
       return engine::store_exact<Out>(v, make_policy<policy_of<Out>>());
@@ -132,7 +132,7 @@ namespace q::math
     // so its integer rounding is J·p over q rounded.
     // It applies when the auto-deduced Out (which holds every result by construction) is the target
     // and |J·p| fits int64.
-    template <insidable Out, insidable AutoOut, insidable In>
+    template <num_like Out, num_like AutoOut, num_like In>
     inline constexpr bool int_direct = []
     {
       if constexpr (!std::same_as<Out, AutoOut> || !integer_storage<In> || !integer_storage<Out> || !notched<In>
@@ -148,7 +148,7 @@ namespace q::math
 
     // x rounded to an integer by M: exactly, on the value index, or through rational.
     // Round is half away from zero, as rational round() is.
-    template <round_mode M, insidable Out, insidable In>
+    template <round_mode M, num_like Out, num_like In>
     constexpr Out round_integer(In x)
     {
       if constexpr (any_wide_valued<Out, In>)
@@ -191,7 +191,7 @@ namespace q::math
     //   * non-zero notches, g on Out's grid (g / notch of Out integer),
     //   * Out's interval covers the remainders: ±min(max|x|, max|y|), x's sign,
     //   * all unit counts fit comfortably in int64 (headroom 4).
-    template <insidable Out, insidable InX, insidable InY>
+    template <num_like Out, num_like InX, num_like InY>
     inline constexpr bool fmod_int_fast = []
     {
       // (y != 0 is fmod_nonzero's precondition.) Lower/g must be an integer: the lattices pass through 0.
@@ -221,7 +221,7 @@ namespace q::math
 
     // x mod y = x − trunc(x/y)·y (truncated division, matching std::fmod).
     // Result has the sign of x. Pre: y != 0 (fmod_fn checks it).
-    template <insidable Out, insidable InX, insidable InY>
+    template <num_like Out, num_like InX, num_like InY>
     [[nodiscard]] constexpr Out fmod_nonzero(InX x, InY y)
     {
       // x − trunc(x/y)·y on exact values.
@@ -268,11 +268,11 @@ namespace q::math
 
     // fmod's result: |r| < |y| and |r| ≤ |x|, with the sign of x, on the gcd of both notches
     // (x − k·y lies on that lattice, so the result is exact).
-    template <insidable InX, insidable InY>
+    template <num_like InX, num_like InY>
     inline constexpr grid_number fmod_bound =
       abs_bound<InX> < abs_bound<InY> ? abs_bound<InX> : abs_bound<InY>;
 
-    template <insidable InX, insidable InY>
+    template <num_like InX, num_like InY>
     using fmod_result_t = id<key{exact_out_grid({(lower_of<InX> < 0 ? -fmod_bound<InX, InY> : grid_number{0}),
                                                  (upper_of<InX> > 0 ? fmod_bound<InX, InY> : grid_number{0})},
                                                 engine::gcd_notch<InX, InY>,
@@ -284,7 +284,7 @@ namespace q::math
     // so the result is exact for exact inputs and negative bases are fine.
     // No engine: works on any inside (like abs/floor/fmod).
     // Negative exponents are deferred (they need the division error story).
-    template <std::int64_t E, insidable In>
+    template <std::int64_t E, num_like In>
     constexpr auto pown_impl(In x) noexcept
     {
       if constexpr (E == 0)
@@ -330,9 +330,9 @@ namespace q::math
 
     // An even power of a base that reaches below 0 squares |x| instead,
     // so the result's range starts at the smallest |x|^E, never below 0.
-    template <std::int64_t E, insidable In>
+    template <std::int64_t E, num_like In>
     inline constexpr bool pown_via_abs = E > 0 && E % 2 == 0 && lower_of<In> < 0;
-    template <std::int64_t E, insidable In>
+    template <std::int64_t E, num_like In>
     using pown_base_t = std::conditional_t<pown_via_abs<E, In>, abs_result_t<In>, In>;
 
     // The tags (math/detail/functions.hpp) of the grid operations:
@@ -344,15 +344,15 @@ namespace q::math
     {
       static constexpr bool rounds = false;
       template <class... In>
-      static constexpr bool takes = sizeof...(In) == Arity && (insidable<In> && ...);
+      static constexpr bool takes = sizeof...(In) == Arity && (num_like<In> && ...);
     };
 
     // |x|.
     struct abs_fn : exact_fn<1>
     {
-      template <insidable In>
+      template <num_like In>
       using result = abs_result_t<In>;
-      template <insidable Out, insidable In>
+      template <num_like Out, num_like In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
         if constexpr (any_wide_valued<Out, In>)
@@ -372,9 +372,9 @@ namespace q::math
     // sign(x) ∈ {−1, 0, 1}, by exact comparison (no decode).
     struct sign_fn : exact_fn<1>
     {
-      template <insidable In>
+      template <num_like In>
       using result = sign_result_t<In>;
-      template <insidable Out, insidable In>
+      template <num_like Out, num_like In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
         return q::detail::stored<Out>(std::int64_t{(x > 0) - (x < 0)});
@@ -384,9 +384,9 @@ namespace q::math
     // copysign(mag, sgn): |mag| with the sign of sgn; sgn == 0 counts as positive.
     struct copysign_fn : exact_fn<2>
     {
-      template <insidable Mag, insidable Sgn>
+      template <num_like Mag, num_like Sgn>
       using result = copysign_result_t<Mag, Sgn>;
-      template <insidable Out, insidable Mag, insidable Sgn>
+      template <num_like Out, num_like Mag, num_like Sgn>
       [[nodiscard]] static constexpr Out eval(Mag mag, Sgn sgn)
       {
         if constexpr (any_wide_valued<Out, Mag>)
@@ -414,9 +414,9 @@ namespace q::math
     template <round_mode M>
     struct integer_fn : exact_fn<1>
     {
-      template <insidable In>
+      template <num_like In>
       using result = integer_result_t<In, M>;
-      template <insidable Out, insidable In>
+      template <num_like Out, num_like In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
         return round_integer<M, Out>(x);
@@ -430,9 +430,9 @@ namespace q::math
     // Like `/`: a plain Out when y's grid excludes 0, else expected<Out, error> with division_by_zero for y == 0.
     struct fmod_fn : exact_fn<2>
     {
-      template <insidable InX, insidable InY>
+      template <num_like InX, num_like InY>
       using result = fmod_result_t<InX, InY>;
-      template <insidable Out, insidable InX, insidable InY>
+      template <num_like Out, num_like InX, num_like InY>
       [[nodiscard]] static constexpr auto eval(InX x, InY y)
       {
         if constexpr (q::detail::divisor_excludes_zero<InY>)
@@ -453,12 +453,12 @@ namespace q::math
       template <class... In>
       static constexpr bool takes = []
       {
-        if constexpr (sizeof...(In) != 1 || !(insidable<In> && ...))
+        if constexpr (sizeof...(In) != 1 || !(num_like<In> && ...))
           return false;
         else
           return pown_defined<E, pown_base_t<E, In...[0]>>;
       }();
-      template <insidable In>
+      template <num_like In>
       static constexpr auto value(In x) noexcept
       {
         if constexpr (pown_via_abs<E, In>)
@@ -466,9 +466,9 @@ namespace q::math
         else
           return pown_impl<E>(x);
       }
-      template <insidable In>
+      template <num_like In>
       using result = decltype(value(std::declval<In>()));
-      template <insidable Out, insidable In>
+      template <num_like Out, num_like In>
       [[nodiscard]] static constexpr Out eval(In x)
       {
         return Out{value(x)};

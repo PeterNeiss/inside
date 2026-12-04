@@ -32,7 +32,7 @@ using num                = q::id<q::key{q::grid{{0, 100}, bi::per<16>}}>;
 using qty                = q::id<"[0..100] [m]">;
 using pt                 = q::id<"[0..400] [K] @absolute_zero">;
 using cur                = bi::cursor<q::id<"[0..10]">>;
-using rng                = bi::inside_range<q::id<"[0..10]">>;
+using rng                = bi::num_range<q::id<"[0..10]">>;
 inline constexpr auto e1 = q::basis_vector<"e1", q::geometric<+1>>;
 inline constexpr auto e2 = q::basis_vector<"e2", q::geometric<+1>>;
 using mv                 = q::multivector<q::id<"[0..10]">, q::id<"[0..10] [e1*e2]">>;
@@ -69,7 +69,7 @@ int main() {
     print<^^q::math, false>("math");
     print<^^q, false>("units");
     print<^^q::formats, false>("formats");
-    print<^^num, true>("inside::member");
+    print<^^num, true>("num::member");
     print<^^qty, true>("quantity::member");
     print<^^pt, true>("point::member");
     print<^^cur, true>("cursor::member");

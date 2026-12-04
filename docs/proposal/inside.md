@@ -702,17 +702,17 @@ namespace std {
   };
 
   // observers
-  template<class T> constexpr bool is_inside_v = false;
-  template<grid G, policy_flag P> constexpr bool is_inside_v<inside<G, P>> = true;
-  template<class T> concept insidable = is_inside_v<remove_cvref_t<T>>;
+  template<class T> constexpr bool is_num_v = false;
+  template<grid G, policy_flag P> constexpr bool is_num_v<inside<G, P>> = true;
+  template<class T> concept num_like = is_num_v<remove_cvref_t<T>>;
   template<class B> constexpr grid grid_of;
   template<class B> constexpr interval interval_of;        // also of a builtin integer type: its range
   template<class B> constexpr policy_flag policy_of;
   template<class B> constexpr grid_number lower_of, upper_of, notch_of;
-  template<insidable B> requires(notch_of<B> != 0 || lower_of<B> == upper_of<B>)
+  template<num_like B> requires(notch_of<B> != 0 || lower_of<B> == upper_of<B>)
     using step_t = inside<grid_of<B>.step_count() == 0 ? grid{0}
                                                         : grid{0, grid_of<B>.step_count(), 1}>;
-  template<insidable B> requires(notch_of<B> != 0 || lower_of<B> == upper_of<B>)
+  template<num_like B> requires(notch_of<B> != 0 || lower_of<B> == upper_of<B>)
     constexpr inside<grid{grid_of<B>.step_count()}> step_count_of{};  // the largest step, a point
 
   // constants: a literal is a point grid, exactly
@@ -796,7 +796,7 @@ below is a candidate for a later paper:
    `mul_all`, `mul<Out>` / `div<Out>` (one rounding, no intermediate
    grid), `min`, `max`, `midpoint` and `lerp`.
 3. **Iterating a grid**: `cursor<T, Step>` for loops, the range
-   `inside_range` and `values<T>` (every value of `T`), and `uniform<B>(rng)`,
+   `num_range` and `values<T>` (every value of `T`), and `uniform<B>(rng)`,
    which samples a grid exactly.
 4. **Predefined types**: `uint8` … `int64` on their full ranges,
    `unorm8`, `unorm16` and `unorm32`, the Q formats `uq4_4`, `uq8_8` and
@@ -838,7 +838,7 @@ The synopsis names a few types that the reference implementation keeps in
 - `call_policy`, `empty_ref` and `error_ref`;
 - `policy_ref` and `policy_buffer`;
 - `on_clamp_t`, `on_wrap_t` and `on_error_t`;
-- `numerator_grid`, `denominator_grid` and `is_inside_v`.
+- `numerator_grid`, `denominator_grid` and `is_num_v`.
 
 `grid_number` is a class of its own: a 64-bit fraction held inline while it fits, an interned
 `detail::big_rational` past 64 bits. `per<D>` is a 64-bit
@@ -859,7 +859,7 @@ declarations above, and specializations of `numeric_limits`, `hash` and
   implementation's freestanding build runs its integer tests.
 - **ABI.** The storage is unspecified; the reference implementation stores the
   narrowest integer that numbers the grid. Equal grids give the same type.
-- **Feature-test macro.** `__cpp_lib_inside`.
+- **Feature-test macro.** `__cpp_lib_num`.
 
 # Wording
 

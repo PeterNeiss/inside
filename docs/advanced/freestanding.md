@@ -59,14 +59,14 @@ For anything other than that, install your own handler:
 #include <utility>
 
 // The handler must not return (raise() traps if it does): log, reset, longjmp.
-[[noreturn]] void on_inside_error(q::error code, const char* what) noexcept {
+[[noreturn]] void on_libq_error(q::error code, const char* what) noexcept {
     board_log(std::to_underlying(code), what);   // `what` is a static message
     board_fault_reset();
     for (;;) {}
 }
 
 int main() {
-    q::set_error_handler(&on_inside_error);   // returns the previous handler
+    q::set_error_handler(&on_libq_error);   // returns the previous handler
     // get_error_handler() reads it; set_error_handler(nullptr) restores the default
 }
 ```

@@ -102,7 +102,7 @@ class Unsupported(Exception):
     pass
 
 
-def parse_inside(arg):
+def parse_num(arg):
     """An inside<grid{...}, flags> argument: the grid's raw fields and the flags."""
     if "inside<" not in arg or "grid{" not in arg:
         raise Unsupported("not an inside")
@@ -218,7 +218,7 @@ def scan(folders, nm):
                             (pairs.get(key) or unsupported[key])["files"].add(str(path))
                             continue
                         try:
-                            types = [parse_inside(a) for a in args if not re.fullmatch(NUMBER, a)]
+                            types = [parse_num(a) for a in args if not re.fullmatch(NUMBER, a)]
                             base = int(m.group(2)) if m.group(2) is not None else None
                             ins = types[1:]
                             count = 1

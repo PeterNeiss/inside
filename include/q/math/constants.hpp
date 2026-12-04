@@ -277,7 +277,7 @@ namespace q::math
 
       // The resolution of X's values: its notch, 1/MaxDenominator on a continuous grid,
       // 2^-32 of its value for a point. The largest magnitude, at least that.
-      template <insidable X>
+      template <num_like X>
       consteval grid_number resolution_of()
       {
         if (lower_of<X> == upper_of<X>)
@@ -289,18 +289,18 @@ namespace q::math
           return notch_of<X>;
         return grid_number{1} / grid_number{den_bound(grid_of<X>)};
       }
-      template <insidable X>
+      template <num_like X>
       consteval grid_number magnitude_of()
       {
         return abs_bound<X> == 0 ? grid_number{1} : abs_bound<X>;
       }
       // The points for x op c: within 2^-32 of x's resolution, for a product scaled by |x|'s largest value.
-      template <constant_id Id, insidable X>
+      template <constant_id Id, num_like X>
       inline constexpr grid_number sum_point = convergent_within<Id, resolution_of<X>() * pow2(-32)>();
-      template <constant_id Id, insidable X>
+      template <constant_id Id, num_like X>
       inline constexpr grid_number product_point =
         convergent_within<Id, resolution_of<X>() * pow2(-32) / magnitude_of<X>()>();
-      template <constant_id Id, insidable X>
+      template <constant_id Id, num_like X>
       inline constexpr grid_number quotient_point =
         convergent_within<Id, resolution_of<X>() * pow2(-32) / magnitude_of<X>(), true>();
       // c / x: the constant within 2^-64.
@@ -343,7 +343,7 @@ namespace q::math
       // on a continuous grid of denominators up to D, 1/(2D²) (a closer fraction is a convergent of c, Legendre)
       // or the distance to a convergent of denominator up to D.
       // A bracket that does not separate doubles B.
-      template <constant_id Id, insidable X, int B = 128>
+      template <constant_id Id, num_like X, int B = 128>
       consteval grid_number separation()
       {
         constexpr grid_number V{big_int{constant_q<Id, B>}};
@@ -385,7 +385,7 @@ namespace q::math
         }
       }
 
-      template <constant_id Id, insidable X>
+      template <constant_id Id, num_like X>
       inline constexpr grid_number separating_point = []
       {
         constexpr grid_number d{separation<Id, X>()};
@@ -401,7 +401,7 @@ namespace q::math
   {
     // The constant correctly rounded onto an inside type (a grid with a rounding mode), computed while compiling.
     template <key K>
-      requires(q::detail::inside_key<K>)
+      requires(q::detail::num_key<K>)
     [[nodiscard]] constexpr operator id<K>() const
     {
       return detail::constants::rounded<id<K>, Id>;
@@ -414,12 +414,12 @@ namespace q::math
 
   // x op c: c as the point x's resolution needs (see the top of the file).
 #define LIBQ_CONSTANT_OP(op, point)                                  \
-  template <insidable X, detail::constant_id Id>                     \
+  template <num_like X, detail::constant_id Id>                      \
   [[nodiscard]] constexpr auto operator op(const X& x, constant<Id>) \
   {                                                                  \
     return x op q::detail::point_v<detail::constants::point<Id, X>>; \
   }                                                                  \
-  template <insidable X, detail::constant_id Id>                     \
+  template <num_like X, detail::constant_id Id>                      \
   [[nodiscard]] constexpr auto operator op(constant<Id>, const X& x) \
   {                                                                  \
     return q::detail::point_v<detail::constants::point<Id, X>> op x; \
@@ -428,23 +428,23 @@ namespace q::math
   LIBQ_CONSTANT_OP(+, sum_point)
   LIBQ_CONSTANT_OP(-, sum_point)
 #undef LIBQ_CONSTANT_OP
-  template <insidable X, detail::constant_id Id>
+  template <num_like X, detail::constant_id Id>
   [[nodiscard]] constexpr auto operator/(const X& x, constant<Id>)
   {
     return x * q::detail::point_v<detail::constants::quotient_point<Id, X>>;
   }
-  template <insidable X, detail::constant_id Id>
+  template <num_like X, detail::constant_id Id>
   [[nodiscard]] constexpr auto operator/(constant<Id>, const X& x)
   {
     return q::detail::point_v<detail::constants::dividend_point<Id>> / x;
   }
   // Exact: no value of X equals the constant, and the point is closer to it than any value of X.
-  template <insidable X, detail::constant_id Id>
+  template <num_like X, detail::constant_id Id>
   [[nodiscard]] constexpr std::strong_ordering operator<=>(const X& x, constant<Id>)
   {
     return x <=> q::detail::point_v<detail::constants::separating_point<Id, X>>;
   }
-  template <insidable X, detail::constant_id Id>
+  template <num_like X, detail::constant_id Id>
   [[nodiscard]] constexpr bool operator==(const X&, constant<Id>)
   {
     (void)detail::constants::separating_point<Id, X>; // proves it

@@ -53,7 +53,7 @@ consteval bool round_trips(const grid& g, policy_flag p = 0) {
 
 constexpr grid_number two_70 = 1180591620717411303424_g;
 
-TEST(IdTextTest, intervals_spell_the_grids_inside_spells) {
+TEST(IdTextTest, intervals_spell_the_grids_id_spells) {
     static_assert(spells("[0..9]", grid{0, 9}));
     static_assert(spells("[0..10)", grid{0, 9}));
     static_assert(spells("(0..10)", grid{1, 9}));

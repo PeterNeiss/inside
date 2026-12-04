@@ -28,7 +28,7 @@ namespace q::detail
   struct element_traits<Q>
   {
     using number = typename Q::rep;
-    template <insidable N>
+    template <num_like N>
     using rebind = q::detail::with_rep_t<Q, N>;
     static constexpr const number& number_of(const Q& q) noexcept { return q::detail::value_of(q); }
     static constexpr Q             make(const number& n) { return q::detail::quantity_access::make<Q>(n); }

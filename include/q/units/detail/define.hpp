@@ -167,7 +167,7 @@ namespace q
     return q / detail::mag_pi;
   }
   // (pi times a number is that number of [π].)
-  template <insidable V>
+  template <num_like V>
   [[nodiscard]] constexpr auto operator*(decltype(pi), const V& v)
   {
     return detail::mag_pi * v;

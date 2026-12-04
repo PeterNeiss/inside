@@ -5,7 +5,7 @@
 #include <q/id/detail/config.hpp>
 
 #include <q/id/detail/error.hpp>         // error, raise, constexpr_error
-#include <q/id/detail/introspection.hpp> // insidable, policy_of_impl
+#include <q/id/detail/introspection.hpp> // num_like, policy_of_impl
 #include <q/id/policy_flag.hpp>
 
 #include <expected>
@@ -102,7 +102,7 @@ namespace q
 
     // policy_of<call_policy<F, E>> is F,
     // so the value+policy constructor and policy_ref's conversion fold the call's flags into their
-    // inside_assignable check: a one-shot clamp or rounding relaxes the constraint it enables.
+    // num_assignable check: a one-shot clamp or rounding relaxes the constraint it enables.
     template <policy_flag F, typename E>
     inline constexpr policy_flag policy_of_impl<call_policy<F, E>> = F;
 

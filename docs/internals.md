@@ -226,7 +226,7 @@ values_fit_int64<B> && notched<B>            // a 64-bit lattice
 | Helper | Direction | Used by |
 |---|---|---|
 | `lattice_numerator(b)` | raw → n | `to<T>()`, `lattice_value`, `as_double` |
-| `lattice_value(b)` | raw → reduced rational | `inside::operator detail::rational()` |
+| `lattice_value(b)` | raw → reduced rational | `id::operator detail::rational()` |
 | `q_format_encode<B>(std::int64_t)` | integer → raw (S = 1) | `from_value`, `assignment::store` |
 
 The n-in-int64 clause matters because the result of a Q-format product can reach
@@ -384,7 +384,7 @@ complete type)
 and the `std::numeric_limits` and `std::hash` specializations. The **opt-in**
 headers are included only on demand, which keeps the core free of
 `<ostream>`, `<format>` and `<cmath>`, and of `<string>` with exceptions off
-(with them on, `<stdexcept>` brings it, for `inside_error`, the compile-time
+(with them on, `<stdexcept>` brings it, for `error_exception`, the compile-time
 diagnostic). The units follow
 the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 `units/math.hpp` holds the math.
@@ -399,11 +399,11 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `id/interval.hpp` | `interval`, its operators, `includes`/`excludes`/`overlaps` |
 | `id/policy_flag.hpp` | the flags (each a `detail::flag<V>`), `has_flag` (and `detail::is_checked`, `detail::has_any_flag`), the policy validation bits, the rounding precedence, the internal `on_*` factories and `is_*_action` traits |
 | `id/casts.hpp` | `exact_cast` (the other one-shot stores are the flag constructor, `B{v, clamp}`) |
-| `id/arithmetic.hpp` | `add`, `sub`, `mul`, `div`, `mod`, `divmod`, `mul<Out>`, `div<Out>`, `add_all`, `mul_all`, `sum`, `min`/`max`/`midpoint`, `lerp`, `common_inside_t`, the operators and the expected-lift overloads |
-| `id/range.hpp` | `inside_range<T>`, `values<T>` |
+| `id/arithmetic.hpp` | `add`, `sub`, `mul`, `div`, `mod`, `divmod`, `mul<Out>`, `div<Out>`, `add_all`, `mul_all`, `sum`, `min`/`max`/`midpoint`, `lerp`, `common_num_t`, the operators and the expected-lift overloads |
+| `id/range.hpp` | `num_range<T>`, `values<T>` |
 | `id/cursor.hpp` | `cursor<T, Step>`, `end(t)` |
 | `id/predicates.hpp` | `conversion_overflows`, `conversion_rounds`, `conversion_loses` |
-| `id/generic.hpp` | the `inside_assignable` concept, `explain_assignable` (and `detail::inside_assignable_why` behind it) |
+| `id/generic.hpp` | the `num_assignable` concept, `explain_assignable` (and `detail::num_assignable_why` behind it) |
 | `id/numeric_limits.hpp` | `std::numeric_limits` and `std::hash` for insides (part of the umbrella) |
 | `id/formats.hpp` | the native aliases `uint8` … `uq16_16`, `clamp_counter`, `wrap_counter` (opt-in) |
 | `id/io.hpp` | the text of insides: `to_string`, `to_string_debug`, `<<`, `>>`, `parse(string_view)`, `std::formatter`, `type_name_of`. Opt-in; with `units/io.hpp` the only headers that bring `<ostream>` and `<format>` |
@@ -425,8 +425,8 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `id/detail/core.hpp` | `id<key{G, P}>`: construction, compound assignment, `++`/`--`, `to<T>`, `parse(first, last)`, hooks, `detail::point_v`, `_q` |
 | `id/detail/numbers.hpp` | the internal `add_overflow`/`sub_overflow`/`mul_overflow`, `plain_number`/`fractional`, `wide_builtin`, `safe_abs` |
 | `id/detail/call_policy.hpp` | `call_policy<F, E>`, `make_policy`, `with_flags<O>(pol)` (a flag as a call's policy) |
-| `id/detail/error.hpp` | `error`, `error_message`, `inside_error` (compile time only), the error handler, `raise`, `constexpr_error` |
-| `id/detail/introspection.hpp` | `grid_of`, `policy_of`, `interval_of`, `lower_of`, `upper_of`, `notch_of`, the `insidable` concept (and `detail::numeric`), `raw_t`, `as_rational` |
+| `id/detail/error.hpp` | `error`, `error_message`, `error_exception` (compile time only), the error handler, `raise`, `constexpr_error` |
+| `id/detail/introspection.hpp` | `grid_of`, `policy_of`, `interval_of`, `lower_of`, `upper_of`, `notch_of`, the `num_like` concept (and `detail::numeric`), `raw_t`, `as_rational` |
 | `id/detail/storage.hpp` | the storage concepts, `as_double`, `to_value`/`from_value`, `raw_int64`, the lattice codec (`lattice_codec`, a Q format its S = 1 case), `max_index_of`, `round_quotient` |
 | `id/detail/policy_ref.hpp` | `policy_ref`, `policy_buffer`: what `b.with<F>()`, `b.on_error(ec)` and `on_*()` return |
 | `id/detail/lift.hpp` | `lift`, the combinator behind the lift operators; `is_expected_v`, `unwrap_t` |

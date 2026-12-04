@@ -33,16 +33,16 @@
 
 #include "support.hpp"
 
-// inside_to
-namespace inside_to_tests {
+// num_to
+namespace num_to_tests {
 using namespace q;
 using namespace q::formats;
 using namespace q::detail;
 
-// inside::to<unsigned T>
+// id::to<unsigned T>
 // to<T>() is an expected only where it can fail: a grid of integers within
 // T's limits, a requested rounding, and every floating T give a plain T.
-TEST(InsideToTest, to_is_plain_where_it_cannot_fail) {
+TEST(NumToTest, to_is_plain_where_it_cannot_fail) {
     using digits = id<"[0..9]">;
     using money  = id<"[0..100] 1/100">;
     static_assert(std::same_as<decltype(digits{}.to<std::uint8_t>()), std::uint8_t>);
@@ -55,7 +55,7 @@ TEST(InsideToTest, to_is_plain_where_it_cannot_fail) {
     EXPECT_EQ(digits{7}.to<int>(), 7);
 }
 
-TEST(InsideToTest, inside_to_unsigned_t) {
+TEST(NumToTest, num_to_unsigned_t) {
     {
         SCOPED_TRACE("trivially-fits grid takes the fast path");
         using B = id<"[0..100]">;
@@ -95,8 +95,8 @@ TEST(InsideToTest, inside_to_unsigned_t) {
     }
 }
 
-// inside::to<signed T>
-TEST(InsideToTest, inside_to_signed_t) {
+// id::to<signed T>
+TEST(NumToTest, num_to_signed_t) {
     {
         SCOPED_TRACE("trivially-fits grid takes the fast path");
         using B = id<"[-50..50]">;
@@ -121,8 +121,8 @@ TEST(InsideToTest, inside_to_signed_t) {
     }
 }
 
-// inside::to<floating T>
-TEST(InsideToTest, inside_to_floating_t) {
+// id::to<floating T>
+TEST(NumToTest, num_to_floating_t) {
     {
         SCOPED_TRACE("ordinary value");
         using B = id<"[0..1] 1/2">;
@@ -137,7 +137,7 @@ TEST(InsideToTest, inside_to_floating_t) {
 }
 
 // inside -> rational conversion
-TEST(InsideToTest, inside_to_rational_conversion) {
+TEST(NumToTest, num_to_rational_conversion) {
     {
         SCOPED_TRACE("ordinary value");
         using B = id<"[0..10]">;
@@ -153,7 +153,7 @@ TEST(InsideToTest, inside_to_rational_conversion) {
 
 // The implicit integer conversion is an index's alone (non-negative integers
 // within int64, mdspan.test.cpp); to<T>() / to<T>() read every other grid.
-TEST(InsideToTest, integers_are_read_with_as_or_to) {
+TEST(NumToTest, integers_are_read_with_as_or_to) {
     using narrow = id<"[-100..100]">;
     using wide   = id<key{grid{0, std::numeric_limits<std::uint64_t>::max()}}>;
     static_assert(std::is_convertible_v<id<"[0..100]">, std::int64_t>);
@@ -170,7 +170,7 @@ TEST(InsideToTest, integers_are_read_with_as_or_to) {
 
 // An index reads as a size_t: to<std::size_t>() keeps no check on an
 // index-shaped grid.
-TEST(InsideToTest, as_size_t_indexes_a_container) {
+TEST(NumToTest, as_size_t_indexes_a_container) {
     using idx_t = id<"[0..9]">;
     std::vector<int> v{0, 10, 20, 30, 40, 50, 60, 70, 80, 90};
     idx_t            i{3};
@@ -181,7 +181,7 @@ TEST(InsideToTest, as_size_t_indexes_a_container) {
 
 // A double is read with to<double>() (rounded once), under every policy; there is no operator double, so
 // static_cast<double>(x) names to<double>() in its diagnostic.
-TEST(InsideToTest, a_double_is_read_with_to_double) {
+TEST(NumToTest, a_double_is_read_with_to_double) {
     using B_round  = id<"[0..1] 1/2 round_half_away">;
     using B_ignore = id<"[0..1] 1/2 round_toward_zero">;
     using B_strict = id<"[0..1] 1/2">;
@@ -199,7 +199,7 @@ TEST(InsideToTest, a_double_is_read_with_to_double) {
 }
 
 // to<T>() is a non-expected shortcut for to<T>().value()
-TEST(InsideToTest, as_t_is_a_non_expected_shortcut_for_to_t_value) {
+TEST(NumToTest, as_t_is_a_non_expected_shortcut_for_to_t_value) {
     using narrow = id<"[0..100]">;
     using frac   = id<"[0..100] 1/10 round_half_away">;
 
@@ -230,7 +230,7 @@ template <typename B, typename T>
 concept has_member_to = requires(B b) { b.template to<T>(); };
 
 // A double is read from every inside, rounded once, by to<double>() (the only spelling: no operator double).
-TEST(InsideToTest, double_is_read_from_every_inside) {
+TEST(NumToTest, double_is_read_from_every_num) {
     using strict_b  = id<"[0..100]">; // no rounding flag
     using rounded_b = id<"[0..100] round_half_away">;
     static_assert(has_member_to<strict_b, double> && has_member_to<rounded_b, double>);
@@ -242,13 +242,13 @@ TEST(InsideToTest, double_is_read_from_every_inside) {
 
 // to<T>() takes only a conversion the grid proves total; where a value may
 // not convert, to<T>() reports it as an expected.
-TEST(InsideToTest, to_is_total_or_reports) {
+TEST(NumToTest, to_is_total_or_reports) {
     using s = id<"[-5..5]">;
     static_assert(!std::same_as<decltype(s{}.to<unsigned>()), unsigned>);
     ASSERT_EQ(s{-1}.to<unsigned>().error(), error::overflow); // does not fit
     ASSERT_EQ(s{3}.to<int>(), 3);
 }
-} // namespace inside_to_tests
+} // namespace num_to_tests
 
 // constant
 namespace constant_tests {
@@ -260,12 +260,12 @@ using namespace q::detail;
 // Regression: a single-point source inside (e.g. `0_q`, any `std::cw<N>`) must
 // assign into ANY grid that can exactly represent the value — including grids
 // with a non-unit notch, where the whole-range notch mapping is inexact. Before
-// the fix, `inside_assignable`'s notch clause rejected these even though the one
+// the fix, `num_assignable`'s notch clause rejected these even though the one
 // value lands on a notch. The integer path (`b = 0`) already worked, so the
-// insidable path was simply inconsistent with it.
+// num_like path was simply inconsistent with it.
 //---------------------------------------------------------------------------
 // point-inside assignment onto non-unit notch grids
-TEST(ConstantTest, point_inside_assignment_onto_non_unit_notch_grids) {
+TEST(ConstantTest, point_num_assignment_onto_non_unit_notch_grids) {
     // values {0,3,6,9}
     static_assert([] {
         id<"[0..9] 3"> b = 0_q;
@@ -294,7 +294,7 @@ TEST(ConstantTest, point_inside_assignment_onto_non_unit_notch_grids) {
         return b == 6;
     }());
 
-    // The insidable path now matches the integer path for the same grid.
+    // The num_like path now matches the integer path for the same grid.
     static_assert([] {
         id<"[0..9] 3"> b = 0;
         return b == 0;
@@ -306,17 +306,17 @@ TEST(ConstantTest, point_inside_assignment_onto_non_unit_notch_grids) {
 }
 
 // point-inside assignment rejected when not representable
-TEST(ConstantTest, point_inside_assignment_rejected_when_not_representable) {
+TEST(ConstantTest, point_num_assignment_rejected_when_not_representable) {
     // not on a notch
-    static_assert(!inside_assignable<id<"[0..9] 3">, decltype(1_q)>);
-    static_assert(!inside_assignable<id<"[0..10] 2">, decltype(3_q)>);
+    static_assert(!num_assignable<id<"[0..9] 3">, decltype(1_q)>);
+    static_assert(!num_assignable<id<"[0..10] 2">, decltype(3_q)>);
     // out of range (valid grids: Lower divisible by notch)
-    static_assert(!inside_assignable<id<"[3..9] 3">, decltype(0_q)>);
-    static_assert(!inside_assignable<id<"[6..12]">, decltype(0_q)>);
+    static_assert(!num_assignable<id<"[3..9] 3">, decltype(0_q)>);
+    static_assert(!num_assignable<id<"[6..12]">, decltype(0_q)>);
 
     // still admitted where representable
-    static_assert(inside_assignable<id<"[0..9] 3">, decltype(0_q)>);
-    static_assert(inside_assignable<id<"[3..9] 3">, decltype(6_q)>);
+    static_assert(num_assignable<id<"[0..9] 3">, decltype(0_q)>);
+    static_assert(num_assignable<id<"[3..9] 3">, decltype(6_q)>);
 }
 
 //---------------------------------------------------------------------------
@@ -365,8 +365,8 @@ TEST(ConstantTest, just_0_and_just_1_assign_across_storage_kinds) {
 
 // 0_q / 1_q rejected where not representable
 TEST(ConstantTest, just_0_and_just_1_rejected_where_not_representable) {
-    static_assert(!inside_assignable<id<"[5..10]">, decltype(0_q)>);       // 0 out of range
-    static_assert(!inside_assignable<id<"[0..9] 3">, decltype(1_q)>);      // 1 not on notch
+    static_assert(!num_assignable<id<"[5..10]">, decltype(0_q)>);       // 0 out of range
+    static_assert(!num_assignable<id<"[0..9] 3">, decltype(1_q)>);      // 1 not on notch
 }
 
 // 0_q / 1_q in comparison and arithmetic
@@ -554,7 +554,7 @@ TEST(ConversionTest, casts_override_the_declared_policy) {
     EXPECT_EQ((id<"[0..100] round_floor">{7.9, clamp}), 7); // the type's rounding stays
 }
 
-TEST(ConversionTest, inside_against_long_double) {
+TEST(ConversionTest, num_against_long_double) {
     using Q = id<"[-100..100] 1/4">;
     static_assert(!compares_with_fp<Q, long double> && !compares_with_fp<Q, double>);
 }
@@ -642,7 +642,7 @@ TEST(ConversionTest, to_a_dyadic_grid_lands_on_the_grid) {
     using rb    = id<"[-2..2] 1/1024 round_half_away">;          // dyadic target
 
     src_t src{1};
-    rb    dst = src; // insidable -> dyadic store
+    rb    dst = src; // num_like -> dyadic store
     ASSERT_EQ(to<double>(dst), 1.0);
 
     src_t neg{-2};

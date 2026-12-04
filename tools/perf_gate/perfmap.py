@@ -125,8 +125,8 @@ def int_range(shape, wide):
     return (lo_hi[0] - span, lo_hi[1] + span)
 
 
-@family("store from an integer", ["inside::member (constructor)", "inside::member try_make", "inside::member with",
-                                   "inside::member operator=", "inside exact_cast", "inside conversion_overflows",
+@family("store from an integer", ["num::member (constructor)", "num::member try_make", "num::member with",
+                                   "num::member operator=", "inside exact_cast", "inside conversion_overflows",
                                    "inside conversion_rounds", "inside conversion_loses"])
 def f_store_int():
     for s in NOTCHED:
@@ -157,7 +157,7 @@ def f_store_int():
                                f"return {base}::try_make<{POLICIES[p][0]}>(a);", tw)
 
 
-@family("store from a double", ["inside::member (constructor)", "inside::member try_make"])
+@family("store from a double", ["num::member (constructor)", "num::member try_make"])
 def f_store_double():
     for s in NOTCHED:
         lo, hi = int_range(s, False)
@@ -181,17 +181,17 @@ CROSS = [("u8", "s32"), ("s32", "u8"), ("idx", "u8"), ("u8", "q88"), ("q88", "u8
          ("n72", "q88"), ("un", "n60"), ("half", "u8"), ("u8", "half"), ("dec2", "n60"), ("q1616", "dec3")]
 
 
-@family("store from another inside", ["inside::member (constructor)", "inside::member operator=",
-                                      "inside::member try_make", "inside exact_cast"])
-def f_store_inside():
+@family("store from another inside", ["num::member (constructor)", "num::member operator=",
+                                      "num::member try_make", "inside exact_cast"])
+def f_store_num():
     for dst, src in CROSS:
         for p in ["checked", "clamp", "wrap", "floor", "half_away", "half_even", "clamp_floor"]:
             base = T(dst)
-            tw = f"return twin::store_inside<{base}, {T(src)}, {twin_args(p)}>(a);"
+            tw = f"return twin::store_num<{base}, {T(src)}, {twin_args(p)}>(a);"
             real = (f"return {base}::try_make(a);" if p == "checked"
                     else f"return {base}::try_make<{POLICIES[p][0]}>(a);" if POLICIES[p][1] == "check"
                     else f"return {base}{{a, {POLICIES[p][0]}}};")
-            yield Pair("store from another inside", f"store_inside/{src}->{dst}/{p}", [X(src)], real, tw)
+            yield Pair("store from another inside", f"store_num/{src}->{dst}/{p}", [X(src)], real, tw)
 
 
 # --- arithmetic --------------------------------------------------------------
@@ -218,7 +218,7 @@ def f_mul():
         yield Pair("×", f"mul/{a}*{b}", [X(a), X(b)], "return a * b;", f"return twin::mul<{r}, {T(a)}, {T(b)}>(a, b);")
 
 
-@family("unary -", ["inside::member operator-", "inside operator-"])
+@family("unary -", ["num::member operator-", "inside operator-"])
 def f_neg():
     for a in NOTCHED:
         r = res(f"-std::declval<{T(a)}>()")
@@ -284,33 +284,33 @@ def f_onto():
 
 
 # --- compound assignment and steps -------------------------------------------
-@family("compound assignment", ["inside::member operator+=", "inside::member operator-=", "inside::member operator*=",
-                                "inside::member operator/=", "inside::member operator%=", "inside::member with",
-                                "inside::member on_clamp", "inside::member on_wrap", "inside::member on_error"])
+@family("compound assignment", ["num::member operator+=", "num::member operator-=", "num::member operator*=",
+                                "num::member operator/=", "num::member operator%=", "num::member with",
+                                "num::member on_clamp", "num::member on_wrap", "num::member on_error"])
 def f_compound():
     for s in NOTCHED:
         for p in ["clamp", "wrap", "unsafe", "clamp_floor", "wrap_half_even"]:
             D = T(s, p)
             for op, sign in (("+=", 1), ("-=", -1)):
                 tw = (f"auto n = twin::add<{T(s)}, {T(s)}, {T(s)}, {sign}>(a, b); (void)n; "
-                      f"return twin::store_inside<{D}, {res(f'std::declval<{T(s)}>() + std::declval<{T(s)}>()')}, "
+                      f"return twin::store_num<{D}, {res(f'std::declval<{T(s)}>() + std::declval<{T(s)}>()')}, "
                       f"{twin_args(p)}>(twin::add<{res(f'std::declval<{T(s)}>() + std::declval<{T(s)}>()')}, {T(s)}, {T(s)}, {sign}>(a, b));")
                 yield Pair("compound assignment", f"compound/{s}{op}/{p}", [("x", D), ("x", D)],
                            f"a {op} b; return a;", tw)
             yield Pair("compound assignment", f"compound/{s}*=/{p}", [("x", D), ("x", D)], "a *= b; return a;",
-                       f"return twin::store_inside<{D}, {res(f'std::declval<{T(s)}>() * std::declval<{T(s)}>()')}, "
+                       f"return twin::store_num<{D}, {res(f'std::declval<{T(s)}>() * std::declval<{T(s)}>()')}, "
                        f"{twin_args(p)}>(twin::mul<{res(f'std::declval<{T(s)}>() * std::declval<{T(s)}>()')}, {T(s)}, {T(s)}>(a, b));")
         # the channels of a checked type
         C = T(s)
         S = res(f"std::declval<{C}>() + std::declval<{C}>()")
-        tw = f"return twin::store_inside<{C}, {S}, twin::range::check, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));"
+        tw = f"return twin::store_num<{C}, {S}, twin::range::check, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));"
         yield Pair("compound assignment", f"compound/{s}+=/policy_ec", [X(s), X(s)],
                    "error ec{}; a.on_error(ec) += b; return std::pair{a, ec};", tw)
         yield Pair("compound assignment", f"compound/{s}+=/on_error", [X(s), X(s)],
                    "int n = 0; a.on_error([&](auto&&...) { ++n; }) += b; return std::pair{a, n};", tw)
         yield Pair("compound assignment", f"compound/{s}+=/on_clamp", [("x", T(s, 'clamp')), ("x", T(s, 'clamp'))],
                    "int n = 0; a.on_clamp([&](auto&&...) { ++n; }) += b; return std::pair{a, n};",
-                   f"return twin::store_inside<{T(s, 'clamp')}, {S}, twin::range::clamp, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));")
+                   f"return twin::store_num<{T(s, 'clamp')}, {S}, twin::range::clamp, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));")
         if s in INTEGER or s in ("q88", "dec2"):
             for p in ["clamp", "wrap"]:
                 yield Pair("compound assignment", f"compound/{s}+=int/{p}", [("x", T(s, p)), ("int", (-50, 50))],
@@ -318,7 +318,7 @@ def f_compound():
                            f"return twin::store_int<{T(s, p)}, {twin_args(p)}>(twin::to_int<{T(s, p)}, long long, twin::mode::trunc>(a).value() + b);")
 
 
-@family("++ and --", ["inside::member operator++", "inside::member operator--", "cursor::member operator++",
+@family("++ and --", ["num::member operator++", "num::member operator--", "cursor::member operator++",
                       "cursor::member operator--"])
 def f_step():
     for s in NOTCHED:
@@ -334,9 +334,9 @@ def f_step():
 
 
 # --- conversions out -----------------------------------------------------------
-@family("conversion out", ["inside::member to", "inside to", "inside::member (conversion)", "inside::member raw",
-                           "inside::member step", "inside::member from_step", "inside::member from_raw",
-                           "inside::member numerator", "inside::member denominator"])
+@family("conversion out", ["num::member to", "inside to", "num::member (conversion)", "num::member raw",
+                           "num::member step", "num::member from_step", "num::member from_raw",
+                           "num::member numerator", "num::member denominator"])
 def f_out():
     for s in NOTCHED:
         C = T(s)
@@ -1179,11 +1179,11 @@ def run(pattern=None):
 # ---------------------------------------------------------------------------
 # Inventory and coverage
 # ---------------------------------------------------------------------------
-MEMBER_FILES = {"inside::member": "include/q/id/detail/core.hpp",
+MEMBER_FILES = {"num::member": "include/q/id/detail/core.hpp",
                 "quantity::member": "include/q/units/detail/quantity.hpp",
                 "point::member": "include/q/units/detail/point.hpp",
                 "multivector::member": "include/q/units/geoalg.hpp"}
-CLASS_OF = {"inside::member": "inside", "quantity::member": "quantity", "point::member": "quantity_point",
+CLASS_OF = {"num::member": "inside", "quantity::member": "quantity", "point::member": "quantity_point",
             "multivector::member": "multivector"}
 
 # Names with no run-time cost of their own, and why.
@@ -1259,7 +1259,7 @@ CAUSES = [
      "test the range first, as the plain clamp store does"),
     (r"^divmod/", None, "fixable", "divmod divides on 64-bit fractions (quotient_remainder)",
      "integer quotient and remainder on value indices"),
-    (r"^(compound|store_int|store_inside|store_double)/.*wrap", None, "fixable",
+    (r"^(compound|store_int|store_num|store_double)/.*wrap", None, "fixable",
      "a wrap that rounds onto an unanchored lattice, or folds a 128-bit product, still folds exact fractions",
      "the integer fold for these cases"),
     (r"^compound/s64\*=|^mul_all/s64", None, "fixable", "a 128-bit product stored back goes through the exact wide path",
@@ -1285,10 +1285,10 @@ CAUSES = [
     (r"^div_mode/", None, "fixable", "div with a mode reduces the exact quotient (gcd) before rounding",
      "one rounded integer division of the scaled operands"),
     (r"^div_exact/", None, "semantic", "the exact quotient is stored reduced: a gcd is the definition of the raw", ""),
-    (r"^(store_int|store_inside)/", "rational_slot|rounded_raw|raw_if_rounds", "fixable",
+    (r"^(store_int|store_num)/", "rational_slot|rounded_raw|raw_if_rounds", "fixable",
      "a rounded store onto an unanchored lattice (Lower off the notch's multiples) takes 64-bit fractions",
      "value-space integer rounding for unanchored targets"),
-    (r"^(store_int|store_inside|compound|incr)/", "canary", "fixable",
+    (r"^(store_int|store_num|compound|incr)/", "canary", "fixable",
      "a cold path takes a local's address: stack frame and protector on the hot path", "pass by value to the cold call"),
     (r"^(to_string|format|ostream)/", None, "fixable", "the text is built through fraction_to_string (and copied for format/streams)",
      "integer digits by to_chars, the fraction by multiplying by 10"),

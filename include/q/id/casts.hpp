@@ -14,8 +14,8 @@ namespace q
   // else a std::expected<B, error> holding error::overflow (out of the interval, as to<T> and the predicate name it)
   // or error::rounding_error (off the notch).
   // Any numeric source, insides included.
-  template <insidable B, detail::numeric A>
-    requires inside_assignable<B, A, policy_of<B> | detail::snap>
+  template <num_like B, detail::numeric A>
+    requires num_assignable<B, A, policy_of<B> | detail::snap>
   [[nodiscard]] constexpr auto exact_cast(A value)
   {
     if constexpr (detail::values_in_range<B, A, detail::none>() && detail::values_on_lattice<B, A>())

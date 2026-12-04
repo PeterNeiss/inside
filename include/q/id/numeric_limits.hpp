@@ -17,7 +17,7 @@
 // (std::common_type lives in arithmetic.hpp, always on.)
 
 template <q::key K>
-  requires(q::detail::inside_key<K>)
+  requires(q::detail::num_key<K>)
 struct std::numeric_limits<q::id<K>>
 {
 private:
@@ -91,7 +91,7 @@ public:
 };
 
 template <q::key K>
-  requires(q::detail::inside_key<K>)
+  requires(q::detail::num_key<K>)
 struct std::hash<q::id<K>>
 {
   using B = q::id<K>;

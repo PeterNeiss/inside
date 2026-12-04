@@ -19,7 +19,7 @@ namespace q::detail
   //   +  each operand over the common denominator D_L·D_R fits uint64;
   //   ×  nothing more (the numerator ≤ num_bound(Result), the denominator ≤ D_L·D_R);
   //   ÷  the divisor's numerator fits int64 (1/r moves it to the denominator).
-  template <exact_op Op, insidable Result, insidable L, insidable R>
+  template <exact_op Op, num_like Result, num_like L, num_like R>
   inline constexpr bool exact_fits = []
   {
     if constexpr (fraction_storage<Result>)
@@ -44,7 +44,7 @@ namespace q::detail
   // Only the 64-bit kernels' intermediates (each operand over the common denominator) may pass 64 bits,
   // and only the wide kernels read an operand past 64 bits,
   // so there the op computes exactly in wide integers and stores that: no check, no expected.
-  template <exact_op Op, insidable Result, insidable L, insidable R>
+  template <exact_op Op, num_like Result, num_like L, num_like R>
   inline constexpr bool exact_path_fits =
     rational_storage<Result> && (!exact_fits<Op, Result, L, R> || wide_valued<L> || wide_valued<R>);
 
@@ -52,11 +52,11 @@ namespace q::detail
   // (grid operator* and operator/), so the result's offset is x's offset, counted from the far end when the scale
   // is negative.
   // No multiply or divide at all.
-  template <insidable Point, insidable X, insidable Result>
+  template <num_like Point, num_like X, num_like Result>
   inline constexpr bool point_scale =
     point_grid<Point> && lower_of<Point> != 0 && notched<X> && !wide_valued<X> && !wide_valued<Result>;
 
-  template <insidable Result, insidable Point, insidable X>
+  template <num_like Result, num_like Point, num_like X>
   constexpr Result scale_by_point(const X& x) noexcept
   {
     static_assert(max_index_of<Result> == max_index_of<X>);

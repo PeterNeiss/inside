@@ -237,7 +237,7 @@ namespace q
     concept no_range_hook = !clamp_action<T> && !wrap_action<T>;
 
     // implied_flags<A>: the single source of truth for "this action requires these policy bits".
-    // Used by inside::on_*.
+    // Used by id::on_*.
     template <typename T>
     inline constexpr policy_flag implied_flags = none;
     template <typename F>

@@ -244,7 +244,7 @@ TEST(GeoalgTest, the_algebra_holds) {
 TEST(GeoalgTest, results_collapse) {
     const auto u = x + 2_q * y;
     static_assert(std::same_as<decltype(grade<0>(u * u)), decltype(part(u * u, one))>);
-    static_assert(insidable<decltype(grade<0>(u * u))>);
+    static_assert(num_like<decltype(grade<0>(u * u))>);
     static_assert(quantity_like<decltype(wedge(1_q * x, 1_q * y))>);
     static_assert(std::same_as<decltype(wedge(1_q * x, 1_q * x)), multivector<>>);
     static_assert(std::same_as<decltype(grade<3>(u)), multivector<>>);
@@ -364,7 +364,7 @@ TEST(GeoalgTest, inner_basis_vectors_multiply_by_the_dot_product) {
     // The product of two vectors is their dot product, a number.
     const auto u = b1 + 2_q * b2 + 3_q * b3;
     const auto v = 4_q * b1 + 5_q * b2 + 6_q * b3;
-    static_assert(insidable<decltype(u * v)>);
+    static_assert(num_like<decltype(u * v)>);
     EXPECT_TRUE(u * v == 32);
     EXPECT_EQ(to_string(u), "1 b₁ + 2 b₂ + 3 b₃");
     EXPECT_EQ(to_string(u, text_encoding::ascii), "1 b1 + 2 b2 + 3 b3");

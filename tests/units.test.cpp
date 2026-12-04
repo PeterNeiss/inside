@@ -561,7 +561,7 @@ TEST(UnitsApiTest, quantities_compare_with_compatible_quantities_and_number_like
     static_assert(-si::metre == -1_q * si::metre);
 }
 
-TEST(UnitsApiTest, number_like_quantities_take_an_insides_grid_in_arithmetic) {
+TEST(UnitsApiTest, number_like_quantities_take_an_nums_grid_in_arithmetic) {
     using percents = id<"[0..100] [%]">;
     using rads     = id<"[0..7] [rad]">;
     // The number counts in unit one, under the rule of two quantities: 5 % + 1 is 105 %.
@@ -1223,7 +1223,7 @@ TEST(UnitsMathTest, named_number_whole_quantity_and_specs) {
     // A number function of a dimensionless quantity: a number, named or by spec.
     using ratio_t = id<"[1..100] 1/64 [1] round_half_away">;
     EXPECT_EQ((math::log10<id<"[0..2] 1/8 round_half_away">>(ratio_t{10, one})), 1);
-    static_assert(insidable<decltype(math::log10<per<8>>(ratio_t{10, one}))>);
+    static_assert(num_like<decltype(math::log10<per<8>>(ratio_t{10, one}))>);
     // sin of degrees on a notch you name: exact at 30°.
     EXPECT_EQ((math::sin<per<2>>(id<"[0..90] [deg]">{30, si::degree})), 0.5_q);
 }

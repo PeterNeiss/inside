@@ -604,8 +604,8 @@ using namespace q::detail;
 
 template <typename X, typename Y>
 void expect_copysign_fmod_match_rational() {
-    for (const X x : inside_range<X>{})
-        for (const Y y : inside_range<Y>{}) {
+    for (const X x : num_range<X>{})
+        for (const Y y : num_range<Y>{}) {
             const rational rx{x}, ry{y};
             EXPECT_EQ(rational{math::copysign(x, y)}, ry < 0 ? -abs(rx) : abs(rx));
             if (ry != 0) {
@@ -620,7 +620,7 @@ void expect_copysign_fmod_match_rational() {
 }
 template <typename X>
 void expect_algebraic_matches_rational() {
-    for (const X x : inside_range<X>{}) {
+    for (const X x : num_range<X>{}) {
         const rational r{x};
         EXPECT_EQ(rational{math::abs(x)}, abs(r));
         EXPECT_EQ(rational{math::floor(x)}, rational{floor(r)});

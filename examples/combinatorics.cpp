@@ -25,7 +25,7 @@ std::string digits(const std::string& s)
 
 // A count read at run time, as from input:
 // checked where it comes in, so a value past T is an error value here.
-template <insidable T>
+template <num_like T>
 std::expected<T, error> read(int v)
 {
   volatile int x{v};

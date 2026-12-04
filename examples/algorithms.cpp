@@ -250,7 +250,7 @@ int main()
     show("iota", iota_v);
   }
 
-  std::cout << "\n--- values<T> / inside_range / cursor ---\n";
+  std::cout << "\n--- values<T> / num_range / cursor ---\n";
   {
     std::cout << "values<digit>:   ";
     for (digit i : values<digit>)
@@ -258,7 +258,7 @@ int main()
     std::cout << "\n";
 
     std::cout << "wrap from 7:     ";
-    for (digit i : inside_range<digit>{digit{7}})
+    for (digit i : num_range<digit>{digit{7}})
       std::cout << i << " ";
     std::cout << "\n";
 

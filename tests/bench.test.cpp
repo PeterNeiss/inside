@@ -1291,16 +1291,16 @@ static void bench_rational() {
 }
 
 //---------------------------------------------------------------------------
-// inside_range iteration — materialize every grid value into an array (a sum
+// num_range iteration — materialize every grid value into an array (a sum
 // would let the compiler close-form the whole loop on both sides).
 //---------------------------------------------------------------------------
 static void bench_range() {
-    using int_range  = inside_range<id<"[0..999] unsafe">>;
-    using frac_range = inside_range<id<"[0..4] 1/256 unsafe">>; // 1025 slots
+    using int_range  = num_range<id<"[0..999] unsafe">>;
+    using frac_range = num_range<id<"[0..4] 1/256 unsafe">>; // 1025 slots
 
     std::vector<std::int16_t> out_n(1000);
     std::vector<std::int16_t> out_b(1000);
-    auto                      rg = group("iterate inside_range 1000 (per element)", 300);
+    auto                      rg = group("iterate num_range 1000 (per element)", 300);
     rg.batch(1000);
     rg.run("native counting loop", [&] {
         std::size_t k = 0;
@@ -1308,7 +1308,7 @@ static void bench_range() {
             out_n[k++] = static_cast<std::int16_t>(v);
         doNotOptimizeAway(out_n[0]);
     });
-    rg.run("inside_range integer grid", [&] {
+    rg.run("num_range integer grid", [&] {
         std::size_t k = 0;
         for (auto b : int_range{})
             out_b[k++] = static_cast<std::int16_t>(b.raw());
@@ -1318,7 +1318,7 @@ static void bench_range() {
 
     std::vector<std::int16_t> qout_n(frac_range::slot_count);
     std::vector<std::int16_t> qout_b(frac_range::slot_count);
-    auto                      rq = group("iterate inside_range Q-grid 1/256 (per element)", 300);
+    auto                      rq = group("iterate num_range Q-grid 1/256 (per element)", 300);
     rq.batch(frac_range::slot_count);
     rq.run("native counting loop", [&] {
         std::size_t k = 0;
@@ -1326,7 +1326,7 @@ static void bench_range() {
             qout_n[k++] = static_cast<std::int16_t>(v);
         doNotOptimizeAway(qout_n[0]);
     });
-    rq.run("inside_range 1/256 grid", [&] {
+    rq.run("num_range 1/256 grid", [&] {
         std::size_t k = 0;
         for (auto b : frac_range{})
             qout_b[k++] = static_cast<std::int16_t>(b.raw());

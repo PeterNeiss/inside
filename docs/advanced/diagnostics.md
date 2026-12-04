@@ -109,9 +109,9 @@ assignment checks print the numbers that failed:
 ```text
 error: static assertion failed: grid: the notch must divide Upper − Lower evenly
        (notch 3, Upper − Lower 10)
-error: static assertion failed: inside_assignable: incompatible notches — use
+error: static assertion failed: num_assignable: incompatible notches — use
        `with<round_toward_zero>()` or a rounding policy to allow rounding (lhs notch 1, rhs notch 1/2)
-error: static assertion failed: inside_assignable: rhs interval lies entirely outside
+error: static assertion failed: num_assignable: rhs interval lies entirely outside
        lhs interval … (lhs [0, 3], rhs [5, 10])
 ```
 
@@ -181,11 +181,11 @@ constructor exists, so `std::is_constructible_v<T, int>` is `true`; a generic
 `emplace_back(5_q)`). A constant that does not fit fails with the text:
 
 ```text
-error: uncaught exception of type 'q::detail::inside_error'; 'what()': 'libq: a checked
+error: uncaught exception of type 'q::detail::error_exception'; 'what()': 'libq: a checked
        store in a constant expression is outside the grid's interval - widen the interval, …'
 ```
 
-(`inside_error` is thrown only during constant evaluation. Without
+(`error_exception` is thrown only during constant evaluation. Without
 exceptions the same text is the template argument of `constexpr_error`.)
 
 ## Named reasons for a unit mismatch

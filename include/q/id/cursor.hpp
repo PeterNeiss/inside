@@ -18,7 +18,7 @@ namespace q
   //   for (cursor<time_t, per<4>> t; t != end(t); ++t) …
   namespace detail
   {
-    template <insidable T>
+    template <num_like T>
     consteval grid cursor_grid(const auto& step)
     {
       const grid_number s{grid{step}.Lower};

@@ -334,7 +334,7 @@ namespace std::math {
 //   the common unit:       hypot
 //   a dimensionless input: exp, exp2, log, log2, log10, the hyperbolic functions, pow_base, pow
 namespace std::units {
-  template<auto U, insidable Out, reference R, class V>      // across a factor of pi: one rounding
+  template<auto U, num_like Out, reference R, class V>      // across a factor of pi: one rounding
     constexpr quantity<U, Out> value_cast(const quantity<R, V>&);
 }
 ```
@@ -411,7 +411,7 @@ changes.
 - **Recommended practice.** How a result is found is not specified, so an
   implementation can pick tables, fixed-point series or floating-point
   kernels per grid.
-- **Feature-test macro.** `__cpp_lib_inside_math`.
+- **Feature-test macro.** `__cpp_lib_num_math`.
 
 # Wording
 

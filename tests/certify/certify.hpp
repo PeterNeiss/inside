@@ -139,7 +139,7 @@ inline std::string flags_text(policy_flag f) {
     }
     return out.empty() ? std::string{"checked"} : out; // the default policy has no bits
 }
-template <insidable T>
+template <num_like T>
 std::string type_text() {
     return grid_text(grid_of<T>) + " " + flags_text(policy_of<T>);
 }
@@ -187,7 +187,7 @@ inline std::string record_text(const record& r) {
 // The input with slot offset i.
 // The number of inputs, saturating at 2^64 − 1 (a pair that large is skipped).
 constexpr std::uint64_t saturated = ~std::uint64_t{0};
-template <insidable In>
+template <num_like In>
 std::uint64_t slots_of() {
     constexpr auto count = grid_of<In>.step_count();
     if constexpr (count < detail::grid_int{saturated})
@@ -198,7 +198,7 @@ std::uint64_t slots_of() {
 constexpr std::uint64_t product(std::uint64_t a, std::uint64_t b) {
     return b != 0 && a > saturated / b ? saturated : a * b;
 }
-template <insidable In>
+template <num_like In>
 In input(std::uint64_t i) {
     return In::from_raw(detail::raw_from_offset<In>(static_cast<std::uint64_t>(i)), unsafe);
 }
@@ -251,7 +251,7 @@ class runner {
     // The pairs added after this go under its Markdown heading and text.
     void section(std::string heading) { Section = std::move(heading); }
 
-    template <insidable Out, insidable In, class Fn>
+    template <num_like Out, num_like In, class Fn>
     void unary(std::string function, Fn fn) {
         Jobs.push_back({Section,
                         std::move(function),
@@ -263,7 +263,7 @@ class runner {
                         }});
     }
     // Two inputs: every pair of slots, A's outer.
-    template <insidable Out, insidable A, insidable B, class Fn>
+    template <num_like Out, num_like A, num_like B, class Fn>
     void binary(std::string function, Fn fn) {
         const std::uint64_t nb = slots_of<B>();
         Jobs.push_back({Section,

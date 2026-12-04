@@ -199,9 +199,9 @@ through one handler. By default it writes `libq: <message>` to
 `set_error_handler` installs your own:
 
 ```cpp
-[[noreturn]] void on_inside_error(q::error code, const char* what) noexcept;
+[[noreturn]] void on_libq_error(q::error code, const char* what) noexcept;
 
-q::set_error_handler(&on_inside_error);   // returns the previous handler
+q::set_error_handler(&on_libq_error);   // returns the previous handler
 // get_error_handler() reads it; set_error_handler(nullptr) restores the default
 ```
 
@@ -210,7 +210,7 @@ exception of your own (the library is exception-neutral). `what` is a static
 string, so no allocation happens.
 
 In a constant expression a failed check is a compile error that names it: with
-exceptions on, `uncaught exception of type 'q::detail::inside_error';
+exceptions on, `uncaught exception of type 'q::detail::error_exception';
 'what()': '…'` (a C++26 constexpr exception, never thrown at run time);
 without, a call to `constexpr_error` whose template argument is the text. There is one handler per program. It
 is atomic, so one thread may install a handler while others raise, and it has

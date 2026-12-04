@@ -17,7 +17,7 @@ using namespace q;
 using val = inside<{0, 1000}>;
 
 // The inside version.
-[[gnu::noinline]] auto inside_add(val a, val b)
+[[gnu::noinline]] auto num_add(val a, val b)
 {
   return a + b;   // inside<{0, 2000}>: the sum widens, nothing to check
 }
@@ -42,7 +42,7 @@ using km = quantity<si::kilo(si::metre), inside<{{0, 100}, per<1000>}>>;
 // it in range.
 using fast = inside<{0, 1000}, unsafe>;
 
-[[gnu::noinline]] void inside_loop(fast* data, int n)
+[[gnu::noinline]] void num_loop(fast* data, int n)
 {
   for (int i = 0; i < n; ++i)
     data[i] += 1_ins;

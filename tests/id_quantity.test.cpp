@@ -90,7 +90,7 @@ TEST(IdQuantityTest, every_spelling_of_a_unit_is_one_type) {
 
 TEST(IdQuantityTest, the_types_hold_their_unit_and_number) {
     using Q = id<"[0..100] [km/h]">;
-    static_assert(quantity_like<Q> && !insidable<Q>);
+    static_assert(quantity_like<Q> && !num_like<Q>);
     static_assert(Q::unit == (km / si::hour).value);
     static_assert(std::is_same_v<Q::rep, id<"[0..100]">>);
     constexpr Q v{42, km / si::hour};
@@ -162,7 +162,7 @@ TEST(IdQuantityTest, kinds_and_origins_in_the_text) {
 // A point is an id too: its origin after the unit, @0 for the implicit zero of the dimension.
 TEST(IdQuantityTest, points_are_ids) {
     using C = id<"[-40..125] [deg_C] @ice_point">;
-    static_assert(point_like<C> && !quantity_like<C> && !insidable<C>);
+    static_assert(point_like<C> && !quantity_like<C> && !num_like<C>);
     static_assert(std::is_same_v<id<point_key<si::degree_Celsius, si::ice_point.value, id<key{grid{-40, 125}}>>>, C>);
     static_assert(std::is_same_v<decltype(point<si::degree_Celsius>(id<key{grid{-40, 125}}>{20})), C>);
     static_assert(std::is_same_v<C::quantity_type, id<"[-40..125] [deg_C]">>);

@@ -18,7 +18,7 @@
 //   add_all, mul_all, sum<Target>     folds; sum checks the total once
 //   min, max, midpoint                ADL-found, exact on mixed grids
 //   lerp                              interpolation that widens like + and *
-//   common_inside_t, std::common_type the hull of two grids
+//   common_num_t, std::common_type the hull of two grids
 // and the operators, including the std::expected-lift overloads
 // (an error operand passes through; detail::lift_operand_v names the operand types).
 namespace q
@@ -154,7 +154,7 @@ namespace q
   // (The leading int&... takes no argument:
   // an explicit template argument, as in mul<Out>(a, b), selects mul<Out> below instead of naming L.)
 #define LIBQ_ARITH_FN(name, op)                                                 \
-  template <int&... Barrier, insidable L, insidable R, class... Args>           \
+  template <int&... Barrier, num_like L, num_like R, class... Args>             \
     requires detail::name##_defined<L, R, detail::call_flags<Args...>>          \
           && requires(L const& l, R const& r, Args&&... args)                   \
              {                                                                  \
@@ -164,10 +164,10 @@ namespace q
   {                                                                             \
     return detail::arith(detail::op{}, lhs, rhs, std::forward<Args>(args)...);  \
   }                                                                             \
-  template <int&... Barrier, insidable L, insidable R, class... Args>           \
+  template <int&... Barrier, num_like L, num_like R, class... Args>             \
     requires(!detail::name##_defined<L, R, detail::call_flags<Args...>>)        \
   auto name(L const&, R const&, Args&&...) = delete (LIBQ_WHY_##name);          \
-  template <int&... Barrier, insidable L, insidable R, class... Args>           \
+  template <int&... Barrier, num_like L, num_like R, class... Args>             \
     requires(detail::name##_defined<L, R, detail::call_flags<Args...>>          \
              && (detail::is_action_tag_v<std::remove_cvref_t<Args>> || ...))    \
   auto name(L const&, R const&, Args&&...) = delete (LIBQ_WHY_arith_action);
@@ -189,7 +189,7 @@ namespace q
   // (then every failure, a zero divisor or a failed store, is the error), else Out.
   namespace detail
   {
-    template <insidable Out, std::size_t K, typename P>
+    template <num_like Out, std::size_t K, typename P>
     constexpr Out store_exact_into(const wide_rational<K>& v, P&& policy)
     {
       Out out{};
@@ -197,7 +197,7 @@ namespace q
       return out;
     }
     // The same store from a value with 64-bit numbers: an inside or a rational.
-    template <insidable Out, numeric V, typename P>
+    template <num_like Out, numeric V, typename P>
     constexpr Out store_into(const V& v, P&& policy)
     {
       Out out{};
@@ -210,7 +210,7 @@ namespace q
     // An inside-to-inside store accepts the product only where its compile-time checks pass:
     // notches that fit (or snap) and an interval that meets Out's (or clamp/wrap).
     // The wide path reports those cases at run time instead.
-    template <insidable Out, policy_flag F, insidable A, insidable B>
+    template <num_like Out, policy_flag F, num_like A, num_like B>
     inline constexpr bool native_product = []
     {
       if constexpr (!mul_defined<A, B>)
@@ -223,13 +223,13 @@ namespace q
             && (has_flag(all, clamp) || has_flag(all, wrap) || !excludes(interval_of<Out>, interval_of<P>));
       }
     }();
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr bool rational_operands = rational_readable<A> && rational_readable<B>;
 
     // A lattice's store rounds a fraction as its reduced form would (one division of the offset),
     // so a quotient for it needs no gcd: x/y as the unreduced (xn·yd)/(xd·yn).
     // Den 0 when y is 0 or a part passes 64 bits; try_div decides then.
-    template <insidable Out>
+    template <num_like Out>
     inline constexpr bool unreduced_store = lattice_codec<Out>.MaxDen != 0;
     constexpr rational unreduced_quotient(rational x, rational y) noexcept
     {
@@ -241,20 +241,20 @@ namespace q
       return rational_from_parts(num, (x.Den < 0) != (y.Den < 0) ? -d : d);
     }
 
-    template <insidable Out, insidable A, insidable B, typename P>
+    template <num_like Out, num_like A, num_like B, typename P>
     constexpr Out mul_wide(const A& a, const B& b, P&& policy)
     {
       using E = wide_rational<exact_limbs<A, B, Out>>;
       return store_exact_into<Out>(E{exact_of(a)} * E{exact_of(b)}, policy);
     }
-    template <insidable Out, insidable A, insidable B, typename P>
+    template <num_like Out, num_like A, num_like B, typename P>
     constexpr Out div_wide(const A& a, const B& b, P&& policy)
     {
       using E = wide_rational<exact_limbs<A, B, Out>>;
       return store_exact_into<Out>(E{exact_of(a)} / E{exact_of(b)}, policy);
     }
     // The quotient as a reduced 64-bit rational, else wide.
-    template <insidable Out, insidable A, insidable B, typename P>
+    template <num_like Out, num_like A, num_like B, typename P>
     constexpr Out div_reduced(A a, B b, P policy)
     {
       if constexpr (rational_operands<A, B>)
@@ -265,13 +265,13 @@ namespace q
     // The same out of line, behind the unreduced quotient:
     // by value and under the flags F only, so neither the operands nor a caller's error& leave registers;
     // it returns its failure, which the caller reports.
-    template <insidable Out>
+    template <num_like Out>
     struct stored_or_error
     {
       Out   Value;
       error Code;
     };
-    template <insidable Out, policy_flag F, insidable A, insidable B>
+    template <num_like Out, policy_flag F, num_like A, num_like B>
     [[gnu::cold]] [[gnu::noinline]] constexpr stored_or_error<Out> div_reduced_cold(A a, B b)
     {
       error     code{};
@@ -279,7 +279,7 @@ namespace q
       return {v, code};
     }
     // The product's general store, likewise (behind the lattice path).
-    template <insidable Out, policy_flag F, insidable A, insidable B>
+    template <num_like Out, policy_flag F, num_like A, num_like B>
     [[gnu::cold]] [[gnu::noinline]] constexpr stored_or_error<Out> mul_general_cold(A a, B b)
     {
       error      code{};
@@ -291,7 +291,7 @@ namespace q
       return {v, code};
     }
     // A cold store's value, its failure reported by the caller's policy.
-    template <insidable Out, typename P>
+    template <num_like Out, typename P>
     constexpr Out reported(const stored_or_error<Out>& r, P& policy)
     {
       if (r.Code != error{})
@@ -303,7 +303,7 @@ namespace q
     // Out's value index J = round(Ja·Jb·Cp / Cq) for a product, round(Ja·Cp / (Jb·Cq)) for a quotient,
     // with C = Notch_A·Notch_B / Notch_Out or Notch_A / (Notch_B·Notch_Out) reduced at compile time:
     // one rounded division, where every product is shown to fit int64.
-    template <insidable X>
+    template <num_like X>
     inline constexpr bool int_lattice = []
     {
       if constexpr (!notched<X> || point_storage<X> || !integer_storage<X> || !values_fit_int64<X>)
@@ -313,11 +313,11 @@ namespace q
     }();
     // A notch 1/2^k, 1 ≤ k ≤ 63 (an integer notch is no binary fraction: the lattice path divides it once;
     // a denominator past 64 bits is not read).
-    template <insidable X>
+    template <num_like X>
     inline constexpr bool binary_notch =
       notched<X> && grid_int{1} < grid_denominator(notch_of<X>) && grid_denominator(notch_of<X>).bit_width() <= 64
       && std::has_single_bit(static_cast<std::uint64_t>(grid_denominator(notch_of<X>)));
-    template <insidable Out, insidable A, insidable B, bool Div>
+    template <num_like Out, num_like A, num_like B, bool Div>
     struct lattice_op
     {
       static constexpr bool grids = int_lattice<Out> && int_lattice<A> && int_lattice<B>;
@@ -367,7 +367,7 @@ namespace q
       lattice_status Status;
     };
     // Out's value index n/d (d ≠ 0) rounded by P onto Out's slots, with P's clamp or wrap past the limits.
-    template <insidable Out, policy_flag P>
+    template <num_like Out, policy_flag P>
     [[gnu::always_inline]] constexpr lattice_slot lattice_round_slot(std::int64_t n, std::int64_t d) noexcept
     {
       constexpr std::int64_t jlo{static_cast<std::int64_t>(grid_numerator(lower_index_of<Out>))};
@@ -385,7 +385,7 @@ namespace q
       else
         return {0, lattice_status::unhandled};
     }
-    template <insidable Out, policy_flag P, bool Div, insidable A, insidable B>
+    template <num_like Out, policy_flag P, bool Div, num_like A, num_like B>
     [[gnu::always_inline]] constexpr lattice_slot lattice_op_slot(const A& a, const B& b) noexcept
     {
       using L = lattice_op<Out, A, B, Div>;
@@ -395,7 +395,7 @@ namespace q
     }
     // a·b (Div: a/b) on two lattices through its slot: stored, an overflow reported (Out{}),
     // or off the grid without a mode, where the general store decides.
-    template <insidable Out, bool Div, insidable A, insidable B, typename Pol>
+    template <num_like Out, bool Div, num_like A, num_like B, typename Pol>
     [[gnu::always_inline]] constexpr Out lattice_op_store(const A& a, const B& b, Pol& policy)
     {
       constexpr policy_flag P{policy_of<Pol>};
@@ -414,7 +414,7 @@ namespace q
     }
     // A count of units U onto Out (sum's total): Out's value index is count·Cp/Cq, C = U/Notch_Out,
     // while the product fits int64.
-    template <insidable Out, grid_number U>
+    template <num_like Out, grid_number U>
     inline constexpr bool units_onto = []
     {
       if constexpr (!int_lattice<Out>)
@@ -429,7 +429,7 @@ namespace q
 
     // The exact result of a op b stores into Out under P with no run-time failure
     // (false where a op b has no result type of its own).
-    template <insidable Out, policy_flag P, class A, class B>
+    template <num_like Out, policy_flag P, class A, class B>
     consteval bool product_proven()
     {
       if constexpr (requires(const A& a, const B& b) { a * b; })
@@ -437,7 +437,7 @@ namespace q
       else
         return false;
     }
-    template <insidable Out, policy_flag P, class A, class B>
+    template <num_like Out, policy_flag P, class A, class B>
     consteval bool quotient_proven()
     {
       if constexpr (requires(const A& a, const B& b) { a / b; })
@@ -454,7 +454,7 @@ namespace q
   // by Out's policy and the call's flag.
   // Out where the grids prove the store (the result's values fit Out, or the flag clamps or wraps),
   // else std::expected<Out, error>; div's is also an expected when the divisor's grid holds 0.
-  template <insidable Out, insidable A, insidable B, class... Fl>
+  template <num_like Out, num_like A, num_like B, class... Fl>
     requires detail::call_flag_args<Fl...>
   [[nodiscard]] constexpr auto mul(const A& a, const B& b, const Fl&...)
   {
@@ -483,7 +483,7 @@ namespace q
       return detail::try_store<Out, P>([&](Out& out, auto&& policy) { out = product(policy); });
   }
 
-  template <insidable Out, insidable A, insidable B, class... Fl>
+  template <num_like Out, num_like A, num_like B, class... Fl>
     requires detail::call_flag_args<Fl...>
   [[nodiscard]] constexpr auto div(const A& a, const B& b, const Fl&...) -> std::conditional_t<
     detail::divisor_excludes_zero<B>
@@ -524,33 +524,33 @@ namespace q
   // Binary operators: each result keeps the policy its operands share (detail::result_flags);
   // / and % also divide under the operands' flags (snap/rounding select the native integer paths).
   // Each is constrained on its op's well-formedness, like the named forms.
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires detail::add_defined<L, R>
   [[nodiscard]] constexpr auto operator+(L lhs, R rhs)
   {
     return q::add(lhs, rhs);
   }
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires(!detail::add_defined<L, R>)
   auto operator+(L, R) = delete (LIBQ_WHY_add);
 
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires detail::sub_defined<L, R>
   [[nodiscard]] constexpr auto operator-(L lhs, R rhs)
   {
     return q::sub(lhs, rhs);
   }
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires(!detail::sub_defined<L, R>)
   auto operator-(L, R) = delete (LIBQ_WHY_sub);
 
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires detail::mul_defined<L, R>
   [[nodiscard]] constexpr auto operator*(L lhs, R rhs)
   {
     return q::mul(lhs, rhs);
   }
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires(!detail::mul_defined<L, R>)
   auto operator*(L, R) = delete (LIBQ_WHY_mul);
 
@@ -561,26 +561,26 @@ namespace q
   // Only `unsafe` is taken from the operands (it skips the zero-divisor check).
   namespace detail
   {
-    template <insidable L, insidable R>
+    template <num_like L, num_like R>
     inline constexpr policy_flag operator_flags = (policy_of<L> | policy_of<R>) & unsafe_marker;
   } // namespace detail
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires detail::div_defined<L, R, detail::operator_flags<L, R>>
   [[nodiscard]] constexpr auto operator/(L lhs, R rhs)
   {
     return q::div(lhs, rhs, make_policy<detail::operator_flags<L, R>>());
   }
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires(!detail::div_defined<L, R, detail::operator_flags<L, R>>)
   auto operator/(L, R) = delete (LIBQ_WHY_div);
 
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires detail::mod_defined<L, R, detail::operator_flags<L, R>>
   [[nodiscard]] constexpr auto operator%(L lhs, R rhs)
   {
     return q::mod(lhs, rhs, make_policy<detail::operator_flags<L, R>>());
   }
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
     requires(!detail::mod_defined<L, R, detail::operator_flags<L, R>>)
   auto operator%(L, R) = delete (LIBQ_WHY_mod);
 #undef LIBQ_WHY_arith_action
@@ -593,13 +593,13 @@ namespace q
 
   // add_all / mul_all: variadic folds
   // (pairwise widening, same as `a + b + c` but reads cleaner; matches Chromium's `CheckAdd(a, b, c)`).
-  template <insidable First, insidable... Rest>
+  template <num_like First, num_like... Rest>
   [[nodiscard]] constexpr auto add_all(const First& first, const Rest&... rest)
   {
     return (first + ... + rest);
   }
 
-  template <insidable First, insidable... Rest>
+  template <num_like First, num_like... Rest>
   [[nodiscard]] constexpr auto mul_all(const First& first, const Rest&... rest)
   {
     return (first * ... * rest);
@@ -610,7 +610,7 @@ namespace q
     // How many raws of B a 32-bit accumulator sums without overflow (unsigned for raws ≥ 0, else signed),
     // at most 2^30: 32-bit lanes are twice as many per vector register as int64 ones.
     // 0 when a raw passes the lane.
-    template <insidable B>
+    template <num_like B>
     inline constexpr std::int64_t lane32_block = []
     {
       const grid_int      lo{raw_lo_exact<B>}, hi{raw_hi_exact<B>};
@@ -650,7 +650,7 @@ namespace q
     }
 
     // The bits of lcm(1..D) for B's bound D (past the cap: cap + 1).
-    template <insidable B>
+    template <num_like B>
     consteval int continuous_sum_bits_of()
     {
       const grid_int d{grid_numerator(grid_of<B>.MaxDenominator)};
@@ -658,7 +658,7 @@ namespace q
         return max_continuous_sum_bits + 1;
       return bit_width_of(lcm_up_to(static_cast<std::uint64_t>(d)));
     }
-    template <insidable B>
+    template <num_like B>
     inline constexpr int continuous_sum_bits = continuous_sum_bits_of<B>();
   } // namespace detail
 
@@ -676,7 +676,7 @@ namespace q
   {
     // Every partial sum of B values lies on Target's lattice (or Target rounds):
     // B anchored, its step a whole number of Target's notches, Target anchored.
-    template <insidable Target, insidable B>
+    template <num_like Target, num_like B>
     consteval bool sums_on_lattice()
     {
       if constexpr (has_flag(policy_of<Target>, snap))
@@ -692,12 +692,12 @@ namespace q
       }
     }
     // A total of a run-time count of B values fits Target only by its policy.
-    template <insidable Target, insidable B>
+    template <num_like Target, num_like B>
     inline constexpr bool sum_proven =
       !is_checked(policy_of<Target>)
       || (has_any_flag(policy_of<Target>, clamp | wrap) && sums_on_lattice<Target, B>());
 
-    template <insidable Target, class Rng, class Pol>
+    template <num_like Target, class Rng, class Pol>
     constexpr void sum_into(Rng&& r, Target& out, Pol& policy)
     {
       using B = std::remove_cvref_t<std::ranges::range_reference_t<Rng>>;
@@ -863,8 +863,8 @@ namespace q
 
   // The total stored into Target: Target where its policy takes any total (clamp, wrap, unsafe),
   // else std::expected<Target, error>: the count is a run-time number, so no grid proves a checked total.
-  template <insidable Target, std::ranges::input_range Rng>
-    requires insidable<std::remove_cvref_t<std::ranges::range_reference_t<Rng>>>
+  template <num_like Target, std::ranges::input_range Rng>
+    requires num_like<std::remove_cvref_t<std::ranges::range_reference_t<Rng>>>
   [[nodiscard]] constexpr auto sum(Rng&& r)
   {
     using B = std::remove_cvref_t<std::ranges::range_reference_t<Rng>>;
@@ -888,7 +888,7 @@ namespace q
     // lerp's type: a + (b - a)·t's lattice;
     // when t's grid lies in [0, 1] the result lies between a and b,
     // so the interval narrows to the hull of a's and b's ranges, snapped inward onto that lattice.
-    template <insidable W, insidable A, insidable B, insidable T>
+    template <num_like W, num_like A, num_like B, num_like T>
     consteval grid lerp_grid()
     {
       grid g{grid_of<W>};
@@ -913,7 +913,7 @@ namespace q
   // lerp(a, b, t) = a + (b - a) * t.
   // `t` is itself an inside (typically a [0, 1] fixed-point grid), so the interpolation never leaves inside-space;
   // with t in [0, 1] the result's range is that of a and b together.
-  template <insidable A, insidable B, insidable T>
+  template <num_like A, num_like B, num_like T>
   [[nodiscard]] constexpr auto lerp(A a, B b, T t)
   {
     const auto w{a + (b - a) * t};
@@ -925,27 +925,27 @@ namespace q
       return R{w, unsafe}; // within R by the bound above
   }
 
-  // common_inside: the "hull" type able to hold every value of L and R exactly:
+  // common_num: the "hull" type able to hold every value of L and R exactly:
   // interval hull + notch gcd (grid `hull`), under the policy both share, as for arithmetic results (result_flags).
   // Backs the std::common_type specialization.
   namespace detail
   {
-    template <insidable Lhs, insidable Rhs>
-    struct common_inside
+    template <num_like Lhs, num_like Rhs>
+    struct common_num
     {
       using type = id<key{hull(grid_of<Lhs>, grid_of<Rhs>), result_flags<Lhs, Rhs>}>;
     };
 
     // Same type stays itself (policy included), mirroring std::common_type<T, T>.
-    template <insidable Same>
-    struct common_inside<Same, Same>
+    template <num_like Same>
+    struct common_num<Same, Same>
     {
       using type = Same;
     };
   } // namespace detail
 
-  template <insidable Lhs, insidable Rhs>
-  using common_inside_t = typename detail::common_inside<Lhs, Rhs>::type;
+  template <num_like Lhs, num_like Rhs>
+  using common_num_t = typename detail::common_num<Lhs, Rhs>::type;
 
   // std-vocabulary helpers: ADL-found `min` / `max` / `midpoint` for generic code.
   // min/max mirror std;
@@ -957,7 +957,7 @@ namespace q
     // The type of min(a, b) or max(a, b): the hull's lattice over the values the result can take,
     // [min(lowers), min(uppers)] or [max(lowers), max(uppers)].
     // One type stays itself, as for the common type.
-    template <insidable Lhs, insidable Rhs, bool Max>
+    template <num_like Lhs, num_like Rhs, bool Max>
     consteval grid extreme_grid()
     {
       grid        h{hull(grid_of<Lhs>, grid_of<Rhs>)};
@@ -971,12 +971,12 @@ namespace q
         return grid{h.Lower};
       return h;
     }
-    template <insidable Lhs, insidable Rhs, bool Max>
+    template <num_like Lhs, num_like Rhs, bool Max>
     struct extreme_type
     {
       using type = id<key{extreme_grid<Lhs, Rhs, Max>(), result_flags<Lhs, Rhs>}>;
     };
-    template <insidable Same, bool Max>
+    template <num_like Same, bool Max>
     struct extreme_type<Same, Same, Max>
     {
       using type = Same;
@@ -986,7 +986,7 @@ namespace q
     // the winner always fits, so it is stored without a run-time check (a tie keeps a).
     // An operand whose range never reaches the other's is decided at compile time
     // (its store into R would be ill-formed: the ranges are disjoint).
-    template <bool Max, insidable Lhs, insidable Rhs>
+    template <bool Max, num_like Lhs, num_like Rhs>
     constexpr auto extreme(Lhs a, Rhs b) -> typename extreme_type<Lhs, Rhs, Max>::type
     {
       using R = typename extreme_type<Lhs, Rhs, Max>::type;
@@ -1002,19 +1002,19 @@ namespace q
     }
   } // namespace detail
 
-  template <insidable Lhs, insidable Rhs>
+  template <num_like Lhs, num_like Rhs>
   [[nodiscard]] constexpr auto min(Lhs a, Rhs b)
   {
     return detail::extreme<false>(a, b);
   }
-  template <insidable Lhs, insidable Rhs>
+  template <num_like Lhs, num_like Rhs>
   [[nodiscard]] constexpr auto max(Lhs a, Rhs b)
   {
     return detail::extreme<true>(a, b);
   }
 
   // The exact average, on the refined sum grid.
-  template <insidable Lhs, insidable Rhs>
+  template <num_like Lhs, num_like Rhs>
   [[nodiscard]] constexpr auto midpoint(Lhs a, Rhs b)
   {
     return (a + b) * 0.5_q;
@@ -1032,7 +1032,7 @@ namespace q
   {
     // Other types whose results chain the same way (units.hpp: quantity).
     template <class T>
-    inline constexpr bool lift_operand_v = insidable<T>;
+    inline constexpr bool lift_operand_v = num_like<T>;
 
     // An expected operand, or a std::cw<V> on exactly one side, which is its point (id/detail/constant.hpp):
     // x * std::cw<N>, std::cw<v> * si::metre, e * std::cw<2> with e an expected.
@@ -1095,11 +1095,11 @@ namespace q
   "`1_q`, `0.5_q`, `std::cw<n>` for a computed integer, or `id<\"[lo..hi]\">::try_make(n)` " \
   "for a run-time value with a known range"
 #define LIBQ_NO_SCALAR(op)                                  \
-  template <insidable B, detail::builtin_arithmetic A>      \
+  template <num_like B, detail::builtin_arithmetic A>       \
   void operator op(B const&, A) = delete (LIBQ_SCALAR_MSG); \
-  template <detail::builtin_arithmetic A, insidable B>      \
+  template <detail::builtin_arithmetic A, num_like B>       \
   void operator op(A, B const&) = delete (LIBQ_SCALAR_MSG); \
-  template <insidable B, detail::builtin_arithmetic A>      \
+  template <num_like B, detail::builtin_arithmetic A>       \
   void operator op##=(B&, A) = delete (LIBQ_SCALAR_MSG);
 
   LIBQ_NO_SCALAR(+)
@@ -1120,10 +1120,10 @@ namespace q
   "libq: x op= n stores the result back into x, which the grids cannot prove for a builtin integer - " \
   "use a clamp or wrap type, report with x.on_error(ec) op= n (or a hook, x.on_error(f)), or opt out with unsafe"
 #define LIBQ_INTEGER_STEP(op)                                                                    \
-  template <insidable B, detail::builtin_arithmetic A>                                           \
+  template <num_like B, detail::builtin_arithmetic A>                                            \
     requires detail::step_integer<A>                                                             \
   void operator op(B&, A) = delete (LIBQ_STEP_MSG);                                              \
-  template <insidable B, detail::builtin_arithmetic A>                                           \
+  template <num_like B, detail::builtin_arithmetic A>                                            \
     requires detail::step_integer<A> && requires(B& b, const detail::lifted_t<A>& v) { b op v; } \
   constexpr B& operator op(B& b, A a)                                                            \
   {                                                                                              \
@@ -1144,13 +1144,13 @@ namespace q
   "an inside takes no builtin integer operator: read the value into the builtin type first (int n = " \
   "x; or x.to<T>()), or keep the arithmetic on insides"
 #define LIBQ_NO_BUILTIN(op)                                         \
-  template <insidable B, class A>                                   \
-    requires detail::builtin_arithmetic<A> || insidable<A>          \
+  template <num_like B, class A>                                    \
+    requires detail::builtin_arithmetic<A> || num_like<A>           \
   void operator op(B const&, A const&) = delete (LIBQ_BUILTIN_MSG); \
-  template <detail::builtin_arithmetic A, insidable B>              \
+  template <detail::builtin_arithmetic A, num_like B>               \
   void operator op(A, B const&) = delete (LIBQ_BUILTIN_MSG);
-#define LIBQ_NO_BUILTIN_ASSIGN(op)                     \
-  template <detail::builtin_arithmetic A, insidable B> \
+#define LIBQ_NO_BUILTIN_ASSIGN(op)                    \
+  template <detail::builtin_arithmetic A, num_like B> \
   void operator op(A&, B const&) = delete (LIBQ_BUILTIN_MSG);
 
   LIBQ_NO_BUILTIN(&)
@@ -1168,7 +1168,7 @@ namespace q
   LIBQ_NO_BUILTIN_ASSIGN(^=)
   LIBQ_NO_BUILTIN_ASSIGN(<<=)
   LIBQ_NO_BUILTIN_ASSIGN(>>=)
-  template <insidable B>
+  template <num_like B>
   void operator~(const B&) = delete (LIBQ_BUILTIN_MSG);
 #undef LIBQ_NO_BUILTIN
 #undef LIBQ_NO_BUILTIN_ASSIGN
@@ -1179,9 +1179,9 @@ namespace q
   // Deleted, with the spelling that keeps the grid;
   // so are the compound assignments (id/detail/core.hpp, policy_ref.hpp).
 #define LIBQ_NO_RATIONAL(op)                                         \
-  template <insidable B, std::same_as<detail::rational> Q>           \
+  template <num_like B, std::same_as<detail::rational> Q>            \
   void operator op(B const&, Q const&) = delete (LIBQ_WHY_rational); \
-  template <std::same_as<detail::rational> Q, insidable B>           \
+  template <std::same_as<detail::rational> Q, num_like B>            \
   void operator op(Q const&, B const&) = delete (LIBQ_WHY_rational);
 
   LIBQ_NO_RATIONAL(+)
@@ -1193,10 +1193,10 @@ namespace q
 
 } // namespace q
 
-// std::common_type is the grid hull (q::common_inside_t above),
+// std::common_type is the grid hull (q::common_num_t above),
 // so mixed-grid insides work in generic code (std::max over two grids, ranges).
 template <q::key K1, q::key K2>
-  requires(q::detail::inside_key<K1> && q::detail::inside_key<K2>)
-struct std::common_type<q::id<K1>, q::id<K2>> : q::detail::common_inside<q::id<K1>, q::id<K2>> {};
+  requires(q::detail::num_key<K1> && q::detail::num_key<K2>)
+struct std::common_type<q::id<K1>, q::id<K2>> : q::detail::common_num<q::id<K1>, q::id<K2>> {};
 
 #endif // LIBQ_ID_ARITHMETIC_HPP

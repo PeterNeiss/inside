@@ -267,7 +267,7 @@ experience](#implementation-experience) lists them). Dimensions, units, kinds,
 origins and references are structural values; the names a program writes
 (`si::metre`, `isq::height`, `si::absolute_zero`) are empty tag objects
 (`unit_t`, `kind_t`, `origin_t`) whose type carries the value. `grid_number`,
-`policy_flag`, `checked`, `call_policy`, `policy_ref` and `insidable` are the
+`policy_flag`, `checked`, `call_policy`, `policy_ref` and `num_like` are the
 number paper's.
 
 ```cpp
@@ -332,7 +332,7 @@ namespace std::units {
     template<unit_value V> constexpr reference(unit_t<V>);    // the unit, of the kind it measures
   };
 
-  template<reference R, insidable Rep>
+  template<reference R, num_like Rep>
   class quantity {
   public:
     using rep = Rep;
@@ -346,11 +346,11 @@ namespace std::units {
     template<class V, class U, class Pol> constexpr quantity(V&& number, U unit, Pol p);  // p: a flag or a
                                                                                           // call_policy
     template<class Q2, class Pol> constexpr quantity(const Q2& q, Pol p);  // q a quantity, converted exactly
-    template<reference R2, insidable V2>                      // R2's kind converts to R's, by an exact factor
+    template<reference R2, num_like V2>                      // R2's kind converts to R's, by an exact factor
       constexpr explicit(!convertible_to<rescaled_t<R2, R, V2>, Rep>) quantity(const quantity<R2, V2>& q);
     template<unit_value U> constexpr auto in(unit_t<U>) const;               // Rep's grid rescaled; same raw
     template<unit_value U> constexpr auto numerical_value_in(unit_t<U>) const;  // the number in unit U
-    template<insidable T>                                     // dimension one, an exact factor to one
+    template<num_like T>                                     // dimension one, an exact factor to one
       constexpr explicit(!convertible_to<rescaled_t<R, one, Rep>, T>) operator T() const;
     template<class T, policy_flag Round = checked>
       constexpr auto to() const;                              // dimension one: T, or expected<T, error>
@@ -369,16 +369,16 @@ namespace std::units {
   };
   template<class Q, class Ref> struct quantity_policy_ref;    // the number paper's policy_ref on Q's number;
                                                               // its stores take quantities
-  template<reference From, reference To, insidable V>         // V's number in To's unit: its grid rescaled
+  template<reference From, reference To, num_like V>         // V's number in To's unit: its grid rescaled
     using rescaled_t = typename decltype(declval<const quantity<From, V>&>().template in<To.U>())::rep;
 
   // quantity + - % <=> == quantity, min, max, midpoint: in the common unit
-  // quantity * / quantity, insidable * unit_t, insidable / unit_t, quantity * unit_t: units and kinds multiply
-  // quantity * / insidable: the number scales; pi * quantity, quantity / pi; pow<N>(q)
+  // quantity * / quantity, num_like * unit_t, num_like / unit_t, quantity * unit_t: units and kinds multiply
+  // quantity * / num_like: the number scales; pi * quantity, quantity / pi; pow<N>(q)
   template<auto Kind, reference R, class V> constexpr auto kind_cast(const quantity<R, V>&);  // a named kind
-  template<insidable Rep2, reference R, class V>
+  template<num_like Rep2, reference R, class V>
     constexpr auto value_cast(const quantity<R, V>&);         // quantity<R, Rep2>, or expected of it
-  template<auto U, insidable Rep2, reference R, class V>
+  template<auto U, num_like Rep2, reference R, class V>
     constexpr auto value_cast(const quantity<R, V>&);         // in unit U (an exact factor), on Rep2
   template<class Q, reference R, class V>
     constexpr auto value_cast(const quantity<R, V>&);         // Q, or expected<Q, error>
@@ -397,7 +397,7 @@ namespace std::units {
     constexpr auto origin;                                    // an origin_t: absolute (a kind or a dimension),
                                                               // or at a point of another:
                                                               // si::absolute_zero + 273.15_q * si::kelvin
-  template<reference R, origin_ref O, insidable Rep>
+  template<reference R, origin_ref O, num_like Rep>
   class quantity_point {
   public:
     constexpr explicit quantity_point(const quantity<R, Rep>&);
@@ -409,8 +409,8 @@ namespace std::units {
     template<unit_value U> constexpr auto point_in(unit_t<U>) const;  // from U's origin
     // += and -= a quantity: a store by Rep's policy
   };
-  template<auto U, insidable V> constexpr auto point(const V&);  // a point from U's origin
-  template<auto U, insidable V> constexpr auto delta(const V&);  // a difference in U
+  template<auto U, num_like V> constexpr auto point(const V&);  // a point from U's origin
+  template<auto U, num_like V> constexpr auto delta(const V&);  // a difference in U
   // point ± quantity: a point; point − point: a quantity; origin + quantity: a point;
   // value_cast<Rep2>(p), value_cast<U, Rep2>(p): as for quantities
 

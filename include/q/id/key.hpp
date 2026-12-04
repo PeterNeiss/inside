@@ -188,7 +188,7 @@ namespace q
     concept origin_key = !key_spec<K>.Origin.empty();
     // A key without a unit names an inside.
     template <key K>
-    concept inside_key = key_spec<K>.Unit.empty();
+    concept num_key = key_spec<K>.Unit.empty();
 
     // Where a key's text stopped making sense, and what it expected there (read by the reader where the type is
     // formed).

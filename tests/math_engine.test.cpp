@@ -1049,7 +1049,7 @@ TEST(MathAdaptiveTest, dd_tier_agrees_with_the_integer_path) {
 namespace {
 namespace ddk = q::math::detail::dd;
 
-template <insidable In, typename Core, typename F>
+template <num_like In, typename Core, typename F>
 double dd_worst_ratio(F kernel) {
     const long long count = static_cast<long long>(grid_of<In>.step_count());
     double          worst = 0;
@@ -1103,7 +1103,7 @@ TEST(MathAdaptiveTest, dd_kernels_stay_far_inside_their_bound) {
 // within the kernel's proved bound, for inputs read exactly (doubles) and
 // within 2^-100 (a notch of 1/3, its rounding added at slope 1·|v|).
 namespace {
-template <insidable In, typename Core, typename F>
+template <num_like In, typename Core, typename F>
 double lean_worst_ratio(F kernel) {
     const long long count = static_cast<long long>(grid_of<In>.step_count());
     double          worst = 0;
@@ -1250,7 +1250,7 @@ TEST(MathAdaptiveTest, lean_dd_kernels_decide_double_fine_outputs) {
 namespace {
 namespace fpk = q::math::detail::fp;
 
-template <insidable In, typename Core, typename F>
+template <num_like In, typename Core, typename F>
 double fp_worst_ratio(F kernel) {
     const long long count = static_cast<long long>(grid_of<In>.step_count());
     double          worst = 0;

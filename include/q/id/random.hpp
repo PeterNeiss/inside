@@ -83,7 +83,7 @@ namespace q
     }
   } // namespace detail
 
-  template <insidable B, std::uniform_random_bit_generator G>
+  template <num_like B, std::uniform_random_bit_generator G>
   [[nodiscard]] B uniform(G& g)
   {
     static_assert(detail::notched<B> || detail::point_grid<B>,

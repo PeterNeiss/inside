@@ -22,7 +22,7 @@ namespace q
     // The shared assignment dispatch: src stored into dst under the policy and the action.
     // It backs policy_ref (dst is the wrapped inside) and policy_buffer (dst is a fresh target),
     // so the store logic lives in one place.
-    template <insidable Dst, numeric C, typename P, typename A>
+    template <num_like Dst, numeric C, typename P, typename A>
     constexpr Dst& dispatch_assign(Dst& dst, const C& src, P& policy, A& action)
     {
       return assignment<Dst, C>::assign(dst, src, policy, action);
@@ -30,7 +30,7 @@ namespace q
 
     // The same into a fresh Target, the value read-out of policy_ref and policy_buffer.
     // A failed store (error&, on_error) leaves it at its default value (0, or Lower), not garbage.
-    template <insidable Target, numeric C, typename P, typename A>
+    template <num_like Target, numeric C, typename P, typename A>
     constexpr Target dispatch_new(const C& src, P& policy, A& action)
     {
       Target r{};
@@ -45,7 +45,7 @@ namespace q
     // with policy_ref's constrained conversion, so it stays SFINAE-friendly.
     // A proxy store of a C into B is proven by the grids under the proxy's flags, or has a channel:
     // an error& policy or an on_error hook.
-    template <insidable B, typename C, typename P, typename A>
+    template <num_like B, typename C, typename P, typename A>
     inline constexpr bool proxy_store_ok =
       store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_errc<P> || error_action<A>;
 
@@ -79,7 +79,7 @@ namespace q
     // so a store that would fail is a compile error;
     // at run time it is stored again with the proxy's hooks, which fire (an on_clamp hears its overshoot).
     // A run-time value does not compile: it needs a report channel (on_error(ec) or an on_error hook).
-    template <insidable B, policy_flag F>
+    template <num_like B, policy_flag F>
     struct constant_value
     {
       bool        Floating = false;
@@ -87,13 +87,13 @@ namespace q
       rational    Exact{};       // an integer or a rational
 
       template <std::floating_point X>
-        requires inside_assignable<with_flags_t<B, F>, X, F>
+        requires num_assignable<with_flags_t<B, F>, X, F>
       consteval constant_value(X x) : Floating{true}, Float{x}
       {
         trial(x);
       }
       template <class X>
-        requires(std::integral<X> || std::same_as<X, rational>) && inside_assignable<with_flags_t<B, F>, X, F>
+        requires(std::integral<X> || std::same_as<X, rational>) && num_assignable<with_flags_t<B, F>, X, F>
       consteval constant_value(const X& x) : Exact{x}
       {
         trial(x);
@@ -114,22 +114,22 @@ namespace q
       }
     };
 
-    template <insidable B, typename P, typename A = no_action>
+    template <num_like B, typename P, typename A = no_action>
     struct policy_buffer
     {
       B                       Owned;
       P                       Policy;
       [[no_unique_address]] A Action;
 
-      template <insidable Target>
-        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
+      template <num_like Target>
+        requires num_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
       constexpr operator Target()
       {
         return dispatch_new<Target>(Owned, Policy, Action);
       }
     };
 
-    template <insidable B, typename P, typename A = no_action>
+    template <num_like B, typename P, typename A = no_action>
     struct policy_ref
     {
       B& Ref;
@@ -151,7 +151,7 @@ namespace q
       {
         return c.visit([&](const auto& v) -> B& { return dispatch_assign(Ref, v, Policy, Action); });
       }
-      template <insidable C>
+      template <num_like C>
         requires(!proxy_store_ok<B, C, P, A>)
       B& operator=(const C&) = delete (LIBQ_WHY_proxy_unproven);
 
@@ -159,8 +159,8 @@ namespace q
       // under the target's own policy (range) plus this ref's flags (notch, rounding), merged by uses_flag.
       // So `Target t = (a * b).with<round_toward_zero>();` and `return (a * b).with<round_toward_zero>();` compile.
       // Constrained, so the proxy stays SFINAE-friendly (no over-broad convertibility).
-      template <insidable Target>
-        requires inside_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
+      template <num_like Target>
+        requires num_assignable<Target, B, policy_of<Target> | policy_of<P>> && proxy_store_ok<Target, B, P, A>
       constexpr operator Target()
       {
         return dispatch_new<Target>(Ref, Policy, Action);
@@ -176,10 +176,10 @@ namespace q
     private:
       // The value an op's result holds (an expected's value type) assigns back.
       template <typename R>
-      static constexpr bool stores_back = inside_assignable<B, detail::unwrap_t<R>, policy_of<B> | policy_of<P>>
+      static constexpr bool stores_back = num_assignable<B, detail::unwrap_t<R>, policy_of<B> | policy_of<P>>
                                        && proxy_store_ok<B, detail::unwrap_t<R>, P, A>;
       // A divisor whose grid holds 0 needs a channel for the zero, or unsafe.
-      template <insidable C>
+      template <num_like C>
       static constexpr bool divisor_ok = reports_into_errc<P> || error_action<A>
                                       || !is_checked(policy_of<B> | plain_t<P>::Flags | policy_of<C>)
                                       || !grid_of<C>.representable(grid_number{0});
@@ -192,10 +192,10 @@ namespace q
       // Each is constrained on the free op it calls and on storing the result back under this policy,
       // so a requires probe sees what compiles: a 1/16 sum does not store into an integer grid without snap.
       // Zero: a divisor whose zero is reported (on_error, unless unsafe appears) and leaves Ref unchanged,
-      // as inside::operator/= does: div and mod under unsafe skip their own check, so dividing here would divide by
+      // as id::operator/= does: div and mod under unsafe skip their own check, so dividing here would divide by
       // zero.
 #define LIBQ_REF_COMPOUND(op, fn, Zero)                                                                       \
-  template <insidable C>                                                                                       \
+  template <num_like C>                                                                                       \
     requires stores_back<decltype(fn(std::declval<const B&>(), std::declval<const C&>(), std::declval<P&>()))> \
           && (!Zero || divisor_ok<C>)                                                                          \
   constexpr B& operator op##=(const C& rhs)                                                                    \

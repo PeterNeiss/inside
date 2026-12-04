@@ -224,7 +224,7 @@ namespace q::math::detail::engine
   // Output precision.
   // out_bits: fractional bits that resolve Out's notch (2^-out_bits ≤ notch/2).
   // mag_bits: integer bits of Out's largest value.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr int out_bits = []
   {
     if constexpr (!notched<Out>)
@@ -237,7 +237,7 @@ namespace q::math::detail::engine
     }
   }();
 
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr int mag_bits = std::max(grid_magnitude_bits<Out>, 0);
 
   // approx: a core's result, the true value lies in [(Value − Error)·2^-Scale, (Value + Error)·2^-Scale].
@@ -278,14 +278,14 @@ namespace q::math::detail::engine
 
   // decide: the slot offset of an approx on Out's grid under Out's rounding mode,
   // when both ends of its error interval round to the same slot.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr round_mode out_rounding = rounding_of(policy_of<Out>);
 
   // Limbs for the exact value Y/2^W of a K-limb approx, with room for the product with Out's notch in exact_index.
-  template <insidable Out, std::size_t K>
+  template <num_like Out, std::size_t K>
   inline constexpr std::size_t decide_limbs = K + 1 + exact_limbs<Out>;
 
-  template <insidable Out, std::size_t K>
+  template <num_like Out, std::size_t K>
   struct decision
   {
     bool                            Decided;
@@ -305,7 +305,7 @@ namespace q::math::detail::engine
   // The fast index: a notch p/q with p and q in 64 bits and a scale S ≥ 1.
   // value/notch = Y·q/(p·2^S): split Y·q = A·2^S + R, then A = B·p + r with one-limb divisions;
   // the rounding reads r and R exactly (see below).
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr bool notch_fits64 = []
   {
     static_assert(notched<Out>); // (decide and quick_slot: a notched Out's slots)
@@ -344,7 +344,7 @@ namespace q::math::detail::engine
   }
 
   // Out's slot offset of y·2^-S (S ≥ 1) rounded by M, as value-index rounding (the sign rules of rounded_div).
-  template <insidable Out, round_mode M, std::size_t K>
+  template <num_like Out, round_mode M, std::size_t K>
   constexpr wide_sint<K + 2> fast_index(const wide_sint<K>& y, int S) noexcept
   {
     // On limb arrays: |y|·q, the part above 2^S divided by p,
@@ -398,7 +398,7 @@ namespace q::math::detail::engine
   // Otherwise false, and decide asks fast_index at both ends.
   // (Its limb loops stay written out: on limb::mul_1 / shift_right / div_1, shared with fast_index,
   // the math_integer workload grows by about 10%.)
-  template <insidable Out, round_mode M, std::size_t K>
+  template <num_like Out, round_mode M, std::size_t K>
   constexpr bool decide_fast(const wide_sint<K>& y, std::uint64_t e, int S, wide_sint<K + 2>& index) noexcept
   {
     using J = wide_sint<K + 2>;
@@ -507,7 +507,7 @@ namespace q::math::detail::engine
     return true;
   }
 
-  template <insidable Out, std::size_t K>
+  template <num_like Out, std::size_t K>
   constexpr decision<Out, K> decide(const approx<K>& a) noexcept
   {
     constexpr round_mode M{out_rounding<Out>};
@@ -540,7 +540,7 @@ namespace q::math::detail::engine
 
   // decide_fast where it applies: the slot in K + 2 limbs, which store takes directly
   // (decide's index is sized for exact_index's worst case).
-  template <insidable Out, std::size_t K>
+  template <num_like Out, std::size_t K>
   constexpr bool quick_slot(const approx<K>& a, wide_sint<K + 2>& index) noexcept
   {
     if constexpr (notch_fits64<Out>)
@@ -551,7 +551,7 @@ namespace q::math::detail::engine
   }
 
   // The slot nearest the approx's midpoint under Out's rounding (the capped escalation's answer).
-  template <insidable Out, std::size_t K>
+  template <num_like Out, std::size_t K>
   constexpr auto nearest_index(const approx<K>& a) noexcept
   {
     using I = wide_sint<decide_limbs<Out, K>>;
@@ -564,14 +564,14 @@ namespace q::math::detail::engine
   // as any assignment. Policy is Out's, optionally with an error sink.
 
   // Whether slot offset i lies in Out's range.
-  template <insidable Out, typename I>
+  template <num_like Out, typename I>
   constexpr bool in_slots(const I& i) noexcept
   {
     constexpr I count{static_cast<I>(grid_of<Out>.step_count())};
     return !i.negative() && !(count < i);
   }
 
-  template <insidable Out, std::size_t K, typename P>
+  template <num_like Out, std::size_t K, typename P>
   constexpr Out store(const wide_sint<K>& index, P&& policy)
   {
     static_assert(integer_storage<Out>); // slots: a lattice
@@ -587,7 +587,7 @@ namespace q::math::detail::engine
       policy);
   }
 
-  template <insidable Out, std::size_t K>
+  template <num_like Out, std::size_t K>
   constexpr Out store(const wide_sint<K>& index)
   {
     return store<Out>(index, make_policy<policy_of<Out>>());
@@ -595,7 +595,7 @@ namespace q::math::detail::engine
 
   // An exact value through Out's policy
   // (an output without slots, or an exact result: rounding an exact value by the mode is correct rounding).
-  template <insidable Out, std::size_t K, typename P>
+  template <num_like Out, std::size_t K, typename P>
   constexpr Out store_exact(const wide_rational<K>& v, P&& policy)
   {
     // At least the exact paths' minimum width (try_rational's 64-bit bounds need it).
@@ -661,7 +661,7 @@ namespace q::math::detail::engine
 
   // Runs core at precision W, doubling it while the result is undecided, up to Cap:
   // on_slot(index) for a decided slot offset, else on_cap(the last approx).
-  template <insidable Out, int W, int Cap, typename Core, typename Slot, typename Capped>
+  template <num_like Out, int W, int Cap, typename Core, typename Slot, typename Capped>
   constexpr auto escalate(const Core& core, const Slot& on_slot, const Capped& on_cap)
   {
     const auto a{core.template run<W>()};
@@ -675,7 +675,7 @@ namespace q::math::detail::engine
       return escalate<Out, 2 * W, Cap>(core, on_slot, on_cap);
   }
 
-  template <insidable Out, int W0, typename Core, typename P>
+  template <num_like Out, int W0, typename Core, typename P>
   constexpr Out evaluate(const Core& core, P&& policy)
   {
     if constexpr (requires { core.exact(); })
@@ -724,7 +724,7 @@ namespace q::math::detail::engine
   inline constexpr int table_slots = LIBQ_MATH_INSTRUMENT ? 0 : 256;
 
   // A slot offset i of Out, or −1 when it falls outside Out's range.
-  template <insidable Out, typename I>
+  template <num_like Out, typename I>
   constexpr std::int64_t slot_in_range(const I& i)
   {
     return in_slots<Out>(i) ? static_cast<std::int64_t>(i) : std::int64_t{-1};
@@ -732,7 +732,7 @@ namespace q::math::detail::engine
 
   // Out's slot offset for core's result (escalating as evaluate does),
   // or −1 when it falls outside Out's range or needs the deep step (too costly per slot at compile time) or the guess.
-  template <insidable Out, int W0, typename Core>
+  template <num_like Out, int W0, typename Core>
   constexpr std::int64_t slot_of(const Core& core)
   {
     if constexpr (requires { core.exact(); })
@@ -744,17 +744,17 @@ namespace q::math::detail::engine
       [](const auto&) { return std::int64_t{-1}; });
   }
 
-  template <insidable In>
+  template <num_like In>
   inline constexpr bool table_input =
     !wide_valued<In> && notched<In> && grid_of<In>.step_count() < grid_int{table_slots};
 
   // Outputs whose raw a table can hold: an integer index or value.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr bool table_output = notched<Out> && !wide_valued<Out>;
 
   // The slot offset of an input value (0 … step count), modulo 2^64:
   // exact whatever the signs (an input straddling 2^63 has both).
-  template <insidable In>
+  template <num_like In>
   constexpr std::size_t offset_of(const In& x) noexcept
   {
     return static_cast<std::uint64_t>(value_index<std::int64_t>(x))
@@ -762,7 +762,7 @@ namespace q::math::detail::engine
   }
 
   // T's grid point at slot offset k (a notched, integer raw).
-  template <insidable T>
+  template <num_like T>
   constexpr T at_slot(std::uint64_t k) noexcept
   {
     return T::from_raw(raw_from_offset<T>(k), unsafe);
@@ -770,18 +770,18 @@ namespace q::math::detail::engine
 
   // Out's slot for In's slot I, or −1 past Out's range:
   // one constant expression per entry, so each has the compiler's whole evaluation budget.
-  template <insidable Out, insidable In, int W0, auto MakeCore, std::size_t I>
+  template <num_like Out, num_like In, int W0, auto MakeCore, std::size_t I>
   inline constexpr std::int64_t table_slot = slot_of<Out, W0>(MakeCore(at_slot<In>(I)));
 
   // Out's raw for slot offset I (a table output is an integer raw).
-  template <insidable Out>
+  template <num_like Out>
   constexpr raw_t<Out> table_raw(std::int64_t i) noexcept
   {
     return raw_from_offset<Out>(static_cast<std::uint64_t>(i));
   }
 
   // Out's raws for every In slot; Valid when all lie in Out's range. MakeCore builds the core from an In value.
-  template <insidable Out, insidable In, int W0, auto MakeCore>
+  template <num_like Out, num_like In, int W0, auto MakeCore>
   struct result_table
   {
     static constexpr std::size_t N = static_cast<std::size_t>(grid_of<In>.step_count()) + 1;
@@ -811,14 +811,14 @@ namespace q::math::detail::engine
     }(std::make_index_sequence<N>{});
   };
 
-  template <insidable Out, int W0, typename Core>
+  template <num_like Out, int W0, typename Core>
   constexpr Out evaluate(const Core& core)
   {
     return evaluate<Out, W0>(core, make_policy<policy_of<Out>>());
   }
 
   // The checked form: a result Out's policy reports (out of range without clamp) comes back as its error instead.
-  template <insidable Out, int W0, typename Core>
+  template <num_like Out, int W0, typename Core>
   constexpr std::expected<Out, error> evaluate_checked(const Core& core)
   {
     return try_store<Out, policy_of<Out>>([&](Out& out, auto&& policy) { out = evaluate<Out, W0>(core, policy); });

@@ -27,7 +27,7 @@ struct exact {
     constexpr exact(rational r) : V{detail::exact_of<limbs>(r)} {}
     template <std::integral T>
     constexpr exact(T i) : V{detail::exact_of<limbs>(i)} {}
-    template <insidable B>
+    template <num_like B>
         requires(detail::exact_limbs<B> < limbs)
     constexpr exact(const B& b) : V{wide{detail::exact_of(b)}} {}
 

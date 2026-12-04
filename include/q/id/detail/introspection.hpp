@@ -14,7 +14,7 @@
 #include <limits>
 
 // An inside's template parameters as values (grid_of<B>, policy_of<B>, lower_of<B>, notch_of<B>, …
-// and their 64-bit forms), the insidable and numeric concepts,
+// and their 64-bit forms), the num_like and numeric concepts,
 // and the plumbing every layer uses (plain_t, as_rational, raw_t).
 // The storage shapes build on it in id/detail/storage.hpp.
 namespace q
@@ -22,14 +22,14 @@ namespace q
   namespace detail
   {
     template <class>
-    inline constexpr bool is_inside_v = false;
+    inline constexpr bool is_num_v = false;
     template <key K>
-      requires(inside_key<K>)
-    inline constexpr bool is_inside_v<id<K>> = true;
+      requires(num_key<K>)
+    inline constexpr bool is_num_v<id<K>> = true;
   } // namespace detail
 
   template <typename B>
-  concept insidable = detail::is_inside_v<std::remove_cvref_t<B>>;
+  concept num_like = detail::is_num_v<std::remove_cvref_t<B>>;
 
   // The public introspection of an inside's template parameters.
   // Like std::numeric_limits they report what the grid is, used opaquely
@@ -48,7 +48,7 @@ namespace q
     inline constexpr key key_v = key_of_id<std::remove_cvref_t<T>>::value;
   } // namespace detail
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid grid_of = detail::key_grid<detail::key_v<B>>;
 
   namespace detail
@@ -56,7 +56,7 @@ namespace q
     template <typename T>
     inline constexpr policy_flag policy_of_impl = none;
     template <key K>
-      requires(inside_key<K>)
+      requires(num_key<K>)
     inline constexpr policy_flag policy_of_impl<id<K>> = key_policy<K>;
     template <policy_flag V>
     inline constexpr policy_flag policy_of_impl<flag<V>> = V;
@@ -70,7 +70,7 @@ namespace q
   namespace detail
   {
     // B's grid under the flags F: the type a store under one-shot flags is checked against.
-    template <insidable B, policy_flag F>
+    template <num_like B, policy_flag F>
     using with_flags_t = id<key{grid_of<B>, F}>;
     // B's policy without a cursor's mark: the policy its values and its results carry.
     template <class B>
@@ -79,7 +79,7 @@ namespace q
     // The policy of an arithmetic result (and of the common type): the one both operands share,
     // where a default-policy point (0_q, std::cw<0>) is neutral, so (a + 0_q) / 2_q rounds as a / 2_q does.
     // Different policies give the default. A cursor's marker never carries over.
-    template <insidable L, insidable R>
+    template <num_like L, num_like R>
     inline constexpr policy_flag result_flags = []
     {
       constexpr auto neutral = []<class B>(std::type_identity<B>)
@@ -97,36 +97,36 @@ namespace q
   template <typename T>
   inline constexpr interval interval_of = {0, 0};
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr interval interval_of<B> = grid_of<B>.interval();
 
   template <std::integral I>
   inline constexpr interval interval_of<I> = {std::numeric_limits<I>::lowest(), std::numeric_limits<I>::max()};
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_number lower_of = grid_of<B>.Lower;
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_number upper_of = grid_of<B>.Upper;
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_number notch_of = grid_of<B>.Notch;
 
   namespace detail
   {
     // B stores any value without a range failure: its policy is unchecked, clamps or wraps.
-    template <insidable B>
+    template <num_like B>
     inline constexpr bool stores_any_value = !is_checked(policy_of<B>) || has_any_flag(policy_of<B>, clamp | wrap);
 
     // The largest magnitude of B's values: max(|Lower|, |Upper|).
-    template <insidable B>
+    template <num_like B>
     inline constexpr grid_number abs_bound = abs(lower_of<B>) < abs(upper_of<B>) ? abs(upper_of<B>) : abs(lower_of<B>);
 
     // The same as 64-bit rationals, for the paths that work in 64 bits (the integer fast paths, the math engines).
     // A grid number past 64 bits fails the build here, never truncates.
-    template <insidable B>
+    template <num_like B>
     inline constexpr rational lower64 = to_rational(lower_of<B>);
-    template <insidable B>
+    template <num_like B>
     inline constexpr rational upper64 = to_rational(upper_of<B>);
-    template <insidable B>
+    template <num_like B>
     inline constexpr rational notch64 = to_rational(notch_of<B>);
 
     // B's notch as P/Q in the int64 the integer fast paths compute in (Q > 0), and Q's shift when Q = 2^QShift
@@ -138,7 +138,7 @@ namespace q
       int          QShift{-1};
       bool         Fits{false};
     };
-    template <insidable B>
+    template <num_like B>
     inline constexpr notch_int64_t notch_int64 = []
     {
       constexpr std::uint64_t p{notch64<B>.Num}, q{abs_den(notch64<B>.Den)};
@@ -149,7 +149,7 @@ namespace q
 
     // An inside or a plain number (integer, floating point, rational).
     template <typename N>
-    concept numeric = insidable<N> or plain_number<N>;
+    concept numeric = num_like<N> or plain_number<N>;
   } // namespace detail
 
   // The internal plumbing: storage shape, raw and value conversion, dispatch.
@@ -180,7 +180,7 @@ namespace q
     }
 
     // From the grid, not B::raw_type: the storage traits are read inside B's own definition, where B is incomplete.
-    template <insidable B>
+    template <num_like B>
     using raw_t = raw_for_t<grid_of<B>>;
   } // namespace detail
 } // namespace q

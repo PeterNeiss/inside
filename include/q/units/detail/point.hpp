@@ -42,7 +42,7 @@ namespace q
 
   // The key of a point of a quantity on R from origin O, its number Rep, for a type computed from them:
   // id<point_key<si::degree_Celsius, si::ice_point, id<"[-40..125]">>> is id<"[-40..125] [deg_C] @ice_point">.
-  template <reference R, origin_ref O, insidable Rep>
+  template <reference R, origin_ref O, num_like Rep>
   inline constexpr key point_key = detail::quantity_key_of<R, Rep, O, true>();
 
   namespace detail
@@ -62,7 +62,7 @@ namespace q
     template <grid_number C, class V>
     concept shift_forms = C == grid_number{0} || requires(const V& v) { v + detail::point_v<C>; };
 
-    template <grid_number C, insidable V>
+    template <grid_number C, num_like V>
     constexpr auto shift(const V& v)
     {
       if constexpr (C == grid_number{0})
@@ -217,14 +217,14 @@ namespace q
 
   // value_cast on a point: its quantity from the origin cast, the origin kept.
   // (The point of a cast quantity, or an expected one: the cast's error passed on.)
-  template <insidable Rep2, point_like P>
+  template <num_like Rep2, point_like P>
     requires requires(const typename P::quantity_type& q) { value_cast<Rep2>(q); }
   [[nodiscard]] constexpr auto value_cast(const P& p)
   {
     constexpr origin_ref O{P::origin};
     return detail::make_point<O>(value_cast<Rep2>(p.quantity_from_origin()));
   }
-  template <auto U, insidable Rep2, point_like P>
+  template <auto U, num_like Rep2, point_like P>
     requires requires(const typename P::quantity_type& q) { value_cast<U, Rep2>(q); }
   [[nodiscard]] constexpr auto value_cast(const P& p)
   {
@@ -233,14 +233,14 @@ namespace q
   }
 
   // point<si::degree_Celsius>(v): a point at the unit's default origin (the implicit zero for a unit without one).
-  template <auto U, insidable V>
+  template <auto U, num_like V>
   [[nodiscard]] constexpr auto point(const V& v)
   {
     return id<point_key<reference_of(U), detail::origin_of_unit(decltype(U)::value), V>>{
       detail::quantity_access::make<id<quantity_key<reference_of(U), V>>>(v)};
   }
   // delta<si::degree_Celsius>(v): a difference, a plain quantity.
-  template <auto U, insidable V>
+  template <auto U, num_like V>
   [[nodiscard]] constexpr auto delta(const V& v)
   {
     return v * U;

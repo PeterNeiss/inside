@@ -25,7 +25,7 @@ namespace q::math::detail::engine
 
   // A value of In is n/d with d dividing the notch's denominator and |n| < 2^magnitude·d: its bits, plus a sign.
   // A continuous grid takes its raw's: the 64-bit rational's, or a wide fraction's.
-  template <insidable In>
+  template <num_like In>
   inline constexpr int input_bits = []
   {
     if constexpr (fraction_storage<In>)
@@ -36,10 +36,10 @@ namespace q::math::detail::engine
       return grid_magnitude_bits<In> + grid_bits(grid_denominator(notch_of<In>)) + 2;
   }();
 
-  template <insidable In>
+  template <num_like In>
   inline constexpr std::size_t input_limbs = limbs_for_bits(input_bits<In>);
 
-  template <insidable In>
+  template <num_like In>
   constexpr wide_rational<input_limbs<In>> exact_input(const In& x)
   {
     using I = wide_sint<input_limbs<In>>;
@@ -56,7 +56,7 @@ namespace q::math::detail::engine
   }
 
   // |x| < 2^in_mag for every value of In.
-  template <insidable In>
+  template <num_like In>
   inline constexpr int in_mag = std::max(grid_magnitude_bits<In>, 1);
 
   // Bits of an exact input's numerator or denominator.
@@ -64,11 +64,11 @@ namespace q::math::detail::engine
   inline constexpr int fraction_bits = 64 * static_cast<int>(E);
 
   // Result magnitude bound: values of Out lie below 2^out_kmax.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr int out_kmax = mag_bits<Out> + 1;
 
   // The start precision for Out: its notch's bits plus guard bits.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr int start_bits = std::max(out_bits<Out> + 8, 16);
 
   // Exact-value helpers at a compile-time scale S.
@@ -639,7 +639,7 @@ namespace q::math::detail::engine
   // PL is sized from Out: a larger exact power lies past Out's range or off its notch,
   // where the policy takes it as any value. At least pow_limbs (2048 bits).
   inline constexpr std::size_t pow_limbs = 32;
-  template <insidable Out, int KMax>
+  template <num_like Out, int KMax>
   inline constexpr std::size_t pow_exact_limbs =
     std::max(pow_limbs, limbs_for_bits(KMax + 2 * bit_width_of(den_bound(grid_of<Out>)) + 16));
 
@@ -816,7 +816,7 @@ namespace q::math::detail::engine
   }
 
   // An In endpoint as an exact input.
-  template <insidable In>
+  template <num_like In>
   constexpr wide_rational<input_limbs<In>> grid_input(const grid_number& r)
   {
     return exact_of<input_limbs<In>>(r);
@@ -833,29 +833,29 @@ namespace q::math::detail::engine
     return grid_int{M} < c ? M : static_cast<std::int64_t>(c);
   }
 
-  template <insidable In>
+  template <num_like In>
   inline constexpr std::int64_t max_abs_int = ceil_abs(abs_bound<In>);
 
   // Policy of a deduced output: the input's (no cursor), rounding to nearest unless the input names a mode.
-  template <insidable In>
+  template <num_like In>
   inline constexpr policy_flag result_policy = with_default_rounding(q::detail::value_policy<In>);
 
   // A deduced output on notch N.
-  template <insidable In, grid_number N, grid_number Lo, grid_number Hi>
+  template <num_like In, grid_number N, grid_number Lo, grid_number Hi>
   using result_grid_t = id<key{grid{{Lo, Hi}, N}, result_policy<In>}>;
 
   // The bound of Core's result at In's lower or upper end, on notch N.
-  template <insidable In, grid_number N, typename Core, bool AtUpper, bool Up>
+  template <num_like In, grid_number N, typename Core, bool AtUpper, bool Up>
   inline constexpr grid_number bound_at =
     lattice_bound<N, Up>(Core{grid_input<In>(AtUpper ? upper_of<In> : lower_of<In>)});
 
-  template <insidable In, grid_number N, typename Core>
+  template <num_like In, grid_number N, typename Core>
   using increasing_t = result_grid_t<In, N, bound_at<In, N, Core, false, false>, bound_at<In, N, Core, true, true>>;
-  template <insidable In, grid_number N, typename Core>
+  template <num_like In, grid_number N, typename Core>
   using decreasing_t = result_grid_t<In, N, bound_at<In, N, Core, true, false>, bound_at<In, N, Core, false, true>>;
 
   // Bits of the larger of |b| and 1/|b| over In (b > 0), for pow's growth.
-  template <insidable In>
+  template <num_like In>
   inline constexpr int log2_span = []
   {
     const std::int64_t m{std::max(ceil_abs(upper_of<In>), ceil_abs(grid_number{1} / lower_of<In>))};
@@ -865,9 +865,9 @@ namespace q::math::detail::engine
   // The inputs over which a deduced output exists (entry.hpp's range_bounded):
   // |x| ≤ 4096 for exp, exp2, sinh and cosh; b > 0 and |e|·log2_span(b) ≤ 2^16 for pow;
   // |x|·bit_width(Base) below 2^31 for pow_base.
-  template <insidable In>
+  template <num_like In>
   inline constexpr bool exp_bounded = max_abs_int<In> <= 4096;
-  template <insidable InB, insidable InE>
+  template <num_like InB, num_like InE>
   inline constexpr bool pow_bounded = []
   {
     if constexpr (!(lower_of<InB> > 0))
@@ -875,11 +875,11 @@ namespace q::math::detail::engine
     else
       return max_abs_int<InE> * log2_span<InB> <= (1 << 16);
   }();
-  template <auto Base, insidable In>
+  template <auto Base, num_like In>
   inline constexpr bool pow_base_bounded = max_abs_int<In> <= (std::numeric_limits<int>::max() - 2) / base_bits<Base>;
 
   // Growth bounds for the deduction: |result| < 2^kmax over In.
-  template <insidable In>
+  template <num_like In>
   inline constexpr int exp_kmax = []
   {
     static_assert(exp_bounded<In>,
@@ -887,7 +887,7 @@ namespace q::math::detail::engine
                   "name the output: f<C>(x)");
     return static_cast<int>(max_abs_int<In> * 3 / 2) + 2;
   }();
-  template <insidable InB, insidable InE>
+  template <num_like InB, num_like InE>
   inline constexpr int pow_kmax = []
   {
     static_assert(pow_bounded<InB, InE>,
@@ -900,7 +900,7 @@ namespace q::math::detail::engine
   // past which the core returns a stand-in that every policy but wrap treats alike.
   // A wrap Out folds the true value back, so the bound must cover the result over the whole input:
   // Grow::bits, read only then (it may not exist for inputs that other outputs take, such as a base reaching 0).
-  template <insidable Out, typename Grow>
+  template <num_like Out, typename Grow>
   inline constexpr int grow_kmax = []
   {
     if constexpr (has_flag(policy_of<Out>, wrap))
@@ -908,12 +908,12 @@ namespace q::math::detail::engine
     else
       return out_kmax<Out>;
   }();
-  template <insidable In>
+  template <num_like In>
   struct exp_grow
   {
     static constexpr int bits = exp_kmax<In>;
   };
-  template <insidable InB, insidable InE>
+  template <num_like InB, num_like InE>
   struct pow_grow
   {
     // A base reaching 0 grows only through a negative exponent.
@@ -934,7 +934,7 @@ namespace q::math::detail::engine
       }
     }();
   };
-  template <insidable In, auto Base>
+  template <num_like In, auto Base>
   struct pow_base_grow
   {
     static_assert(max_abs_int<In> * base_bits<Base> <= 1 << 16,
@@ -942,21 +942,21 @@ namespace q::math::detail::engine
                   "2^65536");
     static constexpr int bits = static_cast<int>(max_abs_int<In>) * base_bits<Base> + 2;
   };
-  template <insidable Out, insidable In>
+  template <num_like Out, num_like In>
   inline constexpr int exp_out_kmax = grow_kmax<Out, exp_grow<In>>;
-  template <insidable Out, insidable InB, insidable InE>
+  template <num_like Out, num_like InB, num_like InE>
   inline constexpr int pow_out_kmax = grow_kmax<Out, pow_grow<InB, InE>>;
-  template <insidable Out, insidable In, auto Base>
+  template <num_like Out, num_like In, auto Base>
   inline constexpr int pow_base_out_kmax = grow_kmax<Out, pow_base_grow<In, Base>>;
 
   // Bits of x² + y² as one fraction: each square doubles its input's bits,
   // and the sum over two denominators adds them.
-  template <insidable InX, insidable InY>
+  template <num_like InX, num_like InY>
   inline constexpr int hypot_bits = 2 * (input_bits<InX> + input_bits<InY>) + 2;
 
   // gcd of two value units (0 when either is continuous), for two-input outputs:
   // the notches, or finer where a lattice does not pass through 0. Every value of both inputs is a multiple of it.
-  template <insidable A, insidable B>
+  template <num_like A, num_like B>
   inline constexpr grid_number gcd_notch =
     !notched<A> || !notched<B> ? grid_number{0} : gcd(grid_of<A>.value_unit(), grid_of<B>.value_unit());
 } // namespace q::math::detail::engine

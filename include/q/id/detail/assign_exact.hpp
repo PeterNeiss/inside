@@ -20,7 +20,7 @@ namespace q::detail
   // an action, a clamp or wrap bit, or the default report under checked.
   // When not (typically unsafe and no action), assign skips its run-time range branch,
   // which lets the autovectorizer in.
-  template <insidable L, typename P, typename A>
+  template <num_like L, typename P, typename A>
   inline constexpr bool needs_runtime_range_check =
     clamp_action<plain_t<A>> || wrap_action<plain_t<A>> || error_action<plain_t<A>>
     || range_handled(policy_of<L> | plain_t<P>::Flags);
@@ -29,7 +29,7 @@ namespace q::detail
   // clamp or wrap actions, then clamp or wrap policy bits, then an on_error action, then range_fail.
   // The callers say how clamp and wrap store; Wrappable is false on the fractional path (no wrap action branch).
   // True when a handler resolved the write.
-  template <bool Wrappable, insidable L, typename P, typename A, typename DoClamp, typename DoWrap>
+  template <bool Wrappable, num_like L, typename P, typename A, typename DoClamp, typename DoWrap>
   constexpr bool dispatch_out_of_range(L& lhs, P&& policy, A&& action, DoClamp do_clamp, DoWrap do_wrap)
   {
     using PA = plain_t<A>;
@@ -91,7 +91,7 @@ namespace q::detail
   template <typename R>
   constexpr grid overshoot_source_grid()
   {
-    if constexpr (insidable<R>)
+    if constexpr (num_like<R>)
       return grid_of<R>;
     else if constexpr (std::integral<R>)
       return grid{grid_number{std::numeric_limits<R>::min()}, grid_number{std::numeric_limits<R>::max()}};
@@ -113,20 +113,20 @@ namespace q::detail
   }
 
   // L's limits as a two-point grid {Lower, Upper} (a point L: the point).
-  template <insidable L>
+  template <num_like L>
   inline constexpr grid limits_grid{lower_of<L> == upper_of<L>
                                       ? grid{lower_of<L>}
                                       : grid{interval{lower_of<L>, upper_of<L>}, upper_of<L> - lower_of<L>}};
-  template <insidable L, typename R>
+  template <num_like L, typename R>
   constexpr grid clamp_overshoot_grid()
   {
     return overshoot_source_grid<R>() - limits_grid<L>;
   }
-  template <insidable L, typename R>
+  template <num_like L, typename R>
   using clamp_overshoot_t = q::id<q::key{clamp_overshoot_grid<L, R>()}>;
 
   // An exact value of Result's grid as Result, for any storage.
-  template <insidable Result, std::size_t K>
+  template <num_like Result, std::size_t K>
   constexpr Result exact_value_result(const wide_rational<K>& v) noexcept
   {
     if constexpr (fraction_storage<Result>)
@@ -140,13 +140,13 @@ namespace q::detail
   }
 
   // The overshoot from its exact value (the source minus the limit).
-  template <insidable L, typename R, std::size_t K>
+  template <num_like L, typename R, std::size_t K>
   constexpr auto make_clamp_overshoot(const wide_rational<K>& over)
   {
     return exact_value_result<clamp_overshoot_t<L, R>>(over);
   }
   // The overshoot of ±∞: the grid's end of that sign.
-  template <insidable L, typename R>
+  template <num_like L, typename R>
   constexpr auto infinite_clamp_overshoot(bool negative)
   {
     using T = clamp_overshoot_t<L, R>;
@@ -159,7 +159,7 @@ namespace q::detail
   // a double source's carries pass 2^1000 (a wide inside).
   // The period is the span plus one notch, the span alone on a continuous grid.
   // A point never wraps (dispatch_out_of_range rejects it): its carry grid is 0.
-  template <insidable L, typename R>
+  template <num_like L, typename R>
   constexpr grid wrap_carry_grid()
   {
     constexpr grid        G{grid_of<L>};
@@ -179,7 +179,7 @@ namespace q::detail
 
   // The carry from the exact fold count q:
   // an int64, a wide integer, or the carry inside of another source kind (re-typed, the same value).
-  template <insidable L, typename R, typename Q>
+  template <num_like L, typename R, typename Q>
   constexpr auto make_wrap_carry(const Q& q)
   {
     using C = q::id<q::key{wrap_carry_grid<L, R>()}>;
@@ -189,7 +189,7 @@ namespace q::detail
       from_value(carry, static_cast<std::int64_t>(q)); // in the carry grid by construction
       return carry;
     }
-    else if constexpr (std::integral<Q> || insidable<Q>)
+    else if constexpr (std::integral<Q> || num_like<Q>)
       return exact_value_result<C>(exact_of(q));
     else
       return exact_value_result<C>(wide_rational<sizeof(Q) / sizeof(std::uint64_t)>{q, Q{1}});
@@ -210,7 +210,7 @@ namespace q::detail
   // unit_fold: clamp or wrap of an integer v in [SrcLo, SrcHi] onto a unit-notch integer grid L, exactly.
   // v − Lower and the range Upper − Lower + 1 may need 65 bits (a grid can span 2^64 values),
   // so the arithmetic runs in a work type sized from all of them: int64 when that suffices, else a wide_int.
-  template <insidable L, grid_int SrcLo, grid_int SrcHi>
+  template <num_like L, grid_int SrcLo, grid_int SrcHi>
   struct unit_fold
   {
     static constexpr grid_int lo = grid_numerator(lower_of<L>);
@@ -274,7 +274,7 @@ namespace q::detail
   // rounded onto it by P's rounding.
   // The limits are on the bound (grid validation), so are the Farey neighbours of a value between them:
   // the result stays in range.
-  template <insidable L, typename P, std::size_t K>
+  template <num_like L, typename P, std::size_t K>
   constexpr wide_rational<std::max(K, exact_limbs<L>)> onto_bound(const wide_rational<K>& v) noexcept
   {
     return round_to_bound<L, P>(wide_rational<std::max(K, exact_limbs<L>)>{v});
@@ -301,7 +301,7 @@ namespace q::detail
     return {x + -(wide_rational<K>{q, wide_sint<K>{1}} * span), q};
   }
 
-  template <typename R, insidable L, typename P, typename A, std::size_t K>
+  template <typename R, num_like L, typename P, typename A, std::size_t K>
   constexpr L& assign_exact(L& lhs, const wide_rational<K>& v, P&& policy, A&& action)
   {
     auto fail = [&](error code) { report_failure(lhs, policy, action, code); };
@@ -477,16 +477,16 @@ namespace q::detail
 
   // The same-notch raw mapping for wide assignments: R's raw plus a constant is L's raw
   // (the value index J = raw + slot base for an index raw, J = raw for a value raw).
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   inline constexpr bool same_notch_raws =
     notched<L> && notch_of<L> == notch_of<R> && !point_storage<L> && !point_storage<R> // so integer raws
     && grid_divides_evenly(lower_of<R> - lower_of<L>, notch_of<L>);                     // on one lattice
   // The shift is the exact offset between the Lowers in notches,
   // plus the raws of the Lowers (0 for an index raw, Lower for a value raw): exact on unanchored lattices too.
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   inline constexpr grid_int same_notch_shift =
     exact_quotient(lower_of<R> - lower_of<L>, notch_of<L>) + raw_lo_exact<L> - raw_lo_exact<R>;
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   inline constexpr int same_notch_bits = signed_value_bits({raw_lo_exact<R>, raw_hi_exact<R>,
                                                             raw_lo_exact<R> + same_notch_shift<L, R>,
                                                             raw_hi_exact<R> + same_notch_shift<L, R>,

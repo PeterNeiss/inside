@@ -39,7 +39,7 @@ change, not an example workaround:
 
 ### Declined or parked
 
-- **`dyn_inside`** (bounds known only at run time): declined on design grounds,
+- **`dyn_num`** (bounds known only at run time): declined on design grounds,
   since there is no space- and time-efficient implementation; not deferred.
 - **Interval unions in the type.** Intel's
   [safe-arithmetic](resources.md) models disjoint unions

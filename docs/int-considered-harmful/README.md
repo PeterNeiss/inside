@@ -68,9 +68,9 @@ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp -o p01.o
 objdump -d --no-show-raw-insn -C p01.o
 ```
 
-`inside_add` (checked, returning the widened sum) and `native_add` lower to
+`num_add` (checked, returning the widened sum) and `native_add` lower to
 identical instructions, and `to_mm` (a km quantity in mm) is a single `mov`.
-The `inside_loop` element is `unsafe`: a checked `+=` is checked per element
+The `num_loop` element is `unsafe`: a checked `+=` is checked per element
 and keeps the loop scalar. The repository
 enforces the same property in CI via `tests/check_codegen.sh`.
 

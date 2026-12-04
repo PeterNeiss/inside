@@ -52,7 +52,7 @@ TEST(GridTest, grid_construction_and_max_notch) {
 }
 
 // _q points and inside values work as grid corners
-TEST(GridTest, just_inside_values_work_as_grid_corners) {
+TEST(GridTest, just_num_values_work_as_grid_corners) {
     // Corners are `rational`, so an inside converts via its implicit operator rational().
     static_assert(grid{0, 30_q} == grid{0, 30});
     static_assert(grid{5_q, 10_q} == grid{5, 10});
@@ -590,7 +590,7 @@ TEST(LiteralsTest, r_literal_hex_float_binary_exponent_p) {
 }
 
 // _q literal: produces point inside (std::cw<value>)
-TEST(LiteralsTest, ins_literal_produces_point_inside_just_value) {
+TEST(LiteralsTest, q_literal_produces_point_num_just_value) {
     constexpr auto five = 5_q;
     static_assert(lower_of<decltype(five)> == 5);
     static_assert(upper_of<decltype(five)> == 5);

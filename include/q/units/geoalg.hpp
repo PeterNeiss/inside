@@ -41,7 +41,7 @@ namespace q
   // An element of the algebra: an inside (a scalar), a quantity (a number times a unit with or without a blade),
   // or a multivector.
   template <class T>
-  concept multivector_like = insidable<T> || quantity_like<T> || detail::is_multivector_v<std::remove_cvref_t<T>>;
+  concept multivector_like = num_like<T> || quantity_like<T> || detail::is_multivector_v<std::remove_cvref_t<T>>;
 
   namespace detail
   {
@@ -124,7 +124,7 @@ namespace q
       if constexpr (quantity_like<P>)
         return !number_like_v<P::reference>;
       else
-        return insidable<P>;
+        return num_like<P>;
     }
 
     // 0, 1 or more parts (in order, distinct blades): the zero, the part itself, or a multivector.
@@ -709,7 +709,7 @@ namespace q
   // Equality: a multivector with a multivector or a quantity, never with a plain number
   // (a scalar quantity without a unit does, units/detail/quantity.hpp: x * x == 1, (3_q * x) * (3_q * x) == 9).
   template <class A, class B>
-    requires detail::mv_operands<A, B> && detail::mv_addable<A, B> && (!insidable<A>) && (!insidable<B>)
+    requires detail::mv_operands<A, B> && detail::mv_addable<A, B> && (!num_like<A>) && (!num_like<B>)
   [[nodiscard]] constexpr bool operator==(const A& a, const B& b)
   {
     return detail::mv_equal(a, b);
@@ -743,25 +743,25 @@ namespace q
   {
     return detail::mv_equal(a, b);
   }
-  template <insidable V, quantity_like QA>
+  template <num_like V, quantity_like QA>
     requires detail::number_blade_sum<QA> && detail::geoalg_included<QA>
   [[nodiscard]] constexpr auto operator+(const V& v, const QA& a)
   {
     return detail::mv_add(v, a);
   }
-  template <quantity_like QA, insidable V>
+  template <quantity_like QA, num_like V>
     requires detail::number_blade_sum<QA> && detail::geoalg_included<QA>
   [[nodiscard]] constexpr auto operator+(const QA& a, const V& v)
   {
     return detail::mv_add(a, v);
   }
-  template <insidable V, quantity_like QA>
+  template <num_like V, quantity_like QA>
     requires detail::number_blade_sum<QA> && detail::geoalg_included<QA>
   [[nodiscard]] constexpr auto operator-(const V& v, const QA& a)
   {
     return detail::mv_add(v, -a);
   }
-  template <quantity_like QA, insidable V>
+  template <quantity_like QA, num_like V>
     requires detail::number_blade_sum<QA> && detail::geoalg_included<QA>
   [[nodiscard]] constexpr auto operator-(const QA& a, const V& v)
   {

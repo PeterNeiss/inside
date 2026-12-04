@@ -272,7 +272,7 @@ using namespace q::formats;
 using namespace q::detail;
 
 namespace {
-template <insidable L, typename P>
+template <num_like L, typename P>
 std::uint64_t reference_round_quotient(std::uint64_t num, std::uint64_t den) {
     constexpr auto zq = (!notched<L>) ? std::expected<rational, error>{rational{0}} : try_div(lower64<L>, notch64<L>);
     constexpr bool vidx         = zq.has_value() && abs_den(zq->Den) == 1 &&
@@ -362,8 +362,8 @@ using namespace q::formats;
 namespace {
 template <class A, class B>
 void check_all() {
-    for (const A a : inside_range<A>{})
-        for (const B b : inside_range<B>{}) {
+    for (const A a : num_range<A>{})
+        for (const B b : num_range<B>{}) {
             if (b == 0)
                 continue;
             const exact ea{a}, eb{b};

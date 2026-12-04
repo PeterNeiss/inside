@@ -170,7 +170,7 @@ TEST(StorageTest, per_operation_policies_work_on_dyadic_bounds) {
 // Checked arithmetic on notched grids returns a plain inside: the result grid
 // holds every result. Continuous (Notch == 0) grids store arbitrary
 // rationals, so nothing is provable and they keep the wrapper.
-TEST(StorageTest, notched_arithmetic_returns_a_plain_inside) {
+TEST(StorageTest, notched_arithmetic_returns_a_plain_num) {
     using E = id<"[0..10] 1/4 round_half_away">;
     E a{rational{3, 4}}, b{rational{5, 4}};
 
@@ -210,7 +210,7 @@ TEST(StorageTest, sin_cos_tan_accept_radians_up_to_2_20) {
 }
 
 // pown<E> - exact compile-time integer powers on any inside
-TEST(StorageTest, pown_e_exact_compile_time_integer_powers_on_any_inside) {
+TEST(StorageTest, pown_e_exact_compile_time_integer_powers_on_any_num) {
     using s8 = id<"[-10..10]">;
     ASSERT_TRUE(math::pown<3>(s8{-2}) == -8);
     ASSERT_TRUE(math::pown<0>(s8{7}) == 1);
@@ -319,7 +319,7 @@ TEST(DefaultValueTest, failed_error_code_construction_keeps_the_default) {
     EXPECT_EQ(rational{x}, 5);
 }
 
-TEST(DefaultValueTest, no_inside_is_trivially_default_constructible) {
+TEST(DefaultValueTest, no_num_is_trivially_default_constructible) {
     static_assert(!std::is_trivially_default_constructible_v<id<"[5..100]">>);
     static_assert(!std::is_trivially_default_constructible_v<id<"[5..100] unsafe">>);
     static_assert(!std::is_trivially_default_constructible_v<id<"[1..2] <100>">>);
@@ -716,7 +716,7 @@ TEST(StorageTest, a_point_round_trips_its_value) {
 }
 
 // A default-constructed id is well-formed.
-TEST(StorageTest, default_constructed_inside_is_well_formed) {
+TEST(StorageTest, default_constructed_num_is_well_formed) {
     id<"[0]"> b;
     (void)b;
     SUCCEED() << "default ctor compiles";

@@ -74,7 +74,7 @@ int main()
   const std::array arr{10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
   using arr_index = id<"[0..9]">; // arr takes it as it is
   std::cout << "from 5, wrapping:";
-  for (arr_index i : inside_range<arr_index>{5})
+  for (arr_index i : num_range<arr_index>{5})
     std::cout << ' ' << arr[i];
   std::cout << "\nevery index:     ";
   for (arr_index i : values<arr_index>)

@@ -175,7 +175,7 @@ TEST(BigGridTest, math_grid_ops) {
 
 // A point past 64 bits plus an inside on a small grid: the sum's index is counted in the wrapping work type,
 // where the point enters as its residue modulo 2^64, while compiling too (it was a cast that did not fit).
-TEST(BigGridTest, big_point_and_small_inside_in_a_constant) {
+TEST(BigGridTest, big_point_and_small_num_in_a_constant) {
     using X = id<"[0..9]">;
     using Y = id<key{grid{0, 0x1p80_g, 0x1p70_g}}>; // a notch past 64 bits
     constexpr X c{3};
@@ -471,7 +471,7 @@ TEST(WideGridTest, assignment_policies) {
     EXPECT_TRUE(c == p34);
 }
 
-TEST(WideGridTest, assignment_between_insides) {
+TEST(WideGridTest, assignment_between_nums) {
     fine a = id<"[0..100]">{42};
     EXPECT_TRUE(a == 42);
     // wide → narrow: the narrow grid's notch is coarser, so it rounds toward zero.
@@ -698,10 +698,10 @@ TEST(WideGridTest, clamp_and_wrap_actions) {
     c.on_clamp([&](auto&, auto o) { frac_ok = (o == rational{-1, 2}); }) = rational{-1, 2};
     EXPECT_TRUE(c == 0);
     EXPECT_TRUE(frac_ok);
-    bool got_inside = false;
-    c.on_clamp([&](auto&, auto o) { got_inside = insidable<decltype(o)> && o == 6; }) =
+    bool got_num = false;
+    c.on_clamp([&](auto&, auto o) { got_num = num_like<decltype(o)> && o == 6; }) =
         id<key{grid{0, std::uint64_t{1} << 40}}>{p34 + 6};
-    EXPECT_TRUE(got_inside);
+    EXPECT_TRUE(got_num);
 
     // on_wrap: the carry is the number of full turns.
     fine         w     = 0;
@@ -726,7 +726,7 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     C    x{0};
     bool exact = false;
     x.on_clamp([&](auto&, auto o) {
-        static_assert(insidable<decltype(o)>);
+        static_assert(num_like<decltype(o)>);
         exact = (o == B{0x1p70} + B{rational{1, 3}});
     })         = B{0x1p71} + B{rational{1, 3}};
     EXPECT_TRUE(exact);
@@ -741,7 +741,7 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     // The period is the span, 2^71.
     std::int64_t carry = 7;
     x.on_wrap([&](auto&, auto k) {
-        static_assert(insidable<decltype(k)>);
+        static_assert(num_like<decltype(k)>);
         carry = test::unwrap(to<std::int64_t>(k));
     })                 = B{0x1p71} + B{rational{1, 3}};
     EXPECT_EQ(carry, 1);
@@ -755,14 +755,14 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
 }
 
 // A source past the 64-bit rational into a rational inside: both hooks.
-TEST(WideGridTest, hooks_on_a_rational_inside_from_a_wide_source) {
+TEST(WideGridTest, hooks_on_a_rational_num_from_a_wide_source) {
     using R = id<"[-10..10] <4> round_half_away">; // (as above)
     using B = id<"[-0x1p80..0x1p80] <3>">;
     static_assert(detail::rational_storage<R>);
     R    r{0};
     bool exact = false;
     r.on_clamp([&](auto&, auto o) {
-        static_assert(insidable<decltype(o)>);
+        static_assert(num_like<decltype(o)>);
         exact = (o == B{0x1p70} - B{10});
     })         = B{0x1p70};
     EXPECT_TRUE(exact);
@@ -933,7 +933,7 @@ TEST(BigGridTest, numeric_limits_of_a_big_grid) {
 }
 
 // The predicates did not compile for a wide-valued inside argument.
-TEST(BigGridTest, predicates_take_a_wide_inside) {
+TEST(BigGridTest, predicates_take_a_wide_num) {
     using W = id<key{grid{{-rational{1ll << 62}, rational{1ll << 62}}, rational{1, 1ll << 62}}}>;
     using T = id<key{grid{{0, 2}, rational{1, 1ll << 62}}}>;
     const W w{rational{1, 4}};
@@ -1036,7 +1036,7 @@ using detail::rational;
 
 template <class X>
 std::string text_of(const X& x) {
-    if constexpr (insidable<X>)
+    if constexpr (num_like<X>)
         return to_string(x);
     else if constexpr (std::integral<X>)
         return std::to_string(static_cast<long long>(x));

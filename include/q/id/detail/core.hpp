@@ -29,11 +29,11 @@
 #include <iterator> // std::incrementable_traits, std::indirectly_readable_traits
 #include <utility>  // std::pair
 
-// The free-function arithmetic (arithmetic.hpp), casts (casts.hpp) and inside_range (range.hpp)
+// The free-function arithmetic (arithmetic.hpp), casts (casts.hpp) and num_range (range.hpp)
 // follow in the umbrella.
 // The heavy lifting is delegated:
 // addition/multiplication/division.hpp (per-operator code), assignment.hpp (narrowing, clamp, wrap),
-// generic.hpp (inside_assignable, over introspection.hpp and storage.hpp),
+// generic.hpp (num_assignable, over introspection.hpp and storage.hpp),
 // call_policy.hpp and policy_ref.hpp (the proxies of b.with() and on_*).
 namespace q
 {
@@ -62,7 +62,7 @@ namespace q
     // and no cursor, whose end is one past the last index) and T holds its whole grid.
     template <class B, class T>
     inline constexpr bool index_converts = false;
-    template <insidable B, index_integer T>
+    template <num_like B, index_integer T>
     inline constexpr bool index_converts<B, T> =
       index_shaped<grid_of<B>> && !has_flag(policy_of<B>, cursor_marker) && values_fit_int64<B>
       && !(lower_of<B> < grid_number{std::numeric_limits<T>::min()})
@@ -73,7 +73,7 @@ namespace q
     // rebind<N> wraps a number N back into the type's kind, and make(n) is that value.
     template <class T>
     struct stepping {};
-    template <insidable T>
+    template <num_like T>
     struct stepping<T>
     {
       using number = T;
@@ -144,14 +144,14 @@ namespace q
     }
 
     // Whether I's raw is its value, an integer: a value raw, or an index raw counting from 0 in steps of 1.
-    template <insidable I>
+    template <num_like I>
     inline constexpr bool raw_holds_value =
       integer_value_storage<I> || (index_storage<I> && !point_storage<I> && lower_of<I> == 0 && notch_of<I> == 1);
 
     // The inside of N (a notch-1 integer grid) that holds the integer n, which the caller proves lies in N:
     // n itself on a value raw, n − Lower on an index raw. (Every caller returns a point result itself.)
-    template <insidable N, typename I>
-    constexpr N integer_inside(const I& n) noexcept
+    template <num_like N, typename I>
+    constexpr N integer_num(const I& n) noexcept
     {
       static_assert(!point_storage<N>);
       if constexpr (value_storage<N>)
@@ -170,7 +170,7 @@ namespace q
     // the library's own store of a value whose fit it knows by other means
     // (a math result on its output grid, an index within range, raw memory read by an accessor).
     // A failure goes to T's policy, the error handler, as a precondition.
-    template <insidable T, policy_flag F = policy_of<T>, typename V>
+    template <num_like T, policy_flag F = policy_of<T>, typename V>
     [[nodiscard]] constexpr T stored(const V& v)
     {
       T r;
@@ -292,13 +292,13 @@ namespace q
     // store it with try_make, a policy with an error&, clamp, wrap or unsafe.
     // An inside they cannot prove is deleted below (LIBQ_WHY_unproven).
     template <detail::numeric A>
-      requires inside_assignable<id, A, P> && detail::store_proven<id, A, P>
+      requires num_assignable<id, A, P> && detail::store_proven<id, A, P>
     constexpr id(A value) : holder{detail::default_raw<id>}
     {
       store_value(value);
     }
     template <detail::numeric A>
-      requires inside_assignable<id, A, P> && (!detail::store_proven<id, A, P>) && (!insidable<A>)
+      requires num_assignable<id, A, P> && (!detail::store_proven<id, A, P>) && (!num_like<A>)
     consteval id(A value) : holder{detail::default_raw<id>}
     {
       store_value(value);
@@ -321,12 +321,12 @@ namespace q
       store_with(value, pol);
     }
     template <detail::numeric A, detail::one_shot_policy Pol>
-      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>) && (!insidable<A>)
+      requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>) && (!num_like<A>)
     consteval id(A value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
-    template <insidable A, detail::one_shot_policy Pol>
+    template <num_like A, detail::one_shot_policy Pol>
       requires detail::assignable_with<id, A, Pol> && (!detail::store_proven_with<id, A, Pol>)
     id(A, Pol&&) = delete ("libq: the source's values may fall outside this grid, or off its notch, at run "
                                "time - store with clamp, wrap or a rounding mode, report with T::try_make(v) or "
@@ -403,7 +403,7 @@ namespace q
     // (A plain number the grids cannot prove assigns through the consteval constructor
     // and the copy assignment: a constant only.)
     template <detail::numeric B>
-      requires inside_assignable<id, B, P> && detail::store_proven<id, B, P>
+      requires num_assignable<id, B, P> && detail::store_proven<id, B, P>
     constexpr id& operator=(const B& other)
     {
       store_value(other);
@@ -414,11 +414,11 @@ namespace q
   "libq: the source's values may fall outside this grid, or off its notch, at run time - store with clamp, "    \
   "wrap or a rounding mode (x.with<clamp>() = v, T{v, clamp}), report with T::try_make(v), x.on_error(ec) = v " \
   "or x.on_error(f) = v, or opt out with unsafe"
-    template <insidable A>
-      requires inside_assignable<id, A, P> && (!detail::store_proven<id, A, P>)
+    template <num_like A>
+      requires num_assignable<id, A, P> && (!detail::store_proven<id, A, P>)
     id(A) = delete (LIBQ_WHY_unproven);
-    template <insidable B>
-      requires inside_assignable<id, B, P> && (!detail::store_proven<id, B, P>)
+    template <num_like B>
+      requires num_assignable<id, B, P> && (!detail::store_proven<id, B, P>)
     id& operator=(const B&) = delete (LIBQ_WHY_unproven);
 
     // A store that can never succeed is deleted, with the clause that fails:
@@ -456,7 +456,7 @@ namespace q
     template <class X>
     static id from_raw(const X&) = delete ("from_raw is unchecked and says so: T::from_raw(r, unsafe) for a raw r "
                                                "(x.raw() of an inside x); to store a value, T{v} or T::try_make(v)");
-    template <insidable X>
+    template <num_like X>
     static id from_raw(const X&, decltype(unsafe)) = delete ("from_raw takes a raw, not an inside: pass its raw "
                                                                  "(T::from_raw(x.raw(), unsafe)), or store it (T{x})");
 
@@ -667,9 +667,9 @@ namespace q
       else if constexpr (detail::numerator_grid(G) == G)
         return N::from_raw(Raw, unsafe); // the value itself, on the same grid
       else if constexpr (detail::fraction_fits_int64<id>)
-        return detail::integer_inside<N>(fraction().first);
+        return detail::integer_num<N>(fraction().first);
       else
-        return detail::integer_inside<N>(detail::reduced_exact(*this).Num);
+        return detail::integer_num<N>(detail::reduced_exact(*this).Num);
     }
     [[nodiscard]] constexpr auto denominator() const
     {
@@ -677,9 +677,9 @@ namespace q
       if constexpr (detail::point_storage<D>)
         return D::from_raw({}, unsafe);
       else if constexpr (detail::fraction_fits_int64<id>)
-        return detail::integer_inside<D>(fraction().second);
+        return detail::integer_num<D>(fraction().second);
       else
-        return detail::integer_inside<D>(detail::reduced_exact(*this).Den);
+        return detail::integer_num<D>(detail::reduced_exact(*this).Den);
     }
 
     // step(): the notch index (value − Lower)/Notch, 0 … step_count_of<T>, as a step_t<T>:
@@ -709,7 +709,7 @@ namespace q
 
   private:
     // Lower + i·Notch, exactly, as an inside (a point counts in steps of 1, so only index 0 lands on it).
-    template <insidable I>
+    template <num_like I>
     static constexpr auto step_value(const I& i)
     {
       constexpr grid_number unit_value{G.Notch != 0 ? G.Notch : grid_number{1}};
@@ -717,7 +717,7 @@ namespace q
     }
     // A builtin index as the inside on its type's range.
     template <std::integral T>
-    static constexpr auto as_step_inside(T n)
+    static constexpr auto as_step_num(T n)
     {
       return detail::lifted_t<T>{n};
     }
@@ -728,7 +728,7 @@ namespace q
     // Plain when every value of i is an index of T (0 … step_count_of<T>), a raw copy;
     // else a store checked by T's policy, or by a one-shot policy
     // (clamp saturates at the ends, wrap folds onto the indices).
-    template <insidable I>
+    template <num_like I>
       requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     // (A step that may fall outside 0 … step_count: a std::expected.)
     [[nodiscard]] static constexpr auto from_step(const I& i)
@@ -745,7 +745,7 @@ namespace q
       else
         return detail::stored<id>(step_value(i));
     }
-    template <insidable I, detail::one_shot_policy Pol>
+    template <num_like I, detail::one_shot_policy Pol>
       requires detail::integer_lattice<I> && (!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(const I& i, Pol&& pol)
     {
@@ -758,10 +758,10 @@ namespace q
     }
 #define LIBQ_WHY_from_index \
   "libq: from_step(i) takes a notch index - an inside on the integers (step_t<T>, 3_q) or a builtin integer"
-    template <insidable I>
+    template <num_like I>
       requires(!detail::integer_lattice<I>)
     static id from_step(const I&) = delete (LIBQ_WHY_from_index);
-    template <insidable I, typename Pol>
+    template <num_like I, typename Pol>
       requires(!detail::integer_lattice<I>)
     static id from_step(const I&, Pol&&) = delete (LIBQ_WHY_from_index);
 #undef LIBQ_WHY_from_index
@@ -772,7 +772,7 @@ namespace q
       // A builtin step: compare it with the step count, then it is the slot.
       if constexpr (!detail::point_storage<id> && !detail::wide_index_storage<id>
                     && detail::values_fit_int64<id>
-                    && std::same_as<decltype(from_step(as_step_inside(i))), std::expected<id, error>>)
+                    && std::same_as<decltype(from_step(as_step_num(i))), std::expected<id, error>>)
       {
         if (std::cmp_less(i, 0) || std::cmp_greater(i, detail::max_index_of<id>)) [[unlikely]]
           return std::expected<id, error>{std::unexpect, error::overflow};
@@ -780,13 +780,13 @@ namespace q
                                                      unsafe)};
       }
       else
-        return from_step(as_step_inside(i));
+        return from_step(as_step_num(i));
     }
     template <std::integral T, detail::one_shot_policy Pol>
       requires(!detail::continuous_grid(G))
     [[nodiscard]] static constexpr auto from_step(T i, Pol&& pol)
     {
-      return from_step(as_step_inside(i), std::forward<Pol>(pol));
+      return from_step(as_step_num(i), std::forward<Pol>(pol));
     }
 
   private:
@@ -900,18 +900,18 @@ namespace q
     // - raw_add_ok<R>: rhs raw adds or subtracts with that bias.
     // The add runs in raw_work_t, sized from the raw and delta ranges:
     // int64 for every grid within int64, a wide_int beyond, never overflowing.
-    template <insidable R>
+    template <num_like R>
     static constexpr bool point_delta_ok =
       detail::notched<id> && detail::point_grid<R> && detail::grid_divides_evenly(lower_of<R>, notch_of<id>);
 
     // (R anchored: its Lower is a whole number of notches, the bias; then both raws are integers.)
-    template <insidable R>
+    template <num_like R>
     static constexpr bool raw_add_ok =
       detail::notched<id> && notch_of<id> == notch_of<R> && !detail::point_storage<R> && detail::anchored<R>;
 
-    template <insidable R>
+    template <num_like R>
     static constexpr detail::grid_int point_delta = detail::exact_quotient(lower_of<R>, notch_of<id>);
-    template <insidable R>
+    template <num_like R>
     static constexpr detail::grid_int add_bias = []
     {
       if constexpr (detail::index_storage<R>)
@@ -936,7 +936,7 @@ namespace q
 
     // Work type of the raw delta ±(rhs.raw() + bias) itself: it holds R's raws, their negations and the bias,
     // so neither step overflows before the delta (in raw_work_t's range) is formed.
-    template <insidable R>
+    template <num_like R>
     using delta_work_t = detail::work_int_t<detail::signed_value_bits({detail::raw_lo_exact<R>,
                                                                        detail::raw_hi_exact<R>,
                                                                        -detail::raw_lo_exact<R>,
@@ -951,30 +951,30 @@ namespace q
     // A compound op's constraint: its binary op's result (an expected's value) assigns to this type,
     // so requires { x op= y; } is honest.
     template <typename Result>
-    static constexpr bool compound_assignable = inside_assignable<id, detail::unwrap_t<Result>, P>;
+    static constexpr bool compound_assignable = num_assignable<id, detail::unwrap_t<Result>, P>;
     // ... and the grids prove the store back (detail::store_proven):
     // the result's values fit this grid, or the policy clamps, wraps or is unsafe.
     template <typename Result>
     static constexpr bool compound_proven = detail::store_proven<id, detail::unwrap_t<Result>, P>;
     // A divisor whose grid holds 0 under a checked policy:
     // /= and %= need a channel for it (on_error(ec) or an on_error hook), or unsafe on either operand.
-    template <insidable R>
+    template <num_like R>
     static constexpr bool zero_divisor_possible =
       detail::is_checked(P | policy_of<R>) && grid_of<R>.representable(grid_number{0});
 
-    template <insidable R>
+    template <num_like R>
     using sum_t = decltype(std::declval<const id&>() + std::declval<const R&>());
-    template <insidable R>
+    template <num_like R>
     using difference_t = decltype(std::declval<const id&>() - std::declval<const R&>());
-    template <insidable R>
+    template <num_like R>
     using product_t = decltype(std::declval<const id&>() * std::declval<const R&>());
-    template <insidable R>
+    template <num_like R>
     using quotient_t = decltype(std::declval<const id&>() / std::declval<const R&>());
-    template <insidable R>
+    template <num_like R>
     using remainder_t = decltype(mod(std::declval<const id&>(), std::declval<const R&>(), make_policy<P>()));
 
   public:
-    template <insidable R>
+    template <num_like R>
       requires(point_delta_ok<R> || raw_add_ok<R> || compound_assignable<sum_t<R>>) && compound_proven<sum_t<R>>
     constexpr id& operator+=(const R& rhs)
     {
@@ -1027,14 +1027,14 @@ namespace q
 
     // The raw-space fast paths of += and -= (and of a cursor's ++ and --):
     // a point S adds its constant delta; an equal-notch rhs adds or (Minus) subtracts its raw plus the bias.
-    template <insidable S>
+    template <num_like S>
     constexpr id& add_point()
     {
       using W = raw_work_t<point_delta<S>, point_delta<S>>;
       constexpr W delta{static_cast<W>(point_delta<S>)};
       return store_raw<W, one_period(point_delta<S>, point_delta<S>)>(static_cast<W>(Raw) + delta);
     }
-    template <bool Minus, insidable R>
+    template <bool Minus, num_like R>
     constexpr id& add_raw(const R& rhs)
     {
       // The delta's range: R's raws plus the bias, negated for Minus.
@@ -1075,7 +1075,7 @@ namespace q
     LIBQ_NO_RATIONAL_ASSIGN(%=)
 #undef LIBQ_NO_RATIONAL_ASSIGN
 
-    template <insidable R>
+    template <num_like R>
       requires(raw_add_ok<R> || compound_assignable<difference_t<R>>) && compound_proven<difference_t<R>>
     constexpr id& operator-=(const R& rhs)
     {
@@ -1085,7 +1085,7 @@ namespace q
         return *this += (-rhs);
     }
 
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<product_t<R>> && compound_proven<product_t<R>>
     constexpr id& operator*=(const R& rhs)
     {
@@ -1096,7 +1096,7 @@ namespace q
     // the binary a / b yields an error value on a zero divisor (expected vocabulary),
     // so the compound form's report comes from here. (Measured perf-neutral to remove.)
     // (Under unsafe on either operand a zero divisor is a precondition: /= 0 leaves the value.)
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<quotient_t<R>> && compound_proven<quotient_t<R>> && (!zero_divisor_possible<R>)
     constexpr id& operator/=(const R& rhs)
     {
@@ -1110,7 +1110,7 @@ namespace q
         return assign_op_result(*this / rhs);
     }
 
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<remainder_t<R>> && compound_proven<remainder_t<R>> && (!zero_divisor_possible<R>)
     constexpr id& operator%=(const R& rhs)
     {
@@ -1120,33 +1120,33 @@ namespace q
     }
 
     // A compound assignment the grids cannot prove is deleted with the fix.
-    template <insidable R>
+    template <num_like R>
       requires(point_delta_ok<R> || raw_add_ok<R> || compound_assignable<sum_t<R>>) && (!compound_proven<sum_t<R>>)
     id& operator+=(const R&) = delete (LIBQ_WHY_unproven);
-    template <insidable R>
+    template <num_like R>
       requires(raw_add_ok<R> || compound_assignable<difference_t<R>>) && (!compound_proven<difference_t<R>>)
     id& operator-=(const R&) = delete (LIBQ_WHY_unproven);
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<product_t<R>> && (!compound_proven<product_t<R>>)
     id& operator*=(const R&) = delete (LIBQ_WHY_unproven);
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<quotient_t<R>> && (!compound_proven<quotient_t<R>>)
     id& operator/=(const R&) = delete (LIBQ_WHY_unproven);
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<remainder_t<R>> && (!compound_proven<remainder_t<R>>)
     id& operator%=(const R&) = delete (LIBQ_WHY_unproven);
 #define LIBQ_WHY_zero                                                                                         \
   "libq: the divisor's grid holds 0 - report it with x.on_error(ec) /= d (or a hook, x.on_error(f)), divide " \
   "with div(x, d) (a std::expected), or give the divisor a grid without 0"
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<quotient_t<R>> && compound_proven<quotient_t<R>> && zero_divisor_possible<R>
     id& operator/=(const R&) = delete (LIBQ_WHY_zero);
-    template <insidable R>
+    template <num_like R>
       requires compound_assignable<remainder_t<R>> && compound_proven<remainder_t<R>> && zero_divisor_possible<R>
     id& operator%=(const R&) = delete (LIBQ_WHY_zero);
 #undef LIBQ_WHY_zero
 
-    // ++ and -- move one notch: they add the point inside of ±Notch through the insidable +=
+    // ++ and -- move one notch: they add the point inside of ±Notch through the num_like +=
     // (which has the raw-level integer fast path) instead of the rational round-trip
     // (~30× the instructions on an integer grid).
     // On a notch-1 grid that is ±1; on a cursor, one step.
@@ -1221,13 +1221,13 @@ namespace q
     // try_make<F>(value): the constructors' store under this type's policy plus the flags F,
     // with the failure as the error. An expected value passes its error on, so fallible steps chain.
     template <policy_flag F = detail::none, detail::numeric A>
-      requires inside_assignable<id, A, P | F>
+      requires num_assignable<id, A, P | F>
     [[nodiscard]] static constexpr std::expected<id, error> try_make(A value)
     {
       return detail::try_store<id, P | F>([&](id& r, auto&& pol) { r.store_value(value, pol); });
     }
     template <policy_flag F = detail::none, detail::numeric A>
-      requires inside_assignable<id, A, P | F>
+      requires num_assignable<id, A, P | F>
     [[nodiscard]] static constexpr std::expected<id, error> try_make(const std::expected<A, error>& value)
     {
       return value.and_then([](const A& a) { return try_make<F>(a); });
@@ -1242,7 +1242,7 @@ namespace q
 
   // to<T>(b): the free-function form, for generic code that would otherwise need the .template disambiguator.
   // Same semantics as the member.
-  template <typename T, policy_flag Round = detail::none, insidable B>
+  template <typename T, policy_flag Round = detail::none, num_like B>
   [[nodiscard]] constexpr auto to(const B& b)
     requires(Round == detail::none ? requires { b.template to<T>(); } : requires { b.template to<T, Round>(); })
   {
@@ -1264,7 +1264,7 @@ namespace q
   {
     // An exact value read from text, stored into B: by B's policy and the call's flags F (parse),
     // or only where B holds it exactly (parse_exact: out of range is overflow, off the grid rounding_error).
-    template <insidable B, policy_flag F, bool Exact, std::size_t K>
+    template <num_like B, policy_flag F, bool Exact, std::size_t K>
     constexpr std::expected<B, error> store_text_value(const wide_rational<K>& w)
     {
       if constexpr (Exact)
@@ -1290,7 +1290,7 @@ namespace q
     // the text parsed exactly, or past that width as a tiny or huge value's stand-in
     // (never on the grid: rounding_error, or overflow outside it, for parse_exact).
     // Out of line: the common parse stays small.
-    template <insidable B, policy_flag F, bool Exact = false>
+    template <num_like B, policy_flag F, bool Exact = false>
     [[gnu::cold]] [[gnu::noinline]] constexpr std::expected<B, error> parse_wide(const char* first, const char* last)
     {
       constexpr std::size_t K{std::max(exact_limbs<B>, parse_limbs)};
@@ -1304,7 +1304,7 @@ namespace q
     }
     // The full grammar (separators, exponents, bases, N/D):
     // out of line, so the plain decimals' path keeps no frame for it.
-    template <insidable B, policy_flag F>
+    template <num_like B, policy_flag F>
     [[gnu::noinline]] constexpr std::expected<B, error> parse_grammar(const char* first, const char* last)
     {
       if (fraction_text(first, last))
@@ -1318,7 +1318,7 @@ namespace q
     }
   } // namespace detail
 
-  template <insidable B, policy_flag F = detail::none>
+  template <num_like B, policy_flag F = detail::none>
   [[nodiscard]] constexpr std::expected<B, error> parse(const char* first, const char* last)
   {
     // Plain decimal text, [-+]digits[.digits] with at most 18 digits:
@@ -1348,7 +1348,7 @@ namespace q
     return detail::parse_grammar<B, F>(first, last);
   }
 
-  template <insidable B>
+  template <num_like B>
   [[nodiscard]] constexpr std::expected<B, error> parse_exact(const char* first, const char* last)
   {
     if (!detail::fraction_text(first, last))
@@ -1375,11 +1375,11 @@ namespace q
   //   with the same raw type as T's index.
   // - step_count_of<T>: (Upper − Lower)/Notch as a point of 0 bytes, the largest index,
   //   one less than the number of values.
-  template <insidable T>
+  template <num_like T>
     requires(!detail::continuous_grid(grid_of<T>))
   using step_t = id<key{detail::index_grid(grid_of<T>)}>;
 
-  template <insidable T>
+  template <num_like T>
     requires(!detail::continuous_grid(grid_of<T>))
   inline constexpr auto step_count_of = detail::point_v<grid_number{grid_of<T>.step_count()}>;
 
@@ -1411,7 +1411,7 @@ namespace q
     // does not compile. Without a type, "2/3"_q is the point 2/3, and "42"_q the point 42_q.
     // (A type with a unit is a quantity's: units/detail/quantity.hpp has that literal.)
     template <detail::value_text T>
-      requires(detail::inside_key<T.Key>)
+      requires(detail::num_key<T.Key>)
     consteval auto operator""_q()
     {
       static_assert(T.NumberOk, detail::value_text_error(T.Key));
@@ -1433,7 +1433,7 @@ namespace q::detail
 {
   // A cursor's key: an inside key whose policy carries the cursor's mark.
   template <key K>
-  concept cursor_key = inside_key<K> && has_flag(key_policy<K>, cursor_marker);
+  concept cursor_key = num_key<K> && has_flag(key_policy<K>, cursor_marker);
 } // namespace q::detail
 
 template <q::key K>

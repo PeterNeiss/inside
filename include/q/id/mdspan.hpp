@@ -55,12 +55,12 @@ namespace q
     // An index type: an inside that converts to std::size_t,
     // every value a non-negative integer (core.hpp index_converts).
     template <class I>
-    concept index_inside = insidable<I> && index_converts<I, std::size_t>;
+    concept index_num = num_like<I> && index_converts<I, std::size_t>;
 
     template <class I>
     inline constexpr std::size_t extent_of_index = []
     {
-      if constexpr (index_inside<I>)
+      if constexpr (index_num<I>)
         return static_cast<std::size_t>(grid_numerator(upper_of<I>)) + 1;
       else
         return std::size_t{0};
@@ -70,7 +70,7 @@ namespace q
     struct extents_of_impl
     {
       static_assert(
-        (index_inside<Is> && ...),
+        (index_num<Is> && ...),
         "extents_of<I...>: each I is an index type - an inside on non-negative integers (id<\"[0..479]\">)");
       using type = std::extents<std::size_t, extent_of_index<Is>...>;
     };
@@ -101,7 +101,7 @@ namespace q
   // I is an index and its Upper lies below E's static extent (a dynamic extent proves nothing).
   // `static_assert(index_for<row, image::extents_type, 0>)`, or a constraint on a function that takes indices.
   template <class I, class E, std::size_t R>
-  concept index_for = detail::index_inside<I> && detail::is_extents_v<E> && (R < E::rank())
+  concept index_for = detail::index_num<I> && detail::is_extents_v<E> && (R < E::rank())
                    && (E::static_extent(R) != std::dynamic_extent) && (upper_of<I> < grid_number{E::static_extent(R)});
 
   // Any std::mdspan (or a type derived from one).
@@ -154,11 +154,11 @@ namespace q
     // Specialized for quantities in units/mdspan.hpp.
     template <class E>
     struct element_traits;
-    template <insidable E>
+    template <num_like E>
     struct element_traits<E>
     {
       using number = E;
-      template <insidable N>
+      template <num_like N>
       using rebind = N;
       static constexpr const E& number_of(const E& e) noexcept { return e; }
       static constexpr E        make(const number& n) noexcept { return n; }
@@ -276,7 +276,7 @@ namespace q
       // (A plain number the grids cannot prove is written as a constant E{v}.)
       template <class X>
         requires(!std::same_as<std::remove_cvref_t<X>, E> && !std::same_as<std::remove_cvref_t<X>, stored_ref>
-                 && std::constructible_from<E, const X&> && (!insidable<E> || insidable<X> || store_proven<E, X>))
+                 && std::constructible_from<E, const X&> && (!num_like<E> || num_like<X> || store_proven<E, X>))
       constexpr const stored_ref& operator=(const X& x) const
       {
         return *this = E(x);
@@ -395,7 +395,7 @@ namespace q
         return grid{g.Lower * k};
       return grid{interval{g.Lower * k, g.Upper * k}, g.Notch};
     }
-    template <insidable N, std::size_t Count>
+    template <num_like N, std::size_t Count>
       requires notched<N> || point_grid<N>
     using n_fold_sum_t = id<key{n_fold_grid(grid_of<N>, Count), value_policy<N>}>;
     // The same for an element (an inside or a quantity): its kind on that number.
@@ -415,8 +415,8 @@ namespace q
       else if constexpr (all_static<E> && (notched<EN> || point_grid<EN>))
       {
         using NF = n_fold_t<Elem, static_size<E>>;
-        if constexpr (insidable<Target>)
-          return insidable<NF> && store_proven<TN, element_number_t<NF>>;
+        if constexpr (num_like<Target>)
+          return num_like<NF> && store_proven<TN, element_number_t<NF>>;
         else if constexpr (requires { Target::reference; NF::reference; })
           return Target::reference == NF::reference && store_proven<TN, element_number_t<NF>>;
         else
@@ -502,7 +502,7 @@ namespace q
     template <class Target, class P>
     inline constexpr bool int64_products = []
     {
-      if constexpr (!insidable<Target> || !insidable<P>)
+      if constexpr (!num_like<Target> || !num_like<P>)
         return false;
       else if constexpr (!integer_storage<P> || point_storage<P> || wide_valued<P> || !notched<P>)
         return false;

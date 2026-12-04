@@ -35,14 +35,14 @@ using q::test::exact;
 #include <utility>
 #include <vector>
 
-// inside_arithmetic
-namespace inside_arithmetic_tests {
+// num_arithmetic
+namespace num_arithmetic_tests {
 using namespace q;
 using namespace q::formats;
 using namespace q::detail;
 
 // inside add
-TEST(InsideArithmeticTest, inside_add) {
+TEST(NumArithmeticTest, num_add) {
     using u8 = id<"[10..255]">;
     constexpr u8 a{16};
     constexpr u8 b{220};
@@ -61,7 +61,7 @@ TEST(InsideArithmeticTest, inside_add) {
 }
 
 // inside add: mixed notch with offset storage
-TEST(InsideArithmeticTest, inside_add_mixed_notch_with_offset_storage) {
+TEST(NumArithmeticTest, num_add_mixed_notch_with_offset_storage) {
     // Regression: the notch-offset add path must scale each operand's raw from
     // its own notch up to the result notch (lhs_widen = notch_of<L>/notch_of<result>).
     // A previous inversion left the scale at 1 whenever notches differed, so the
@@ -84,7 +84,7 @@ TEST(InsideArithmeticTest, inside_add_mixed_notch_with_offset_storage) {
 }
 
 // inside mul
-TEST(InsideArithmeticTest, inside_mul) {
+TEST(NumArithmeticTest, num_mul) {
     using r = id<"[10..255] 1">;
     constexpr r a{16};
     constexpr r b{102};
@@ -110,7 +110,7 @@ TEST(InsideArithmeticTest, inside_mul) {
 }
 
 // inside div: rational vs integer paths
-TEST(InsideArithmeticTest, inside_div_rational_vs_integer_paths) {
+TEST(NumArithmeticTest, num_div_rational_vs_integer_paths) {
     {
         SCOPED_TRACE("default returns rational raw");
         using r = id<"[1..255]">;
@@ -207,7 +207,7 @@ TEST(InsideArithmeticTest, inside_div_rational_vs_integer_paths) {
         constexpr spanz s{2};
 
         // Divisor proven nonzero at compile time → plain inside, no unwrap needed.
-        static_assert(insidable<decltype(a / p)>);
+        static_assert(num_like<decltype(a / p)>);
         static_assert(!(is_expected_v<decltype(a / p)>));
         static_assert(a / p == 14);
 
@@ -239,7 +239,7 @@ TEST(InsideArithmeticTest, inside_div_rational_vs_integer_paths) {
 }
 
 // inside modulo
-TEST(InsideArithmeticTest, inside_modulo) {
+TEST(NumArithmeticTest, num_modulo) {
     using ui = id<"[0..100] round_toward_zero">;
     constexpr ui a{17}, b{5};
     static_assert(*(a % b) == 2);
@@ -263,7 +263,7 @@ TEST(InsideArithmeticTest, inside_modulo) {
 }
 
 // inside expected ops propagate the error
-TEST(InsideArithmeticTest, inside_expected_ops_propagate_error) {
+TEST(NumArithmeticTest, num_expected_ops_propagate_error) {
     using u8 = id<"[1..255]">;
     constexpr u8 a{100}, b{10};
     struct ex {
@@ -294,7 +294,7 @@ TEST(InsideArithmeticTest, inside_expected_ops_propagate_error) {
 }
 
 // inside rational-storage expected ops do not double-wrap
-TEST(InsideArithmeticTest, inside_rational_storage_expected_ops_do_not_double_wrap) {
+TEST(NumArithmeticTest, num_rational_storage_expected_ops_do_not_double_wrap) {
     using frac   = id<"[-10..10] <100>">;
     frac f1      = (2_r / 3);
     frac f2      = (1_r / 3);
@@ -317,7 +317,7 @@ TEST(InsideArithmeticTest, inside_rational_storage_expected_ops_do_not_double_wr
 }
 
 // The free div reports a zero divisor in its result, and into an error&.
-TEST(InsideArithmeticTest, free_div_reports_a_zero_divisor) {
+TEST(NumArithmeticTest, free_div_reports_a_zero_divisor) {
     using c100 = id<"[0..100]">;
     c100 d{50}, z{0};
 
@@ -333,8 +333,8 @@ TEST(InsideArithmeticTest, free_div_reports_a_zero_divisor) {
 }
 
 // unary -_q composes through the literal parser
-TEST(InsideArithmeticTest, unary_ins_composes_through_the_literal_parser) {
-    // `-1.5_q` parses as `-(1.5_q)`. Verifies that `inside::operator-()` returns
+TEST(NumArithmeticTest, unary_ins_composes_through_the_literal_parser) {
+    // `-1.5_q` parses as `-(1.5_q)`. Verifies that `id::operator-()` returns
     // a point on the negated grid for rational-storage point bounds.
     static_assert(rational{-1.5_q} == -1.5_r);
     static_assert(rational{-5_q} == rational{-5});
@@ -346,7 +346,7 @@ TEST(InsideArithmeticTest, unary_ins_composes_through_the_literal_parser) {
 }
 
 // constexpr arithmetic
-TEST(InsideArithmeticTest, constexpr_arithmetic) {
+TEST(NumArithmeticTest, constexpr_arithmetic) {
     using u100 = id<"[0..100]">;
     constexpr u100 a{30}, b{20};
     static_assert(a + b == 50);
@@ -366,14 +366,14 @@ TEST(InsideArithmeticTest, constexpr_arithmetic) {
 }
 
 // scalars need a grid to join inside arithmetic
-TEST(InsideArithmeticTest, scalars_need_a_grid_to_join_inside_arithmetic) {
+TEST(NumArithmeticTest, scalars_need_a_grid_to_join_num_arithmetic) {
     using bin_t = id<"[0..9]">;
     bin_t b{5};
 
     // A literal given a grid (`_q` / `std::cw<N>`) widens like any other inside, so
     // the result stays in the bounded world — no escape to rational/double.
-    static_assert(insidable<decltype(b + 1_q)>);
-    static_assert(insidable<decltype(2_q * b)>);
+    static_assert(num_like<decltype(b + 1_q)>);
+    static_assert(num_like<decltype(2_q * b)>);
     ASSERT_EQ(b + 1_q, 6);
     ASSERT_EQ(b - 1_q, 4);
     ASSERT_EQ(b * 2_q, 10);
@@ -392,15 +392,15 @@ TEST(InsideArithmeticTest, scalars_need_a_grid_to_join_inside_arithmetic) {
 }
 
 // exact scalar math stays in inside-space
-TEST(InsideArithmeticTest, exact_scalar_math_stays_in_inside_space) {
+TEST(NumArithmeticTest, exact_scalar_math_stays_in_num_space) {
     using rn = id<"[-100..100] 1/16 round_half_away">;
     rn a{0.5_r}; // 0.5
 
     // The old mixed-mode `inside op rational` overloads are gone: a scalar joins
     // inside arithmetic by wearing a grid (`_q` / `std::cw<V>`), and the result stays
     // an inside — no escape into rational.
-    static_assert(insidable<decltype(a + 0.5_q)>);
-    static_assert(insidable<decltype(a * 2_q)>);
+    static_assert(num_like<decltype(a + 0.5_q)>);
+    static_assert(num_like<decltype(a * 2_q)>);
 
     // Exact values come back out through the integer-pair accessors, not a
     // rational: 0.5 + 0.5 == 1, 0.5 - 0.25 == 1/4, 0.5 * 2 == 1.
@@ -417,7 +417,7 @@ TEST(InsideArithmeticTest, exact_scalar_math_stays_in_inside_space) {
 }
 
 // q::sum - bulk reduction with one deferred check
-TEST(InsideArithmeticTest, ins_sum_bulk_reduction_with_one_deferred_check) {
+TEST(NumArithmeticTest, ins_sum_bulk_reduction_with_one_deferred_check) {
     // Integer raws (fast path): matches the naive += total.
     using elem = id<"[0..200'000]">;
     std::vector<elem> v(1000);
@@ -489,7 +489,7 @@ concept times_ok = requires(A a, B b) { a * b; };
 template <class A, class B>
 concept over_ok = requires(A a, B b) { a / b; };
 // scalar-operand ban: guidance overloads pinned
-TEST(InsideArithmeticTest, scalar_operand_ban_guidance_overloads_pinned) {
+TEST(NumArithmeticTest, scalar_operand_ban_guidance_overloads_pinned) {
     using pct = id<"[0..100]">;
 
     static_assert(!plus_ok<pct, int> && !minus_ok<pct, int> && !times_ok<pct, int> && !over_ok<pct, int>);
@@ -508,7 +508,7 @@ TEST(InsideArithmeticTest, scalar_operand_ban_guidance_overloads_pinned) {
 }
 
 // inside-space geometry helpers: dot / cross / lerp
-TEST(InsideArithmeticTest, inside_space_geometry_helpers_dot_cross_lerp) {
+TEST(NumArithmeticTest, num_space_geometry_helpers_dot_cross_lerp) {
     using coord = id<"[-10..10]">;
 
     // dot(a, b) = ax*bx + ay*by ; cross(a, b) = ax*by - ay*bx (z-component).
@@ -529,7 +529,7 @@ TEST(InsideArithmeticTest, inside_space_geometry_helpers_dot_cross_lerp) {
     static_assert(lerp(val{2}, val{8}, t_t{1}) == 8);   // t = 1 -> b
     static_assert(lerp(val{2}, val{8}, t_t{0.5}) == 5); // midpoint (exact)
 }
-} // namespace inside_arithmetic_tests
+} // namespace num_arithmetic_tests
 
 // Cross-grid comparison and arithmetic against an exact rational oracle.
 //
@@ -852,7 +852,7 @@ TEST(SignedTest, signed_direct_ctor_from_rational_double_preserves_value) {
 }
 
 // inside-to-inside assignment preserves value across value storages
-TEST(SignedTest, inside_to_inside_assignment_preserves_value_across_direct_storages) {
+TEST(SignedTest, num_to_num_assignment_preserves_value_across_direct_storages) {
     // unsigned value-storage → signed value-storage
     using upos = id<"[0..30]">;
     using s40  = id<"[-40..50]">;
@@ -1104,7 +1104,7 @@ constexpr exp_r bad(error e = error::overflow) { return std::unexpected{e}; }
 
 // No inside stores a std::expected - not by construction, =, or a compound
 // op: check it and store *e, or use try_make(e), which passes the error on.
-TEST(ExpectedArithmeticTest, inside_does_not_store_an_expected) {
+TEST(ExpectedArithmeticTest, num_does_not_store_an_expected) {
     using b_t = id<"[0..1] 1/16 round_half_away">;
     static_assert(!std::is_constructible_v<b_t, exp_r> && !std::is_convertible_v<exp_r, b_t>);
     static_assert(!std::is_assignable_v<b_t&, exp_r>);
@@ -1134,7 +1134,7 @@ TEST(ExpectedArithmeticTest, zero_divisor_into_a_clamp_type_is_reported) {
 // expected<inside> with a rational is deleted: it would leave the grid.)
 template <class A, class B>
 concept adds_to = requires(A a, B b) { a + b; };
-TEST(ExpectedArithmeticTest, expected_inside_plus_point_propagates_error) {
+TEST(ExpectedArithmeticTest, expected_num_plus_point_propagates_error) {
     using b_t    = id<"[0..1] 1/16 round_half_away">;
     auto some    = []() -> std::expected<b_t, error> { return b_t{0.5_r}; };
     auto failing = []() -> std::expected<b_t, error> { return std::unexpected{error::division_by_zero}; };
@@ -1521,7 +1521,7 @@ TEST(BoundedRationalTest, bounded_results_are_total_past_64_bit_intermediates) {
     constexpr L    a{(rational{1ull << 40} + rational{1, 3})};
     constexpr R    b{-(1ll << 40)};
     constexpr auto s = a + b;
-    static_assert(insidable<decltype(s)>); // a plain value
+    static_assert(num_like<decltype(s)>); // a plain value
     static_assert(s == rational{1, 3});
     EXPECT_EQ(static_cast<rational>(a - (-b)), (rational{1, 3}));
 }

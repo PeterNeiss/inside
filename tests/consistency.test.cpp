@@ -113,7 +113,7 @@ TEST(ConsistencyTest, wrap_then_round_stays_on_the_grid) {
 
 // An inside source with off-integer values wraps after rounding by the target's
 // policy, exactly like the same value given as a rational.
-TEST(ConsistencyTest, inside_source_wrap_rounds_first) {
+TEST(ConsistencyTest, num_source_wrap_rounds_first) {
     using L = id<"[0..10] wrap|round_half_away">;
     using R = id<"[0..20] 1/2">;
     L a{0};
@@ -430,7 +430,7 @@ TEST(ConsistencyTest, compound_ops_reject_expected_rhs) {
     EXPECT_FALSE(X::try_make(Y{6} / Y{0}).has_value()); // try_make passes the error on
 }
 
-TEST(ConsistencyTest, casts_take_inside_sources) {
+TEST(ConsistencyTest, casts_take_num_sources) {
     using Src = id<"[0..20] 1/2">;
     using Dst = id<"[0..10]">;
     EXPECT_EQ(rational{*exact_cast<Dst>(Src{frac(4)})}, frac(4));
@@ -501,13 +501,13 @@ struct with_point {
 };
 } // namespace
 
-TEST(ConsistencyTest, point_insides_store_nothing) {
+TEST(ConsistencyTest, point_nums_store_nothing) {
     static_assert(sizeof(5_q) == 1);
     static_assert(sizeof(with_point) == sizeof(std::uint32_t));
     static_assert(std::is_same_v<decltype(5_q)::raw_type, point_slot>);
     static_assert(std::is_same_v<decltype("1/3"_q)::raw_type, point_slot>);
-    static_assert(inside_assignable<id<"[0..9] 3">, decltype(3_q)>);
-    static_assert(!inside_assignable<id<"[0..9] 3">, decltype(1_q)>);
+    static_assert(num_assignable<id<"[0..9] 3">, decltype(3_q)>);
+    static_assert(!num_assignable<id<"[0..9] 3">, decltype(1_q)>);
 
     using val = id<"[0..100] round_toward_zero">;
     auto r    = val{17} % 5_q; // divisor excludes 0: plain

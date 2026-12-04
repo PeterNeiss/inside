@@ -74,7 +74,7 @@ struct exception {
     std::string_view Name;
     std::string_view Reason;
 };
-constexpr std::array inside_only{
+constexpr std::array num_only{
     // Grids and intervals, not values.
     exception{"hull", "grid algebra"},
     exception{"includes", "grid algebra"},
@@ -115,7 +115,7 @@ constexpr bool listed(const std::array<std::string_view, N>& names, std::string_
     return std::ranges::find(names, n) != names.end();
 }
 constexpr bool excepted(std::string_view n) {
-    return std::ranges::any_of(inside_only, [n](const exception& e) { return e.Name == n; });
+    return std::ranges::any_of(num_only, [n](const exception& e) { return e.Name == n; });
 }
 
 // Declared in a units header: a quantity's function, not the number's.
@@ -142,13 +142,13 @@ std::vector<std::string> function_names() {
 }
 } // namespace
 
-TEST(UnitsParityTest, every_inside_function_has_a_quantity_form_or_a_reason) {
+TEST(UnitsParityTest, every_num_function_has_a_quantity_form_or_a_reason) {
     for (const auto& n : function_names<^^q, false>())
         EXPECT_TRUE(listed(with_quantity_form, n) || excepted(n))
             << "q::" << n << " has no quantity form: add one (and list it here) or list why not";
 }
 
-TEST(UnitsParityTest, every_inside_member_has_a_quantity_member_or_a_reason) {
+TEST(UnitsParityTest, every_num_member_has_a_quantity_member_or_a_reason) {
     const auto quantity_members = function_names<^^metres, true>();
     for (const auto& n : function_names<^^num, true>())
         EXPECT_TRUE(std::ranges::find(quantity_members, n) != quantity_members.end() || listed(member_only, n))

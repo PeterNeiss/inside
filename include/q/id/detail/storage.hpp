@@ -30,30 +30,30 @@ namespace q::detail
   //
   // Concepts, so the groups subsume their leaves and can constrain helpers.
   template <typename B>
-  concept rational_storage = insidable<B> && std::same_as<raw_t<B>, rational>;
+  concept rational_storage = num_like<B> && std::same_as<raw_t<B>, rational>;
 
   // A continuous grid whose limits pass 64 bits: a reduced exact fraction of as many limbs as the limits need.
   template <typename B>
-  concept fraction_storage = insidable<B> && wide_rational_like<raw_t<B>>;
+  concept fraction_storage = num_like<B> && wide_rational_like<raw_t<B>>;
 
   // Whether an integer raw holds the value itself (else a slot index):
   // the whole-number grids where that is free (grid.hpp deduces_value).
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool integer_raw_holds_value = deduces_value<grid_of<B>>;
 
   template <typename B>
-  concept integer_value_storage = insidable<B> && std::integral<raw_t<B>> && integer_raw_holds_value<B>;
+  concept integer_value_storage = num_like<B> && std::integral<raw_t<B>> && integer_raw_holds_value<B>;
 
   template <typename B>
-  concept integer_index_storage = insidable<B> && std::integral<raw_t<B>> && !integer_raw_holds_value<B>;
+  concept integer_index_storage = num_like<B> && std::integral<raw_t<B>> && !integer_raw_holds_value<B>;
 
   // A point's raw acts as index slot 0.
   template <typename B>
-  concept point_storage = insidable<B> && std::same_as<raw_t<B>, point_slot>;
+  concept point_storage = num_like<B> && std::same_as<raw_t<B>, point_slot>;
 
   // Its values need the exact wide paths (id/detail/wide_value.hpp): a 64-bit rational or int64 cannot hold them.
   template <typename B>
-  concept wide_index_storage = insidable<B> && wide_integer<raw_t<B>>;
+  concept wide_index_storage = num_like<B> && wide_integer<raw_t<B>>;
 
   template <typename B>
   concept value_storage = rational_storage<B> || fraction_storage<B> || integer_value_storage<B>;
@@ -66,7 +66,7 @@ namespace q::detail
 
   // Same raw type and same encoding (value vs index): only then does one inside's raw mean the same as another's.
   // Two insides on one grid always share it; two grids may not ({5, 100} holds values, {5, 1000} an index).
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   inline constexpr bool same_storage = std::is_same_v<raw_t<L>, raw_t<R>> && index_storage<L> == index_storage<R>;
 
   // Grid shape and magnitude:
@@ -74,26 +74,26 @@ namespace q::detail
   // - point_grid: Lower == Upper, one value. Its raw is point_storage.
   // - wide_valued: values past 64 bits, a wide raw, or grid numbers (a limit or the notch) past 64 bits
   //   even with few slots (wide_grid_numbers). They take the exact paths of id/detail/wide_value.hpp.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool notched = notch_of<B> != 0;
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool point_grid = lower_of<B> == upper_of<B>;
 
   // The lattice passes through 0 (grid::anchored):
   // every value is a whole number of notches, the value index J = value/Notch an integer.
   // Unanchored grids ({{0.5, 10.5}, 1}) take the paths that work from Lower.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool anchored = grid_of<B>.anchored();
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool wide_grid_numbers =
     !fits_rational(grid_of<B>.Lower) || !fits_rational(grid_of<B>.Upper)
     || !fits_rational(grid_of<B>.Notch);
 
   // A lattice whose values pass the 64-bit rational between limits that fit:
   // on {{-1.2e19, 1.2e19}, 1.5} the half-integers need numerators to 2.4e19.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool lattice_past_rational =
     grid_of<B>.Notch != 0
     && (grid_int{std::numeric_limits<std::int64_t>::max()} < den_bound(grid_of<B>)
@@ -101,42 +101,42 @@ namespace q::detail
 
   // Values past the 64-bit rational: a wide index, grid numbers past 64 bits, a lattice past it,
   // or a fraction raw (a bounded continuous grid can need one).
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool wide_valued =
     wide_index_storage<B> || wide_grid_numbers<B> || lattice_past_rational<B> || fraction_storage<B>;
 
   // Whether an inside converts to the 64-bit rational:
   // a lattice past it still does, for its values that fit (the conversion reports the others).
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool rational_readable =
     !wide_valued<B>
     || (lattice_past_rational<B> && !wide_index_storage<B> && !wide_grid_numbers<B> && !fraction_storage<B>);
 
-  template <insidable B>
+  template <num_like B>
   constexpr auto exact_of(const B& b); // wide_value.hpp
 
   // The value indices Lower/Notch and Upper/Notch of a notched grid (0 on a continuous one), exactly,
   // and as 64-bit rationals (for the 64-bit paths) where both fit.
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_number lower_index_of = notched<B> ? lower_of<B> / notch_of<B> : grid_number{0};
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_number upper_index_of = notched<B> ? upper_of<B> / notch_of<B> : grid_number{0};
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool value_indices_fit64 =
     notched<B> && fits_rational(lower_index_of<B>) && fits_rational(upper_index_of<B>);
-  template <insidable B>
+  template <num_like B>
   inline constexpr rational lower_index64 = to_rational(lower_index_of<B>);
   // Lower/Notch as an int64 value index: an integer within int64.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool lower_index_fits_int64 =
     notched<B> && grid_denominator(lower_index_of<B>) == grid_int{1}
     && !(lower_index_of<B> < grid_number{std::numeric_limits<std::int64_t>::min()})
     && !(grid_number{std::numeric_limits<std::int64_t>::max()} < lower_index_of<B>);
-  template <insidable B>
+  template <num_like B>
   inline constexpr rational upper_index64 = to_rational(upper_index_of<B>);
   // Every value index of an anchored grid (value/Notch, an integer) fits int64:
   // value_index<std::int64_t> is exact. (uint64's do not.)
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool value_indices_fit_int64 =
     notched<B> && anchored<B> && !(lower_index_of<B> < grid_number{std::numeric_limits<std::int64_t>::min()})
     && !(grid_number{std::numeric_limits<std::int64_t>::max()} < upper_index_of<B>);
@@ -153,7 +153,7 @@ namespace q::detail
     std::int64_t P;          // Notch numerator
     double       Q;          // Notch denominator
   };
-  template <insidable B>
+  template <num_like B>
   inline constexpr index_double_codec index_double = []
   {
     if constexpr (!integer_index_storage<B> || !anchored<B> || wide_valued<B> || !value_indices_fit64<B>)
@@ -176,33 +176,33 @@ namespace q::detail
   // True when R's interval cannot contain zero,
   // so a / b can return a plain inside instead of expected<inside, error> (see id/detail/division.hpp).
   // A point grid at 0 is not excluded.
-  template <insidable R>
+  template <num_like R>
   inline constexpr bool divisor_excludes_zero = (lower_of<R> > 0) || (upper_of<R> < 0);
 
   // The interval's endpoints truncated toward zero, modulo 2^64 (exact on the grids within int64 that read them).
   // Used by from_value, raw_lo and the fast paths.
-  template <insidable B>
+  template <num_like B>
   inline constexpr std::int64_t lower_int64 = static_cast<std::int64_t>(lower64<B>);
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr std::int64_t upper_int64 = static_cast<std::int64_t>(upper64<B>);
 
   // The largest index, detail::max_index.
   // Overflow-safe: 0 when it doesn't fit uint64, for grids with a wide index, which take the exact wide paths.
-  template <insidable B>
+  template <num_like B>
   inline constexpr std::uint64_t max_index_of = max_index(grid_of<B>);
 
   // Every value, and for index storage every slot, fits int64.
   // It gates the integer fast paths that work in int64 (raw_int64, to_value, raw_lo, raw_hi);
   // a grid reaching past int64 (e.g. {0, 2^64−1} in a uint64) takes the exact rational or uint64 paths instead.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool values_fit_int64 =
     !wide_valued<B> && fits_int64(interval_of<B>)
     && (value_storage<B> || std::in_range<std::int64_t>(max_index_of<B>));
 
   // Every value's reduced numerator and denominator fit int64 too:
   // a value within int64 can still have a numerator past it ((2^63 + 1)/2).
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool fraction_fits_int64 = []
   {
     if constexpr (!values_fit_int64<B>)
@@ -221,7 +221,7 @@ namespace q::detail
   template <grid G>
   inline constexpr bool integer_grid =
     integer_notch<G> || (G.Lower == G.Upper && grid_denominator(G.Lower) == grid_int{1});
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool integer_lattice = integer_grid<grid_of<B>>;
 
   // An index grid: every value an integer from 0 up, within int64.
@@ -229,7 +229,7 @@ namespace q::detail
   inline constexpr bool index_shaped = integer_grid<G> && !(G.Lower < 0) && fits_int64(G.interval());
 
   // Only the type conversion, no change of value representation.
-  template <insidable B>
+  template <num_like B>
   [[nodiscard]] constexpr raw_t<B> raw_cast(auto value) noexcept
   {
     return static_cast<raw_t<B>>(value);
@@ -238,7 +238,7 @@ namespace q::detail
   // Widen raw storage to int64.
   // Distinct from to_value(b) for notch-stored grids, where the raw is an index rather than a value:
   // the names keep the two intents apart although both are a static_cast<std::int64_t>.
-  template <insidable B>
+  template <num_like B>
     requires(!wide_index_storage<B>) // a wide raw does not fit int64: use the exact wide path
   constexpr std::int64_t raw_int64(B b) noexcept
   {
@@ -256,7 +256,7 @@ namespace q::detail
   // Q-format integer fast path: for grids with an integer Lower, a unit-numerator Notch 1/nd,
   // and every value·nd within int64, value ↔ raw is pure integer arithmetic.
   // Shared by operator rational(), from_value and assignment::store.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool q_format_fits = []
   {
     if constexpr (!values_fit_int64<B>) // (first: the 64-bit views below need it)
@@ -283,7 +283,7 @@ namespace q::detail
     std::uint64_t MaxDen;
     bool          Ok;
   };
-  template <insidable L>
+  template <num_like L>
   inline constexpr lattice_codec_t lattice_codec = []
   {
     constexpr lattice_codec_t no{0, 0, 0, 0, false};
@@ -326,9 +326,9 @@ namespace q::detail
   }();
 
   // A signed slot offset folded onto L's slots 0 … max_index (a wrap: the period is Upper − Lower + Notch).
-  template <insidable L>
+  template <num_like L>
   inline constexpr std::int64_t slot_period = static_cast<std::int64_t>(max_index_of<L>) + 1;
-  template <insidable L>
+  template <num_like L>
   constexpr std::uint64_t fold_slot(std::int64_t offset) noexcept
   {
     const std::int64_t w{offset % slot_period<L>};
@@ -337,7 +337,7 @@ namespace q::detail
 
   // A slot offset past int64 (a 128-bit product, say) folded the same way:
   // cold, and by value, so the caller's hot path keeps no frame for it.
-  template <insidable L, typename W>
+  template <num_like L, typename W>
   [[gnu::cold]] [[gnu::noinline]] constexpr std::uint64_t fold_wide_slot(W offset) noexcept
   {
     if constexpr (wide_integer<W>)
@@ -356,7 +356,7 @@ namespace q::detail
 
   // The slot a clamp (Clamp) or a wrap without a hook takes for a slot past L's 0 … max_index:
   // the nearer end, or the slot folded onto the period (in int64 when it fits there).
-  template <insidable L, bool Clamp, typename W>
+  template <num_like L, bool Clamp, typename W>
   constexpr std::uint64_t past_range_slot(W slot) noexcept
   {
     if constexpr (Clamp)
@@ -370,7 +370,7 @@ namespace q::detail
   }
 
   // value → raw, integer math only.
-  template <insidable B>
+  template <num_like B>
     requires q_format_fits<B>
   constexpr raw_t<B> q_format_encode(std::int64_t value) noexcept
   {
@@ -380,7 +380,7 @@ namespace q::detail
 
   // The value of an inside on an integer lattice as int64, which the caller proves holds it
   // (user code reads b.to<T>(), which reports overflow).
-  template <insidable B>
+  template <num_like B>
     requires integer_lattice<B>
   [[nodiscard]] constexpr std::int64_t to_value(B b) noexcept
   {
@@ -393,7 +393,7 @@ namespace q::detail
 
   // The callers store an integer of B (a fold count, a native quotient or remainder) on an integer lattice
   // with a nonzero notch (a carry point {2, 2} has notch 1).
-  template <insidable B>
+  template <num_like B>
   constexpr void from_value(B& b, std::int64_t val)
   {
     static_assert(notch64<B>.Num != 0 && abs_den(notch64<B>.Den) == 1 && abs_den(lower64<B>.Den) == 1);
@@ -409,7 +409,7 @@ namespace q::detail
   // An index raw is 0-based (raw_lo == 0); a value raw IS the value (raw_lo == Lower),
   // so an offset needs raw_lo<L> added back before storing.
   // (if constexpr: naming lower_int64 instantiates it, and an index raw's grid may have limits past 64 bits.)
-  template <insidable B>
+  template <num_like B>
   inline constexpr std::int64_t raw_lo = []
   {
     if constexpr (integer_value_storage<B>)
@@ -418,7 +418,7 @@ namespace q::detail
       return std::int64_t{0};
   }();
 
-  template <insidable B>
+  template <num_like B>
   inline constexpr std::int64_t raw_hi = []
   {
     if constexpr (integer_value_storage<B>)
@@ -429,9 +429,9 @@ namespace q::detail
 
   // The exact raw range: 0 .. step count for index storage, Lower .. Upper for value storage (integers there).
   // It sizes the work types below.
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_int raw_lo_exact = index_storage<B> ? grid_int{0} : grid_numerator(lower_of<B>);
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_int raw_hi_exact = index_storage<B> ? grid_of<B>.step_count() : grid_numerator(upper_of<B>);
 
   // Value bits for every value in a list (their min .. max).
@@ -474,7 +474,7 @@ namespace q::detail
 
   // Offset (uint64 or int64) → raw. It adds in uint64: the bits are the same,
   // but a value raw of a grid reaching past int64 (offset + Lower ≥ 2^63) must not overflow int64.
-  template <insidable L, std::integral W>
+  template <num_like L, std::integral W>
   constexpr raw_t<L> raw_from_offset(W offset) noexcept
   {
     return raw_cast<L>(
@@ -482,7 +482,7 @@ namespace q::detail
   }
 
   // Raw → offset (slot 0 at Lower), raw_from_offset's inverse, in uint64.
-  template <insidable L, std::integral R>
+  template <num_like L, std::integral R>
   constexpr std::uint64_t raw_offset(R raw) noexcept
   {
     return static_cast<std::uint64_t>(static_cast<std::int64_t>(raw)) - static_cast<std::uint64_t>(raw_lo<L>);
@@ -490,7 +490,7 @@ namespace q::detail
 
   // The raw of L's Lower (low) or Upper endpoint:
   // the exact constant for a rational raw, slot 0 or max_index_of for an integer one.
-  template <insidable L>
+  template <num_like L>
   constexpr raw_t<L> endpoint_raw(bool low) noexcept
   {
     if constexpr (rational_storage<L>)
@@ -501,7 +501,7 @@ namespace q::detail
 
   // A value of a lattice the codec covers, as n/K: n = slot·S + M, in int64
   // (the codec's bound on every in-range |value|·K keeps it there).
-  template <insidable B>
+  template <num_like B>
   constexpr std::int64_t lattice_numerator(const B& b) noexcept
   {
     constexpr auto c{lattice_codec<B>};
@@ -509,7 +509,7 @@ namespace q::detail
   }
   // …as a reduced rational (operator rational's):
   // a power-of-two K by the common trailing zeros (0 reduces to 0/1), any other by the gcd.
-  template <insidable B>
+  template <num_like B>
   constexpr rational lattice_value(const B& b) noexcept
   {
     constexpr std::int64_t K{lattice_codec<B>.K};
@@ -524,7 +524,7 @@ namespace q::detail
       return rational{n, K};
   }
   // …and exact in double: every |n| below 2^53.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool lattice_double = []
   {
     if constexpr (!lattice_codec<B>.Ok)
@@ -541,7 +541,7 @@ namespace q::detail
 
   // The double of any inside, rounded once (what to<double>() returns).
   // Everything but index storage holds the value verbatim; an index decodes through the grid.
-  template <insidable B>
+  template <num_like B>
   [[nodiscard]] constexpr double as_double(const B& b) noexcept
   {
     if constexpr (wide_valued<B>)
@@ -564,31 +564,31 @@ namespace q::detail
   //   It lets Lower and Upper be used as int64 constants.
   // - integer_lattice<B>: every value an integer: an integer Lower and an integer non-zero Notch, or a point.
   //   It implies integer_limits (not the converse). A continuous grid (Notch 0) is not one, whatever its limits.
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool integer_limits =
     grid_denominator(lower_of<B>) == grid_int{1} && grid_denominator(upper_of<B>) == grid_int{1};
 
   // Whether a store into B under the call policy P uses flag F: B's own flags or P's.
   // Composite flags (e.g. round_half_away = bit5 | snap) require all their bits set:
   // a subset like just snap does not match.
-  template <insidable B, typename P, policy_flag F>
+  template <num_like B, typename P, policy_flag F>
   inline constexpr bool uses_flag = has_flag(policy_of<B>, F) || plain_t<P>::test(F);
 
   // rounding_of (policy_flag.hpp) over L's type policy and the call's policy P
   // (each mode carries snap, so a mode is never split across the two).
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   inline constexpr round_mode rounding_for = rounding_of(policy_of<L> | plain_t<P>::Flags);
 
   // The lattice index of Lower, ⌊Lower/Notch⌋, slot_base on an anchored grid.
   // Its parity plus an offset's says which lattice points are even.
-  template <insidable B>
+  template <num_like B>
   inline constexpr grid_int lower_index_wide = notched<B> ? floor_quotient(lower_of<B>, notch_of<B>) : grid_int{0};
-  template <insidable B>
+  template <num_like B>
   inline constexpr bool lower_index_odd = (lower_index_wide<B>.template truncate_to<std::uint64_t>() & 1) != 0;
 
   // Whether the offset index q + r/den (0 ≤ r < den) rounds up onto L's lattice by mode m:
   // the tie and sign rules in value space (negative: the value's sign), ties to even by the value index's parity.
-  template <insidable L, std::integral Q>
+  template <num_like L, std::integral Q>
   [[nodiscard]] [[gnu::always_inline]] constexpr bool lattice_rounds_up(round_mode m, bool negative, Q q,
                                                                         std::uint64_t r, std::uint64_t den) noexcept
   {
@@ -600,7 +600,7 @@ namespace q::detail
   // the value index J = round(v·K / S), from v·K = p + e exactly
   // (e by an fma, or Dekker's product where the target has none),
   // so every rounding mode and every tie is decided on the exact value.
-  template <insidable L>
+  template <num_like L>
   inline constexpr bool double_lattice = []
   {
     if constexpr (!lattice_codec<L>.Ok || !integer_storage<L>)
@@ -640,7 +640,7 @@ namespace q::detail
   // The slot of an in-range v rounded by M (an exact v gives Exact).
   // The directed modes need only the floor of v·K and whether anything is left;
   // the nearest ones place the fraction against 1/2 on the magnitude.
-  template <insidable L, round_mode M>
+  template <num_like L, round_mode M>
   [[gnu::always_inline]] constexpr double_slot_t double_slot(double v) noexcept
   {
     constexpr auto c{lattice_codec<L>};
@@ -731,7 +731,7 @@ namespace q::detail
     rational Base;
     bool     Step;
   };
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[nodiscard]] constexpr lattice_step lattice_step_of(rational q, bool negative)
   {
     constexpr round_mode m{rounding_for<L, P>};
@@ -750,7 +750,7 @@ namespace q::detail
   // v rounded onto L's lattice {Lower + k·Notch} by rounding_for<L, P> (value space, ties half away from zero),
   // for any v, not only within [Lower, Upper], so wrap can round first and fold an on-lattice value after:
   // a result or step past the rational range is error::overflow.
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[nodiscard]] constexpr std::expected<rational, error> try_round_to_lattice(rational v)
   {
     if constexpr (!notched<L>) // a point: apply_wrap's wrap arm is formed, never run (dispatch rejects it)
@@ -779,12 +779,12 @@ namespace q::detail
   // huge sources.
   // A bounded continuous grid rounds onto its bound the same way: its limits are values, and fractions k/D lie 1/D
   // apart.
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   inline constexpr bool rounds_before_range_check =
     (notched<L> || grid_of<L>.MaxDenominator != 0) && uses_flag<L, P, snap>;
 
   // The raw a value rounds to, when it rounds inside the limits (Ok).
-  template <insidable L>
+  template <num_like L>
   struct rounded_raw
   {
     raw_t<L> Raw;
@@ -792,10 +792,10 @@ namespace q::detail
   };
 
   // The rounding itself, exact (wide_value.hpp): the slot of a notched L, or the fraction on a continuous L's bound.
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   constexpr rounded_raw<L> exact_round_into_range(const rational& v);
 
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[nodiscard]] constexpr rounded_raw<L> round_into_range(rational v)
   {
     if constexpr (!rounds_before_range_check<L, P>)
@@ -829,7 +829,7 @@ namespace q::detail
   // - a second call site of the large store functions stops GCC inlining them into the hot path
   //   (~40 instructions per in-range store);
   // - an escaping lhs address turns on the stack protector there (~3).
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[gnu::cold]] [[gnu::noinline]] constexpr rounded_raw<L> raw_if_rounds_inside(rational v)
   {
     return round_into_range<L, P>(v);
@@ -838,7 +838,7 @@ namespace q::detail
   // The split offset quotient q + r/den of an unanchored grid rounded in value space:
   // the value Lower + (q + r/den)·Notch is below zero exactly when the offset num = q·den + r is below c·den,
   // c = −Lower/Notch, compared without overflow in wide integers (two limbs when c is a 64-bit rational).
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[nodiscard]] constexpr std::uint64_t
   round_offset_unanchored(std::uint64_t q, std::uint64_t r, std::uint64_t den) noexcept
   {
@@ -862,7 +862,7 @@ namespace q::detail
   // with m = Lower/Notch the floor's value index is F = m + q, the value is below zero exactly when F is,
   // and the rounding moves F up by one or not: no second, signed division.
   // m is integral on every anchored grid, of any size; an unanchored one rounds the offset against the value's sign.
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[nodiscard]] constexpr std::uint64_t round_split(std::uint64_t q, std::uint64_t r, std::uint64_t den) noexcept
   {
     if constexpr (!anchored<L>)
@@ -881,7 +881,7 @@ namespace q::detail
   }
 
   // The offset quotient num/den rounded: round_split of its one division.
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   [[nodiscard]] constexpr std::uint64_t round_quotient(std::uint64_t num, std::uint64_t den) noexcept
   {
     return round_split<L, P>(num / den, num % den, den);
@@ -889,9 +889,9 @@ namespace q::detail
 
   // ⌊c⌋, c = −Lower/Notch: the slot offset where L's values stop being negative (round_signed_slot),
   // when it fits int64.
-  template <insidable L>
+  template <num_like L>
   inline constexpr grid_int zero_slot_floor = notched<L> ? floor_quotient(-lower_of<L>, notch_of<L>) : grid_int{0};
-  template <insidable L>
+  template <num_like L>
   inline constexpr bool signed_slots_fit =
     notched<L> && !(zero_slot_floor<L> < grid_int{std::numeric_limits<std::int64_t>::min()})
     && !(grid_int{std::numeric_limits<std::int64_t>::max()} < zero_slot_floor<L>);
@@ -901,7 +901,7 @@ namespace q::detail
   // the floor q moves up as P's mode decides, with the sign of the value Lower + (num/den)·Notch.
   // That value is below zero exactly when num/den < c:
   // q below ⌊c⌋, or q at ⌊c⌋ and the remainder below c's fraction (0 when anchored).
-  template <insidable L, typename P>
+  template <num_like L, typename P>
     requires signed_slots_fit<L>
   [[nodiscard]] constexpr std::int64_t round_signed_slot(std::int64_t num, std::int64_t den) noexcept
   {
@@ -935,7 +935,7 @@ namespace q::detail
   template <typename L, typename R>
   inline constexpr bool point_on_lattice = grid_same_lattice(lower_of<R>, lower_of<L>, notch_of<L>);
 
-  // The notch half of inside_assignable for an insidable R.
+  // The notch half of num_assignable for an num_like R.
   template <typename L, typename R>
   inline constexpr bool notches_compatible = []
   {

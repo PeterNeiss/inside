@@ -69,11 +69,11 @@ int main()
     return 1;
 
   // 3. A ring buffer read oldest first:
-  // inside_range<slot>{head} starts at the next slot to overwrite and wraps once.
+  // num_range<slot>{head} starts at the next slot to overwrite and wraps once.
   using slot = id<"[0..7]">;
   const std::array<char, values<slot>.size()> ring{'i', 'j', 'c', 'd', 'e', 'f', 'g', 'h'};
   const slot                                  head{2};
-  show("oldest first:", inside_range<slot>{head} | views::transform([&](slot s) { return ring[s]; }));
+  show("oldest first:", num_range<slot>{head} | views::transform([&](slot s) { return ring[s]; }));
 
   // 4. A cursor and its end as a subrange, which pipes too: the quarter hours of a day (0 … 1440 min, both ends)
   // and the ones in office hours. The cursor is an index; the range it walks yields quantities.

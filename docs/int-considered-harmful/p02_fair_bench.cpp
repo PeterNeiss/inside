@@ -111,7 +111,7 @@ int main()
   });
 
   error         ec{};             // the checked channel, read after the run
-  const double inside_checked = time_ns_per_op([&] {
+  const double num_checked = time_ns_per_op([&] {
     for (int r = 0; r < kReps; ++r)
       for (int i = 0; i < kN; ++i)
       {
@@ -124,7 +124,7 @@ int main()
   if (ec != error{})
     return 1;
 
-  const double inside_unsafe = time_ns_per_op([&] {
+  const double num_unsafe = time_ns_per_op([&] {
     for (int r = 0; r < kReps; ++r)
       for (int i = 0; i < kN; ++i)
       {
@@ -147,13 +147,13 @@ int main()
   row("native unchecked",  native,         false);
   row("native clamped",    clamped,        true);
   row("native checked",    checked_native, true);
-  row("inside<checked>",    inside_checked,  true);
-  row("inside<unsafe>",     inside_unsafe,   false);
+  row("inside<checked>",    num_checked,  true);
+  row("inside<unsafe>",     num_unsafe,   false);
 
   std::printf("\nfair comparison (same guarantee, vs best safe native):\n");
   const double best_safe = std::min(clamped, checked_native);
   std::printf("  best safe native   = %.3f ns/op\n", best_safe);
   std::printf("  inside<checked>     = %.3f ns/op  -> %.1f%% of safe native\n",
-              inside_checked, 100.0 * best_safe / inside_checked);
+              num_checked, 100.0 * best_safe / num_checked);
   return 0;
 }

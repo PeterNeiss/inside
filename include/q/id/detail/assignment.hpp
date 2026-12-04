@@ -15,15 +15,15 @@
 namespace q::detail
 {
   // assignment: narrowing and coercion between bounded and arithmetic types.
-  // Three specializations dispatch on the source (integral, fractional, insidable);
+  // Three specializations dispatch on the source (integral, fractional, num_like);
   // each stores an in-range value and hands an out-of-range one to the policy
   // (apply_clamp, apply_wrap, or a report).
-  // The insidable path also exposes is_integer_mapping and map_raw, a pure-integer formula in the hot path.
+  // The num_like path also exposes is_integer_mapping and map_raw, a pure-integer formula in the hot path.
 
   // The integer folds of a wrap without 128-bit steps:
   // a Q format's slot (rhs − Lower)·K after a reduction by the period,
   // and the lattice codec's (n·K − M)/S after reducing n by S·period. Each product is checked to fit.
-  template <insidable L, typename R>
+  template <num_like L, typename R>
   inline constexpr bool q_format_fold = []
   {
     if constexpr (!q_format_fits<L> || wide_builtin<R> || (std::is_unsigned_v<R> && sizeof(R) >= 8))
@@ -35,7 +35,7 @@ namespace q::detail
           && !mul_overflow(slot_period<L>, notch_int64<L>.Q, &p);
     }
   }();
-  template <insidable L>
+  template <num_like L>
   inline constexpr bool codec_fold = []
   {
     if constexpr (!lattice_codec<L>.Ok)
@@ -49,8 +49,8 @@ namespace q::detail
     }
   }();
 
-  // assign(insidable, integral)
-  template <insidable L, std::integral R>
+  // assign(num_like, integral)
+  template <num_like L, std::integral R>
   struct assignment<L, R>
   {
   private:
@@ -272,8 +272,8 @@ namespace q::detail
     }
   };
 
-  // assign(insidable, floating_point | rational)
-  template <insidable L, typename R>
+  // assign(num_like, floating_point | rational)
+  template <num_like L, typename R>
     requires fractional<R>
   struct assignment<L, R>
   {
@@ -321,7 +321,7 @@ namespace q::detail
     }
 
   public:
-    // Public, so the insidable-rhs wrap path can reuse the rational specialization's modular wrap on fractional or
+    // Public, so the num_like-rhs wrap path can reuse the rational specialization's modular wrap on fractional or
     // notched grids, and the wrap path can reuse store_checked after computing the wrapped value.
     // apply_wrap for a fractional R: rounding onto the lattice, then modular reduction into [Lower, Lower + range),
     // range = Upper - Lower + Notch.
@@ -847,8 +847,8 @@ namespace q::detail
     }
   };
 
-  // assign(insidable, insidable)
-  template <insidable L, insidable R>
+  // assign(num_like, num_like)
+  template <num_like L, num_like R>
   struct assignment<L, R>
   {
   private:
@@ -1289,7 +1289,7 @@ namespace q::detail
   // its limbs live in static storage. The exact value then stores like any exact value.
   // A number too wide for L's exact type lies far outside L when it is an integer,
   // so a stand-in just past the near limit takes the out-of-range path; a fraction that wide is overflow.
-  template <insidable L, typename P>
+  template <num_like L, typename P>
   constexpr L& assign_grid_number(L& lhs, const grid_number& g, P&& policy)
   {
     constexpr std::size_t K{exact_limbs<L>};

@@ -39,26 +39,26 @@ namespace q::detail
   // Both operands are plain integer grids and the call names a rounding mode
   // (F: div(a, b, round_floor), a compound assignment's type), the prerequisite for native integer div and mod.
   // The operands' own modes play no part: a / b is the exact quotient whatever their types round.
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   inline constexpr bool integer_ops = (F & snap) && integer_lattice<L> && integer_lattice<R>;
 
   // …and every value fits int64, so the builtin integer division applies.
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   inline constexpr bool integer_native_ops = integer_ops<L, R, F> && values_fit_int64<L> && values_fit_int64<R>;
 
   // Integer operands past int64 (a uint64 grid, the 2^63 of INT64_MIN / -1, a big grid):
   // the rounded quotient in exact wide integers, on a grid of the corner quotients rounded the same way.
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   inline constexpr bool integer_wide_ops = integer_ops<L, R, F> && !integer_native_ops<L, R, F>;
 
   // A divisor grid other than the point 0, which has no quotient and no remainder.
-  template <insidable R>
+  template <num_like R>
   inline constexpr bool nonzero_divisor_grid = lower_of<R> != 0 || upper_of<R> != 0;
 
   // Whether l / r, l % r and divmod have a result under the flags F,
   // as the constraints of div, mod, divmod and their operators:
   // the quotient grid exists (no zero divisor grid), and the remainder needs integer-valued grids.
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   inline constexpr bool div_defined = (integer_native_ops<L, R, F> || integer_wide_ops<L, R, F>)
                                         ? nonzero_divisor_grid<R>
                                         : grid_quotient_fits(grid_of<L>, grid_of<R>);
@@ -67,19 +67,19 @@ namespace q::detail
   // every value of either is a whole number of g, the gcd of their value units,
   // so % and divmod take the integer rules in units of g, and the remainder lies on g·ℤ.
   // (A continuous grid has no lattice and stays rejected.)
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   inline constexpr bool lattice_mod_ops = notched<L> && notched<R> && !(integer_lattice<L> && integer_lattice<R>);
 
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   inline constexpr grid_number mod_unit =
     lattice_mod_ops<L, R> ? gcd(grid_of<L>.value_unit(), grid_of<R>.value_unit()) : grid_number{1};
 
   // A zero divisor grid has no remainder grid: |r| < |b| holds no value.
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   inline constexpr bool mod_defined =
     (integer_ops<L, R, F | snap> || lattice_mod_ops<L, R>) && nonzero_divisor_grid<R>;
 
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   inline constexpr bool divmod_defined = integer_ops<L, R, F | snap> ? div_defined<L, R, F | snap>
                                                                      : lattice_mod_ops<L, R> && nonzero_divisor_grid<R>;
 
@@ -123,7 +123,7 @@ namespace q::detail
   // The native quotient q of a / b stored into Q.
   // Q's grid reaches 2^63 when a can be INT64_MIN and b −1, past from_value's int64 and where div_rem_rounded's q
   // wraps, so such a Q stores through its exact index.
-  template <insidable Q, std::signed_integral T>
+  template <num_like Q, std::signed_integral T>
   constexpr Q native_quotient(T a, T b, T q) noexcept
   {
     Q res;
@@ -142,7 +142,7 @@ namespace q::detail
   // The narrowest signed type in which native div and mod of L by R are exact:
   // int32 when both value ranges fit (INT32_MIN excluded, so a / -1 cannot overflow), else int64.
   // A 32-bit divide is markedly cheaper.
-  template <insidable L, insidable R>
+  template <num_like L, num_like R>
   using native_div_t = std::conditional_t<(lower_int64<L> > std::numeric_limits<std::int32_t>::min()
                                            && upper_int64<L> <= std::numeric_limits<std::int32_t>::max()
                                            && lower_int64<R> > std::numeric_limits<std::int32_t>::min()
@@ -151,7 +151,7 @@ namespace q::detail
 
   // The zero-divisor check is skipped when R's grid excludes zero or unsafe appears
   // (a zero divisor is then UB, matching the no-op `/= 0`).
-  template <insidable L, insidable R, policy_flag F, policy_flag G>
+  template <num_like L, num_like R, policy_flag F, policy_flag G>
   inline constexpr bool divisor_unchecked =
     divisor_excludes_zero<R> || !is_checked(G | F | policy_of<L> | policy_of<R>);
 
@@ -165,7 +165,7 @@ namespace q::detail
     return round_to_integral(q, m); // exact: INT64_MIN / -1 reaches 2^63
   }
 
-  template <insidable L, insidable R = L, policy_flag F = none>
+  template <num_like L, num_like R = L, policy_flag F = none>
   struct division
   {
     // The native integer division, in two flavours, both with snap:
@@ -327,7 +327,7 @@ namespace q::detail
       else
       {
         constexpr grid_int lim{grid_int{1} << 62};
-        auto max_j = []<insidable B>()
+        auto max_j = []<num_like B>()
         {
           const grid_int lo{exact_quotient(lower_of<B>, notch_of<B>)}, hi{exact_quotient(upper_of<B>, notch_of<B>)};
           const grid_int a{abs(lo)}, b{abs(hi)};
@@ -372,7 +372,7 @@ namespace q::detail
     static constexpr return_t div(L, R, call_policy<G, E> = {});
   };
 
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   template <policy_flag G, typename E>
   constexpr auto division<L, R, F>::div(L lhs, R rhs, call_policy<G, E> policy) -> return_t
   {
@@ -480,7 +480,7 @@ namespace q::detail
   }
 
   // modulo: notched grids only, integer-valued or a lattice in units of mod_unit.
-  template <insidable L, insidable R, policy_flag F = none>
+  template <num_like L, num_like R, policy_flag F = none>
   struct modulo
   {
     // a mod b is the remainder of an integer quotient, so it always rounds:
@@ -578,7 +578,7 @@ namespace q::detail
     static constexpr return_t mod(L, R, call_policy<G, E> = {});
   };
 
-  template <insidable L, insidable R, policy_flag F>
+  template <num_like L, num_like R, policy_flag F>
   template <policy_flag G, typename E>
   constexpr auto modulo<L, R, F>::mod(L lhs, R rhs, call_policy<G, E> policy) -> return_t
   {
@@ -629,7 +629,7 @@ namespace q::detail
 
   // divmod, what % requires: the rounded quotient and the remainder r = a − q·b that goes with it, from one division
   // (native within int64, else exact wide integers). The halves have the grids of a / b and a % b.
-  template <insidable L, insidable R, policy_flag F = none>
+  template <num_like L, num_like R, policy_flag F = none>
   struct quotient_remainder
   {
     // Rounds like %, so like % it needs no snap.

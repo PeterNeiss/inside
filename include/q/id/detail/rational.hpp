@@ -76,7 +76,7 @@ namespace q::detail
   // rational: a structural type for template arguments (public members only).
   // The sign is in the denominator (negative: a negative rational), and the numerator is unsigned,
   // to hold all of uint64. A default rational is 0 (0/1).
-  // Every constructor stores the reduced form; writing Num and Den directly is unchecked (like inside::from_raw),
+  // Every constructor stores the reduced form; writing Num and Den directly is unchecked (like id::from_raw),
   // but == and <=> still compare values.
   // (As a template argument, a hand-built unreduced value is a different argument:
   // template identity compares the members.)

@@ -21,7 +21,7 @@ namespace q
     // Integer value-index comparison eligibility:
     // an integer-backed anchored inside whose value indices (value/Notch, integers) fit int64,
     // so it compares with a scalar as `bias + raw` without a rational decode.
-    template <insidable B>
+    template <num_like B>
     inline constexpr bool index_cmp_fits = []
     {
       if constexpr (!notched<B> || !anchored<B> || !values_fit_int64<B> || !value_indices_fit64<B>)
@@ -57,15 +57,15 @@ namespace q
 
     // A point P that is one of X's slots, with X storing a builtin index:
     // X's raw orders like its value, so X ⋈ P is its raw ⋈ that constant slot (`t != end(t)`, `x <= 4_q`).
-    template <insidable X, insidable P>
+    template <num_like X, num_like P>
     inline constexpr bool point_is_slot =
       integer_index_storage<X> && !point_grid<X> && point_grid<P> && grid_of<X>.representable(lower_of<P>);
-    template <insidable X, insidable P>
+    template <num_like X, num_like P>
     inline constexpr raw_t<X> point_slot_of =
       static_cast<raw_t<X>>(exact_quotient(lower_of<P> - lower_of<X>, notch_of<X>));
 
     // inside ⋈ inside (⋈ = `cmp`: <=> or ==) in the cheapest exact form the two storage shapes allow.
-    template <insidable L, insidable R, class Cmp>
+    template <num_like L, num_like R, class Cmp>
     constexpr auto compare(const L& lhs, const R& rhs, Cmp cmp)
     {
       // same grid, so the same encoding: Raw is monotonically ordered and comparable
@@ -91,19 +91,19 @@ namespace q
 
     // Two insides, or an inside and a std::cw<V>, its point (id/detail/constant.hpp): x <= std::cw<upper_of<T>>.
     template <class L, class R>
-    concept compared_insides =
-      (insidable<L> && insidable<R>) || (constant_operands<L, R> && (insidable<L> || insidable<R>));
+    concept compared_nums =
+      (num_like<L> && num_like<R>) || (constant_operands<L, R> && (num_like<L> || num_like<R>));
   } // namespace detail
 
   template <class L, class R>
-    requires detail::compared_insides<L, R>
+    requires detail::compared_nums<L, R>
   [[nodiscard]] constexpr auto operator<=>(const L& lhs, const R& rhs)
   {
     return detail::compare(detail::operand(lhs), detail::operand(rhs), detail::three_way);
   }
 
   template <class L, class R>
-    requires detail::compared_insides<L, R>
+    requires detail::compared_nums<L, R>
   [[nodiscard]] constexpr bool operator==(const L& lhs, const R& rhs)
   {
     return detail::compare(detail::operand(lhs), detail::operand(rhs), detail::equal_to);
@@ -115,7 +115,7 @@ namespace q
     // with the positive notch n/d, value ⋈ c ⟺ (bias + raw)·n ⋈ c·d, both sides exact integers
     // (bias + raw is the signed value index, exact ordering AND equality since c·d is exact too).
     // Eligible when both cross terms provably fit int64 for every representable c of type A.
-    template <insidable B, typename A>
+    template <num_like B, typename A>
     inline constexpr bool scalar_index_cmp_fits = []
     {
       if constexpr (!std::integral<A> || wide_builtin<A> || value_storage<B> || !index_cmp_fits<B>)
@@ -140,7 +140,7 @@ namespace q
     // a wide inside or an integer past 64 bits (__int128) compares exactly; everything else goes through rational.
     template <class A>
     concept exact_scalar = std::integral<A> || std::same_as<A, rational>;
-    template <insidable B, exact_scalar A, class Cmp>
+    template <num_like B, exact_scalar A, class Cmp>
     constexpr auto compare_scalar(const B& lhs, A rhs, Cmp cmp)
     {
       constexpr bool int64_scalar{std::signed_integral<A>
@@ -165,13 +165,13 @@ namespace q
     }
   } // namespace detail
 
-  template <insidable B, detail::exact_scalar A>
+  template <num_like B, detail::exact_scalar A>
   [[nodiscard]] constexpr auto operator<=>(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::three_way);
   }
 
-  template <insidable B, detail::exact_scalar A>
+  template <num_like B, detail::exact_scalar A>
   [[nodiscard]] constexpr bool operator==(const B& lhs, A rhs)
   {
     return detail::compare_scalar(lhs, rhs, detail::equal_to);
@@ -188,9 +188,9 @@ namespace q
     template <class A>
     concept floating_scalar = bool(std::is_floating_point_v<A> || floating_constant<A>);
   } // namespace detail
-  template <insidable B, detail::floating_scalar A>
+  template <num_like B, detail::floating_scalar A>
   auto operator<=>(const B&, A) = delete (LIBQ_WHY_float_compare);
-  template <insidable B, detail::floating_scalar A>
+  template <num_like B, detail::floating_scalar A>
   bool operator==(const B&, A) = delete (LIBQ_WHY_float_compare);
 #undef LIBQ_WHY_float_compare
 } // namespace q

@@ -343,14 +343,14 @@ namespace q
       static constexpr auto     f = F;
       static constexpr grid_int A = []
       {
-        if constexpr (insidable<V> && q::detail::notched<V>)
+        if constexpr (num_like<V> && q::detail::notched<V>)
           return q::detail::grid_numerator(q::detail::unit_of<V>) * q::detail::grid_numerator(f);
         else
           return grid_int{0};
       }();
       static constexpr grid_int B = []
       {
-        if constexpr (insidable<V> && q::detail::notched<V>)
+        if constexpr (num_like<V> && q::detail::notched<V>)
           return q::detail::grid_denominator(q::detail::unit_of<V>) * q::detail::grid_denominator(f);
         else
           return grid_int{1};
@@ -359,7 +359,7 @@ namespace q
       static constexpr bool ints = []
       {
         namespace bd = q::detail;
-        if constexpr (!insidable<V> || !bd::notched<V> || !bd::integer_storage<V> || bd::wide_valued<V>
+        if constexpr (!num_like<V> || !bd::notched<V> || !bd::integer_storage<V> || bd::wide_valued<V>
                       || bd::point_storage<V>)
           return false;
         else
@@ -379,10 +379,10 @@ namespace q
       }
     };
 #ifndef LIBQ_MATH_NO_FP
-    template <insidable Out, bool Cos, reference R, class V>
+    template <num_like Out, bool Cos, reference R, class V>
     inline constexpr bool pi_trig_fp = pi_scaled<magnitude_of(R.unit()).Ratio, V>::ints
                                     && q::math::detail::engine::fp_tier<Out, q::math::detail::engine::fp_sin, V>;
-    template <insidable Out, bool Cos, reference R, class V>
+    template <num_like Out, bool Cos, reference R, class V>
     inline bool pi_trig_double(const V& x, Out& out) noexcept
     {
       namespace engine = q::math::detail::engine;
@@ -434,7 +434,7 @@ namespace q
     };
 
     // sin or cos of a π-scaled angle: one rounding onto Out.
-    template <insidable Out, bool Cos, quantity_like QR>
+    template <num_like Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig_exact(const QR& q)
     {
       namespace engine = q::math::detail::engine;
@@ -442,7 +442,7 @@ namespace q
       using core       = engine::pi_trig_core<engine::input_limbs<typename QR::rep>, Cos, P::KF>;
       return engine::evaluate<Out, engine::start_bits<Out>>(P::template core<core>(q));
     }
-    template <insidable Out, bool Cos, quantity_like QR>
+    template <num_like Out, bool Cos, quantity_like QR>
     constexpr Out pi_trig(const QR& q)
     {
       constexpr q::reference R{QR::reference};
@@ -472,7 +472,7 @@ namespace q
 #ifndef LIBQ_MATH_NO_FP
     // The double tier of pi_arc: the radian kernel's value v within its bound, times c = fl(d/(n·π)) (within 3·2^-53
     // of its value, the product within 2^-53 more), so v·c is within bound·c + 2^-51·|v·c| of the angle in C's unit.
-    template <q::math::detail::engine::arc_fn Fn, insidable Out, class... In>
+    template <q::math::detail::engine::arc_fn Fn, num_like Out, class... In>
     inline bool pi_arc_double(double c, Out& out, const In&... x) noexcept
     {
       namespace engine = q::math::detail::engine;
@@ -640,7 +640,7 @@ namespace q
 
     // tan of an angle with a factor of π (°, a turn), rounded once onto Out: Out where its range holds every value tan
     // takes over the angle's grid, else std::expected<Out, error>.
-    template <insidable Out, quantity_like QR>
+    template <num_like Out, quantity_like QR>
     constexpr auto pi_tan(const QR& q)
     {
       constexpr q::reference R{QR::reference};
@@ -663,7 +663,7 @@ namespace q
     }
 
     // x·(n/d)·π^±1 rounded once onto Out, exactly (the engine).
-    template <magnitude F, insidable Out, quantity_like QR>
+    template <magnitude F, num_like Out, quantity_like QR>
     constexpr Out pi_cast_exact(const QR& q)
     {
       namespace engine = q::math::detail::engine;
@@ -677,7 +677,7 @@ namespace q
 
   // value_cast<U, Out>(q) across a pi factor (degree ↔ radian): the exact x·r·π^±1, rounded once onto Out's grid
   // under its rounding mode.
-  template <auto U, insidable Out, quantity_like QR>
+  template <auto U, num_like Out, quantity_like QR>
     requires detail::is_unit_tag_v<decltype(U)>
           && (!detail::exact_factor_v<detail::conversion_factor<QR::reference.unit(), decltype(U)::value>>)
   [[nodiscard]] constexpr auto value_cast(const QR& q)
@@ -793,7 +793,7 @@ namespace q
       {
         static consteval auto pick()
         {
-          if constexpr (insidable<C>)
+          if constexpr (num_like<C>)
             return std::type_identity<with<C>>{};
           else
           {

@@ -38,20 +38,20 @@ namespace q::math
 
     // A count: an inside on the integers from 0, of any size.
     template <class N>
-    concept count = insidable<N> && integer_lattice<N> && lower_of<N> >= 0;
+    concept count = num_like<N> && integer_lattice<N> && lower_of<N> >= 0;
 
-    template <insidable N>
+    template <num_like N>
     inline constexpr grid_int count_lower = grid_numerator(lower_of<N>);
-    template <insidable N>
+    template <num_like N>
     inline constexpr grid_int count_upper = grid_numerator(upper_of<N>);
     // A count's values at run time: a builtin up to 64 bits, else a wide integer.
     template <int Bits>
     using count_work_t = std::conditional_t<(Bits <= 64), std::uint64_t, wide_uint<limbs_for_bits(Bits)>>;
-    template <insidable N>
+    template <num_like N>
     using count_t = count_work_t<bit_width_of(count_upper<N>)>;
 
     // The value of an integer-lattice inside as the integer type W (a builtin or a wide_int wide enough for it).
-    template <class W, insidable X>
+    template <class W, num_like X>
     constexpr W integer_value(const X& x)
     {
       if constexpr (values_fit_int64<X>)
@@ -63,7 +63,7 @@ namespace q::math
       }
     }
 
-    template <insidable N>
+    template <num_like N>
     constexpr count_t<N> count_value(const N& n)
     {
       if constexpr (values_fit_int64<N>)
@@ -256,10 +256,10 @@ namespace q::math
     // gcd and lcm: the result lattices.
     // Every value of X is a multiple of its unit (unit_of: gcd of Lower and Notch, |Lower| for a point),
     // so every gcd is a multiple of g = gcd(u_a, u_b) and every lcm of l = lcm(u_a, u_b).
-    template <insidable X>
+    template <num_like X>
     inline constexpr bool holds_zero = grid_of<X>.representable(grid_number{0});
     // The least |v| over X's values.
-    template <insidable X>
+    template <num_like X>
     consteval grid_number least_magnitude()
     {
       const grid_number lo{lower_of<X>}, hi{upper_of<X>};
@@ -278,7 +278,7 @@ namespace q::math
         return grid{lo};
       return grid{interval{lo, hi}, unit_value};
     }
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     consteval grid gcd_grid_of()
     {
       const grid_number g{gcd(q::detail::unit_of<A>, q::detail::unit_of<B>)};
@@ -296,25 +296,25 @@ namespace q::math
       const grid_number lo{holds_zero<A> && holds_zero<B> ? grid_number{0} : g};
       return lattice_grid(lo, hi, g);
     }
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr grid gcd_grid = gcd_grid_of<A, B>();
     // A lattice (a notch) or a point: what gcd and lcm take.
     // Every value is a whole number of gcd_unit, the gcd of the two value units
     // (1 or more on integer grids, a fraction on fractional ones).
-    template <insidable X>
+    template <num_like X>
     inline constexpr bool has_lattice = notched<X> || point_grid<X>;
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr grid_number gcd_unit = gcd(q::detail::unit_of<A>, q::detail::unit_of<B>);
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr bool integer_operands = integer_lattice<A> && integer_lattice<B>;
 
     // lcm(x, y) = |x·y| / gcd(x, y), and gcd(x, y) is a positive multiple of gcd_unit:
     // at most |x·y| on integers, |x·y| / gcd_unit on fractions.
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr grid_number lcm_upper =
       integer_operands<A, B> ? abs_bound<A> * abs_bound<B>
                              : abs_bound<A> * abs_bound<B> / gcd_unit<A, B>;
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     consteval grid lcm_grid_of()
     {
       const grid_number ua{q::detail::unit_of<A>}, ub{q::detail::unit_of<B>};
@@ -330,9 +330,9 @@ namespace q::math
       const grid_number lo{grid_round<round_mode::ceil>((la < lb ? lb : la) / l) * l};
       return lattice_grid(lo, hi, l);
     }
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr grid lcm_grid = lcm_grid_of<A, B>();
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
     inline constexpr bool lcm_fits = bit_width_of(grid_numerator(lcm_upper<A, B>)) <= max_count_bits;
 
     // Run time: the counts in a work integer W, sized at compile time from the result's limit
@@ -378,12 +378,12 @@ namespace q::math
 
     // The inside of R (an integer lattice) holding the integer v, which the caller proves lies in R.
     // (Every caller returns a point result itself.)
-    template <insidable R, class W>
-    constexpr R lattice_inside(const W& v) noexcept
+    template <num_like R, class W>
+    constexpr R lattice_num(const W& v) noexcept
     {
       static_assert(!point_storage<R>);
       if constexpr (notch_of<R> == 1)
-        return integer_inside<R>(v);
+        return integer_num<R>(v);
       else if constexpr (wide_integer<W>)
       {
         constexpr W lo{static_cast<W>(grid_numerator(lower_of<R>))};
@@ -396,7 +396,7 @@ namespace q::math
                            unsafe);
     }
 
-    template <insidable R>
+    template <num_like R>
     inline constexpr int result_bits = bit_width_of(grid_numerator(upper_of<R>));
 
     // i! for i ≤ Hi, when Hi! fits 64 bits: one load.
@@ -419,7 +419,7 @@ namespace q::math
   "input grids"
 
     // factorial
-    template <insidable N>
+    template <num_like N>
       requires detail::count<N> && (detail::factorial_grid<N>.Fits)
     [[nodiscard]] constexpr auto factorial_of([[maybe_unused]] N n) noexcept
     {
@@ -431,18 +431,18 @@ namespace q::math
         // A result within max_count_bits has n ≤ 1754: a builtin count.
         const std::uint64_t v{static_cast<std::uint64_t>(detail::count_value(n))};
         if constexpr (detail::result_bits<R> <= 64)
-          return detail::lattice_inside<R>(
+          return detail::lattice_num<R>(
             detail::factorial_table<static_cast<std::uint64_t>(detail::count_upper<N>)>[v]);
         else
         {
           using W = detail::count_work_t<detail::result_bits<R>>;
-          return detail::lattice_inside<R>(v < 2 ? W{1} : detail::product<W>(std::uint64_t{2}, v - 1));
+          return detail::lattice_num<R>(v < 2 ? W{1} : detail::product<W>(std::uint64_t{2}, v - 1));
         }
       }
     }
 
     // falling_factorial, rising_factorial
-    template <insidable N, insidable K>
+    template <num_like N, num_like K>
       requires detail::count<N> && detail::count<K> && (detail::falling_grid<N, K>.Fits)
     [[nodiscard]] constexpr auto falling_factorial_of([[maybe_unused]] N n, [[maybe_unused]] K k) noexcept
     {
@@ -456,12 +456,12 @@ namespace q::math
           detail::count_work_t<std::max(bit_width_of(detail::count_upper<N>), bit_width_of(detail::count_upper<K>))>;
         const C a{detail::count_value(n)}, b{detail::count_value(k)};
         // b ≤ a: a nonzero result within max_count_bits has few factors.
-        return detail::lattice_inside<R>(b > a ? W{0}
+        return detail::lattice_num<R>(b > a ? W{0}
                                                : detail::product<W>(a - b + C{1}, static_cast<std::uint64_t>(b)));
       }
     }
 
-    template <insidable N, insidable K>
+    template <num_like N, num_like K>
       requires detail::count<N> && detail::count<K> && (detail::rising_grid<N, K>.Fits)
     [[nodiscard]] constexpr auto rising_factorial_of([[maybe_unused]] N n, [[maybe_unused]] K k) noexcept
     {
@@ -475,14 +475,14 @@ namespace q::math
         const C    a{detail::count_value(n)};
         const auto b{detail::count_value(k)};
         // a ≥ 1 and b ≥ 1: a result within max_count_bits has few factors.
-        return detail::lattice_inside<R>(b == decltype(b){0} ? W{1}
+        return detail::lattice_num<R>(b == decltype(b){0} ? W{1}
                                        : a == C{0}         ? W{0}
                                                            : detail::product<W>(a, static_cast<std::uint64_t>(b)));
       }
     }
 
     // binomial, multinomial
-    template <insidable N, insidable K>
+    template <num_like N, num_like K>
       requires detail::count<N> && detail::count<K> && (detail::binomial_grid<N, K>.Fits)
     [[nodiscard]] constexpr auto binomial_of([[maybe_unused]] N n, [[maybe_unused]] K k) noexcept
     {
@@ -500,13 +500,13 @@ namespace q::math
         if (b <= a)
           detail::times_binomial(c, a, b);
         if constexpr (detail::wide_integer<W> && detail::result_bits<R> <= 64)
-          return detail::lattice_inside<R>(static_cast<std::uint64_t>(c));
+          return detail::lattice_num<R>(static_cast<std::uint64_t>(c));
         else
-          return detail::lattice_inside<R>(c);
+          return detail::lattice_num<R>(c);
       }
     }
 
-    template <insidable... Ks>
+    template <num_like... Ks>
       requires(sizeof...(Ks) >= 1) && (detail::count<Ks> && ...) && (detail::multinomial_grid<Ks...>.Fits)
     [[nodiscard]] constexpr auto multinomial_of([[maybe_unused]] Ks... ks) noexcept
     {
@@ -526,9 +526,9 @@ namespace q::math
           detail::times_binomial(r, s, k);
         }
         if constexpr (detail::wide_integer<W> && detail::result_bits<R> <= 64)
-          return detail::lattice_inside<R>(static_cast<std::uint64_t>(r));
+          return detail::lattice_num<R>(static_cast<std::uint64_t>(r));
         else
-          return detail::lattice_inside<R>(r);
+          return detail::lattice_num<R>(r);
       }
     }
 
@@ -536,14 +536,14 @@ namespace q::math
     // For fractional lattices (gcd and lcm compute integers directly):
     // x's value in units of gcd_unit, as a magnitude in an unsigned type that holds both operands',
     // and the R of n such units.
-    template <insidable A, insidable B, int Bits, class X>
+    template <num_like A, num_like B, int Bits, class X>
     constexpr auto magnitude_in_units(const X& x)
     {
       using S = int_for_bits_t<Bits, true>;
       const S v{value_in_units<S, gcd_unit<A, B>>(x)};
       return static_cast<count_work_t<Bits>>(v < S{0} ? -v : v);
     }
-    template <insidable R, insidable A, insidable B, class W>
+    template <num_like R, num_like A, num_like B, class W>
     constexpr R from_units(const W& n)
     {
       return from_value_in_units<R, gcd_unit<A, B>>(n);
@@ -567,7 +567,7 @@ namespace q::math
     // gcd and lcm of two lattices: of integers as std::gcd and std::lcm;
     // of fractions x = a·u, y = b·u (u the gcd of the value units) u·gcd(a, b) and u·lcm(a, b),
     // the largest common divisor and the least common multiple on the lattice uℤ.
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
       requires detail::has_lattice<A> && detail::has_lattice<B>
     [[nodiscard]] constexpr auto gcd_of([[maybe_unused]] A a, [[maybe_unused]] B b) noexcept
     {
@@ -591,11 +591,11 @@ namespace q::math
         using U = detail::count_work_t<bits>;
         const S x{detail::integer_value<S>(a)}, y{detail::integer_value<S>(b)};
         const U ux{static_cast<U>(x < S{0} ? -x : x)}, uy{static_cast<U>(y < S{0} ? -y : y)};
-        return detail::lattice_inside<R>(detail::any_gcd(ux, uy));
+        return detail::lattice_num<R>(detail::any_gcd(ux, uy));
       }
     }
 
-    template <insidable A, insidable B>
+    template <num_like A, num_like B>
       requires detail::has_lattice<A> && detail::has_lattice<B> && detail::lcm_fits<A, B>
     [[nodiscard]] constexpr auto lcm_of([[maybe_unused]] A a, [[maybe_unused]] B b) noexcept
     {
@@ -621,26 +621,26 @@ namespace q::math
         const S x{detail::integer_value<S>(a)}, y{detail::integer_value<S>(b)};
         const U ux{static_cast<U>(x < S{0} ? -x : x)}, uy{static_cast<U>(y < S{0} ? -y : y)};
         if (ux == U{0} || uy == U{0})
-          return detail::lattice_inside<R>(U{0});
-        return detail::lattice_inside<R>(detail::any_lcm(ux, uy));
+          return detail::lattice_num<R>(U{0});
+        return detail::lattice_num<R>(detail::any_lcm(ux, uy));
       }
     }
 
     // The tags (math/detail/functions.hpp): exact, each deduced output the result's own grid;
     // a call takes what the implementation above takes.
-#define LIBQ_COUNT_TAG(fn)                                                                               \
-  struct fn##_fn                                                                                         \
-  {                                                                                                      \
-    static constexpr bool rounds = false;                                                                \
-    template <class... In>                                                                               \
-    static constexpr bool takes = (insidable<In> && ...) && requires(const In&... x) { fn##_of(x...); }; \
-    template <class... In>                                                                               \
-    using result = decltype(fn##_of(std::declval<const In&>()...));                                      \
-    template <class Out, class... In>                                                                    \
-    [[nodiscard]] static constexpr Out eval(const In&... x)                                              \
-    {                                                                                                    \
-      return Out{fn##_of(x...)};                                                                         \
-    }                                                                                                    \
+#define LIBQ_COUNT_TAG(fn)                                                                              \
+  struct fn##_fn                                                                                        \
+  {                                                                                                     \
+    static constexpr bool rounds = false;                                                               \
+    template <class... In>                                                                              \
+    static constexpr bool takes = (num_like<In> && ...) && requires(const In&... x) { fn##_of(x...); }; \
+    template <class... In>                                                                              \
+    using result = decltype(fn##_of(std::declval<const In&>()...));                                     \
+    template <class Out, class... In>                                                                   \
+    [[nodiscard]] static constexpr Out eval(const In&... x)                                             \
+    {                                                                                                   \
+      return Out{fn##_of(x...)};                                                                        \
+    }                                                                                                   \
   };
     LIBQ_COUNT_TAG(factorial)
     LIBQ_COUNT_TAG(falling_factorial)
@@ -663,43 +663,43 @@ namespace q::math
   // The cases a function does not take, with the reason.
 #define LIBQ_WHY_integers(fn) \
   "q::math::" #fn ": the operands need a lattice (a notch or a point); a continuous grid has none"
-  template <auto... Spec, insidable N>
+  template <auto... Spec, num_like N>
     requires(!detail::count<N>)
   auto factorial(const N&) = delete (LIBQ_WHY_count(factorial));
-  template <auto... Spec, insidable N>
+  template <auto... Spec, num_like N>
     requires detail::count<N> && (!detail::factorial_grid<N>.Fits)
   auto factorial(const N&) = delete (LIBQ_WHY_too_large(factorial));
-  template <auto... Spec, insidable N, insidable K>
+  template <auto... Spec, num_like N, num_like K>
     requires(!detail::count<N> || !detail::count<K>)
   auto falling_factorial(const N&, const K&) = delete (LIBQ_WHY_count(falling_factorial));
-  template <auto... Spec, insidable N, insidable K>
+  template <auto... Spec, num_like N, num_like K>
     requires detail::count<N> && detail::count<K> && (!detail::falling_grid<N, K>.Fits)
   auto falling_factorial(const N&, const K&) = delete (LIBQ_WHY_too_large(falling_factorial));
-  template <auto... Spec, insidable N, insidable K>
+  template <auto... Spec, num_like N, num_like K>
     requires(!detail::count<N> || !detail::count<K>)
   auto rising_factorial(const N&, const K&) = delete (LIBQ_WHY_count(rising_factorial));
-  template <auto... Spec, insidable N, insidable K>
+  template <auto... Spec, num_like N, num_like K>
     requires detail::count<N> && detail::count<K> && (!detail::rising_grid<N, K>.Fits)
   auto rising_factorial(const N&, const K&) = delete (LIBQ_WHY_too_large(rising_factorial));
-  template <auto... Spec, insidable N, insidable K>
+  template <auto... Spec, num_like N, num_like K>
     requires(!detail::count<N> || !detail::count<K>)
   auto binomial(const N&, const K&) = delete (LIBQ_WHY_count(binomial));
-  template <auto... Spec, insidable N, insidable K>
+  template <auto... Spec, num_like N, num_like K>
     requires detail::count<N> && detail::count<K> && (!detail::binomial_grid<N, K>.Fits)
   auto binomial(const N&, const K&) = delete (LIBQ_WHY_too_large(binomial));
-  template <auto... Spec, insidable... Ks>
+  template <auto... Spec, num_like... Ks>
     requires(sizeof...(Ks) >= 1) && (!(detail::count<Ks> && ...))
   auto multinomial(const Ks&...) = delete (LIBQ_WHY_count(multinomial));
-  template <auto... Spec, insidable... Ks>
+  template <auto... Spec, num_like... Ks>
     requires(sizeof...(Ks) >= 1) && (detail::count<Ks> && ...) && (!detail::multinomial_grid<Ks...>.Fits)
   auto multinomial(const Ks&...) = delete (LIBQ_WHY_too_large(multinomial));
-  template <auto... Spec, insidable A, insidable B>
+  template <auto... Spec, num_like A, num_like B>
     requires(!detail::has_lattice<A> || !detail::has_lattice<B>)
   auto gcd(const A&, const B&) = delete (LIBQ_WHY_integers(gcd));
-  template <auto... Spec, insidable A, insidable B>
+  template <auto... Spec, num_like A, num_like B>
     requires(!detail::has_lattice<A> || !detail::has_lattice<B>)
   auto lcm(const A&, const B&) = delete (LIBQ_WHY_integers(lcm));
-  template <auto... Spec, insidable A, insidable B>
+  template <auto... Spec, num_like A, num_like B>
     requires detail::has_lattice<A> && detail::has_lattice<B> && (!detail::lcm_fits<A, B>)
   auto lcm(const A&, const B&) = delete (LIBQ_WHY_too_large(lcm));
 

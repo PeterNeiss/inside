@@ -88,11 +88,11 @@ namespace q::math::detail
     const policy_flag f{override_flags(r, s.Flags)};
     return has_flag(s.Flags, snap) ? f : with_default_rounding(f); // (every mode carries snap)
   }
-  template <insidable R, out_spec S>
+  template <num_like R, out_spec S>
   using with_spec_flags_t = id<key{grid_of<R>, spec_flags(policy_of<R>, S)}>;
 
   // An exact output R on notch N: its range rounded outward onto N.
-  template <insidable R, grid_number N>
+  template <num_like R, grid_number N>
   using on_notch_t = id<key{
     grid{{grid_round<round_mode::floor>(lower_of<R> / N) * N, grid_round<round_mode::ceil>(upper_of<R> / N) * N}, N},
     policy_of<R>}>;
@@ -133,7 +133,7 @@ namespace q::math::detail
   // An argument's rank: 1 an inside, 2 a quantity, 3 a multivector (the units headers add theirs);
   // a call's is its highest, 0 when an argument is none of them.
   template <class T>
-  inline constexpr int kind_rank = insidable<T> ? 1 : 0;
+  inline constexpr int kind_rank = num_like<T> ? 1 : 0;
 
   template <class... Args>
   inline constexpr int rank_of = []
@@ -168,7 +168,7 @@ namespace q::math::detail
     template <class C>
     struct out<named<C>>
     {
-      static_assert(insidable<C>, "q::math: f<C>(x) of insides - C is an inside");
+      static_assert(num_like<C>, "q::math: f<C>(x) of insides - C is an inside");
       using type = C;
     };
     template <class S>

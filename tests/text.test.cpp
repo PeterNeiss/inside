@@ -112,7 +112,7 @@ TEST(FormatTest, std_format_integration) {
 }
 
 // std::format numeric specs - integer-aligned inside
-TEST(FormatTest, std_format_numeric_specs_integer_aligned_inside) {
+TEST(FormatTest, std_format_numeric_specs_integer_aligned_num) {
     // Integer-aligned bounds route through std::formatter<std::int64_t>, so every
     // standard integer spec flows through and matches a direct integer format.
     using pct = id<"[0..100]">;
@@ -134,7 +134,7 @@ TEST(FormatTest, std_format_numeric_specs_integer_aligned_inside) {
 }
 
 // std::format numeric specs - fractional inside goes through double
-TEST(FormatTest, std_format_numeric_specs_fractional_inside_goes_through_double) {
+TEST(FormatTest, std_format_numeric_specs_fractional_num_goes_through_double) {
     // Fractional grids fall to std::formatter<double> when a spec is present.
     using frac = id<key{grid{{0, 2}, rational{1u, 4}}}>; // 0.25 notch
     frac   f{rational{5u, 4}};                           // value = 1.25
@@ -277,7 +277,7 @@ TEST(FormatTest, ostream_operator_for_rational) {
 }
 
 // ostream operator<< for inside
-TEST(FormatTest, ostream_operator_for_inside) {
+TEST(FormatTest, ostream_operator_for_num) {
     std::ostringstream os;
     os << id<"[0..100]">{42};
     ASSERT_EQ(os.str(), "42");

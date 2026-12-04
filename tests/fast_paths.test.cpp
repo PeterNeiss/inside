@@ -104,7 +104,7 @@ TEST(FastPathTest, integer_stores_match_the_exact_store) {
 }
 
 template <class L, class R, policy_flag F>
-void inside_sweep(const char* what) {
+void num_sweep(const char* what) {
     for (const R r : values<R>)
         expect_same<L, F>(r, what);
 }
@@ -118,25 +118,25 @@ void cross_grid() {
     using dec3  = id<"[-5..5] 1/1000">;
     using q114  = id<"[-1..1] 1/16384">;
     using small = id<"[-10..10]">;
-    inside_sweep<q88, dec2, F>("dec2->q88");
-    inside_sweep<n72, q88, F>("q88->n72");
-    inside_sweep<n60, s32, F>("s32->n60");
-    inside_sweep<dec3, dec2, F>("dec2->dec3");
-    inside_sweep<small, s32, F>("s32->small");
-    inside_sweep<q114, q88, F>("q88->q114");
+    num_sweep<q88, dec2, F>("dec2->q88");
+    num_sweep<n72, q88, F>("q88->n72");
+    num_sweep<n60, s32, F>("s32->n60");
+    num_sweep<dec3, dec2, F>("dec2->dec3");
+    num_sweep<small, s32, F>("s32->small");
+    num_sweep<q114, q88, F>("q88->q114");
     // unanchored targets: Lower off the notch's multiples, above and below 0
     using un    = id<"[1..601] 60">;
     using uneg  = id<"[-599..601] 60">;
     using half  = id<"[1/2..201/2] 1">;
     using nhalf = id<"[-7/2..9/2] 1">;
-    inside_sweep<un, n60, F>("n60->un");
-    inside_sweep<un, s32, F>("s32->un");
-    inside_sweep<uneg, s32, F>("s32->uneg");
-    inside_sweep<half, s32, F>("s32->half");
-    inside_sweep<half, dec2, F>("dec2->half");
-    inside_sweep<nhalf, dec2, F>("dec2->nhalf");
-    inside_sweep<nhalf, small, F>("small->nhalf");
-    inside_sweep<nhalf, half, F>("half->nhalf");
+    num_sweep<un, n60, F>("n60->un");
+    num_sweep<un, s32, F>("s32->un");
+    num_sweep<uneg, s32, F>("s32->uneg");
+    num_sweep<half, s32, F>("s32->half");
+    num_sweep<half, dec2, F>("dec2->half");
+    num_sweep<nhalf, dec2, F>("dec2->nhalf");
+    num_sweep<nhalf, small, F>("small->nhalf");
+    num_sweep<nhalf, half, F>("half->nhalf");
 }
 
 TEST(FastPathTest, cross_grid_stores_match_the_exact_store) {

@@ -1515,7 +1515,7 @@ namespace q::detail::gaexp
         return std::type_identity<C>{};
       else
       {
-        static_assert(insidable<C>,
+        static_assert(num_like<C>,
                       "math::exp<C>(x) of a multivector - C is a multivector, or the number of "
                       "every part");
         return std::type_identity<typename output_parts<Domain, number>::type>{};

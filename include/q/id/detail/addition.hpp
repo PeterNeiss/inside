@@ -19,7 +19,7 @@
 // or integer raws added as counts of a common unit.
 namespace q::detail
 {
-  template <insidable L, insidable R = L>
+  template <num_like L, num_like R = L>
   struct addition
   {
     static constexpr grid result_grid = grid_of<L> + grid_of<R>;
@@ -54,11 +54,11 @@ namespace q::detail
   // (so a requires-expression or an `if constexpr` probe gets the answer, not a hard error):
   // a result grid with a bound, its fractions within detail::max_fraction_bits.
   // F, the call's flags, is there for symmetry with div_defined; a sum ignores it.
-  template <insidable L, insidable R, policy_flag = none>
+  template <num_like L, num_like R, policy_flag = none>
   inline constexpr bool add_defined = bounded_grid(grid_of<typename addition<L, R>::result>);
 
   // The same for l - r, that is l + (−r).
-  template <insidable L, insidable R, policy_flag = none>
+  template <num_like L, num_like R, policy_flag = none>
   inline constexpr bool sub_defined = add_defined<L, decltype(-std::declval<const R&>())>;
 } // namespace q::detail
 

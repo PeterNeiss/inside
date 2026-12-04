@@ -2,7 +2,7 @@
 // Public umbrella header: include this to get the full `q::inside` API.
 // The core type (id/detail/core.hpp) and its comparisons (id/compare.hpp),
 // plus the free-function layers that depend on the complete type:
-// casts, arithmetic operators, inside_range and cursor, and the std::numeric_limits and std::hash specializations.
+// casts, arithmetic operators, num_range and cursor, and the std::numeric_limits and std::hash specializations.
 // Those follow id/detail/core.hpp because they need `id<key{G, P}>` fully defined.
 #ifndef LIBQ_ID_HPP
 #define LIBQ_ID_HPP

@@ -35,7 +35,7 @@ namespace q::math::detail::engine
 #endif
 
   // Every value of In is a double: a dyadic notch, and values of at most 53 significant bits.
-  template <insidable In>
+  template <num_like In>
   inline constexpr bool fp_exact_input = []
   {
     if constexpr (wide_valued<In> || !notched<In>)
@@ -66,7 +66,7 @@ namespace q::math::detail::engine
 
   // A value decided past Out's end (low: below it): a clamp Out takes that end;
   // any other policy reports or wraps on the integer path (false).
-  template <insidable Out>
+  template <num_like Out>
   [[gnu::always_inline]] inline bool decided_past_end([[maybe_unused]] bool low, [[maybe_unused]] Out& out) noexcept
   {
     if constexpr (has_flag(policy_of<Out>, clamp))
@@ -79,7 +79,7 @@ namespace q::math::detail::engine
   }
 
   // Bits of Out's value indices: every |index| < 2^index_bits.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr int index_bits = []
   {
     if constexpr (!notched<Out> || wide_valued<Out>)
@@ -94,31 +94,31 @@ namespace q::math::detail::engine
   // Bits of Out a kernel must resolve when its values stay below 2^Mag:
   // |v|/notch < 2^fp_bits, from Out's indices or the function's magnitude over the notch
   // (≥ 2^-(out_bits − 1)). A relative error of 2^-fp_bits is within one notch.
-  template <insidable Out, int Mag>
+  template <num_like Out, int Mag>
   inline constexpr int fp_bits = std::min(index_bits<Out>, Mag + out_bits<Out> - 1);
 
   // Value indices of Out within ±2^52, so its slot bounds are doubles exactly.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr bool fp_output = notched<Out> && !wide_valued<Out> && index_bits<Out> <= 52;
 
   // The tier for kernel K: Out within its limit.
   // Inputs the tier reads as doubles: anything within the 64-bit rationals.
-  template <insidable Out, typename K, insidable... Ins>
+  template <num_like Out, typename K, num_like... Ins>
   inline constexpr bool fp_tier =
     fp_tier_available && fp_output<Out> && fp_bits<Out, K::Mag> <= K::Limit && (!wide_valued<Ins> && ...);
 
   // A grid's notch p/q as doubles (the nearest, so within 2^-53 relative of p and q, at any size),
   // and whether it is a power of two, so that scaling by it is exact.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr double notch_p = grid_double(grid_numerator(notch_of<Out>));
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr double notch_q = grid_double(grid_denominator(notch_of<Out>));
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr bool dyadic_notch =
     is_pow2(grid_numerator(notch_of<Out>)) && is_pow2(grid_denominator(notch_of<Out>));
 
   // Value indices of In below 2^53: exact as doubles.
-  template <insidable In>
+  template <num_like In>
   inline constexpr bool small_index =
     !wide_valued<In> && notched<In>
     && grid_magnitude_bits<In> + grid_bits(grid_denominator(notch_of<In>)) - grid_bits(grid_numerator(notch_of<In>))
@@ -127,7 +127,7 @@ namespace q::math::detail::engine
   // An input's value as a double: exactly (its value index times the dyadic notch) when fp_exact_input;
   // else its index times p over q, within 2^-51 (four roundings of 2^-53: p, q, the product and the quotient);
   // else the conversion's nearest double.
-  template <insidable In>
+  template <num_like In>
   constexpr double input_double(const In& x) noexcept
   {
     if constexpr (fp_exact_input<In>)
@@ -139,7 +139,7 @@ namespace q::math::detail::engine
   }
 
   // The relative rounding of an input's double: 0 when exact.
-  template <insidable In>
+  template <num_like In>
   inline constexpr double input_rel = fp_exact_input<In> ? 0.0 : 0x1p-50;
 
   // An integer near t (the nearest in the default rounding mode); NaN stays NaN.
@@ -157,7 +157,7 @@ namespace q::math::detail::engine
   // so no finite check is needed. A decided slot inside Out's range is stored in out.
   // InRange: the caller proves at compile time that every exact value it decides lies in Out's range,
   // so a decided slot does too and the range check goes (NaN and infinities still fail the tests above).
-  template <insidable Out, bool InRange = false>
+  template <num_like Out, bool InRange = false>
   inline bool fp_decide(double v, double bound, Out& out) noexcept
   {
     constexpr round_mode M {out_rounding<Out>};
@@ -189,7 +189,7 @@ namespace q::math::detail::engine
   }
 
   // The kernels' safe argument ranges (compile-time, from In's grid).
-  template <insidable In>
+  template <num_like In>
   inline constexpr double in_max = static_cast<double>(max_abs_int<In>);
 
   // What follows a fast tier or a lean kernel: rarely taken, so out of line, which keeps its frame off the fast path.
@@ -224,11 +224,11 @@ namespace q::math::detail::engine
   inline constexpr double two53 = 0x1p53;
 
   // A notch whose p and q are doubles exactly.
-  template <insidable X>
+  template <num_like X>
   inline constexpr bool small_notch = notch_p<X> < two53 && notch_q<X> < two53;
 
   // Outputs past the double tier's whose value indices are at most 2^62 in magnitude, on a small notch.
-  template <insidable Out>
+  template <num_like Out>
   inline constexpr bool dd_output = []
   {
     if constexpr (!notched<Out> || wide_valued<Out> || out_bits<Out> + mag_bits<Out> <= fp_only_bits
@@ -243,17 +243,17 @@ namespace q::math::detail::engine
 
   // Inputs the tier reads exactly (doubles) or within 2^-100
   // (index·p/q, or a rational raw's numerator over its denominator).
-  template <insidable In>
+  template <num_like In>
   inline constexpr bool dd_input = !wide_valued<In> && !point_storage<In>
                                 && (fp_exact_input<In> || rational_storage<In> || (small_index<In> && small_notch<In>));
 
-  template <insidable Out, insidable... Ins>
+  template <num_like Out, num_like... Ins>
   inline constexpr bool dd_tier = fp_tier_available && dd_output<Out> && (dd_input<Ins> && ...);
 
-  template <insidable In>
+  template <num_like In>
   inline constexpr double dd_input_rel = fp_exact_input<In> ? 0.0 : 0x1p-100;
 
-  template <insidable In>
+  template <num_like In>
   inline ddk::dd dd_read(const In& x) noexcept
   {
     if constexpr (fp_exact_input<In>)
@@ -282,7 +282,7 @@ namespace q::math::detail::engine
   // The tests on d are fp_decide's, with the bound widened by u's rounding.
   // InRange as for fp_decide: no range checks
   // (NaN and infinities make u and d NaN, which fail the tests before any conversion).
-  template <insidable Out, bool InRange = false>
+  template <num_like Out, bool InRange = false>
   inline bool dd_decide(ddk::dd v, double bound, Out& out) noexcept
   {
     constexpr round_mode   M    {out_rounding<Out>};
@@ -340,7 +340,7 @@ namespace q::math::detail::engine
   }
 
   // The kernel's target for Out: 10 bits past fp_bits, so the truncation moves at most 2^-9 of a notch.
-  template <insidable Out, typename K>
+  template <num_like Out, typename K>
   inline constexpr int fp_target = std::min(fp_bits<Out, K::Mag> + 10, fpk::full_bits);
 
   // One kernel per function: its value and proved bound at a target T,
@@ -458,7 +458,7 @@ namespace q::math::detail::engine
   };
 
   // The tier's attempt for a one-input kernel K at input x (as read from In).
-  template <insidable Out, typename K, insidable In>
+  template <num_like Out, typename K, num_like In>
   inline bool fp_attempt(const In& in, Out& out)
   {
     const double x{input_double(in)};
@@ -471,7 +471,7 @@ namespace q::math::detail::engine
 
   // atan2: each input's rounding moves the angle by at most its relative rounding
   // (|∂/∂y|·|y| = |x·y|/r² ≤ ½).
-  template <insidable Out, insidable InY, insidable InX>
+  template <num_like Out, num_like InY, num_like InX>
   inline bool fp_attempt_atan2(const InY& yi, const InX& xi, Out& out)
   {
     const double y{input_double(yi)}, x{input_double(xi)};
@@ -481,7 +481,7 @@ namespace q::math::detail::engine
     return fp_decide(v, bound, out);
   }
 
-  template <insidable Out, insidable InX, insidable InY>
+  template <num_like Out, num_like InX, num_like InY>
   inline bool fp_attempt_hypot(const InX& xi, const InY& yi, Out& out)
   {
     const double x{input_double(xi)}, y{input_double(yi)};
@@ -492,7 +492,7 @@ namespace q::math::detail::engine
   }
 
   // tan: the input's rounding grows by sec² = 1 + t².
-  template <insidable Out, insidable In>
+  template <num_like Out, num_like In>
   inline bool fp_attempt_tan(const In& in, Out& out)
   {
     const double x{input_double(in)};
@@ -505,7 +505,7 @@ namespace q::math::detail::engine
   }
 
   // pow = e^(e·ln b): the inputs' roundings move it by |e|·rel(b) and |e·ln b|·rel(e), relatively.
-  template <insidable Out, insidable InB, insidable InE>
+  template <num_like Out, num_like InB, num_like InE>
   inline bool fp_attempt_pow(const InB& bi, const InE& ei, Out& out)
   {
     const double b{input_double(bi)}, e{input_double(ei)};
@@ -527,7 +527,7 @@ namespace q::math::detail::engine
   }();
 
   // Base^x = e^(x·ln Base).
-  template <insidable Out, std::int64_t Base, insidable In>
+  template <num_like Out, std::int64_t Base, num_like In>
   inline bool fp_attempt_pow_base(const In& xi, Out& out)
   {
     const double x{input_double(xi)};
@@ -572,7 +572,7 @@ namespace q::math::detail::engine
   concept has_dd_lean = requires(ddk::dd x, double& b) { dd_lean<K>::template value<ddk::dd>(x, b); };
 
   // The full dd kernel at x (read from In).
-  template <insidable Out, typename K, insidable In>
+  template <num_like Out, typename K, num_like In>
   inline bool dd_full_attempt(const ddk::dd& x, Out& out)
   {
     const ddk::dd v{K::dd_value(x)};
@@ -583,7 +583,7 @@ namespace q::math::detail::engine
   }
 
   // A full attempt's result, returned in registers from the cold call.
-  template <insidable Out>
+  template <num_like Out>
   struct full_result
   {
     Out  Value;
@@ -593,7 +593,7 @@ namespace q::math::detail::engine
   // A lean attempt (its value, setting the bound) first, then the full one out of line.
   // full fills the slot it is given and captures by value,
   // so neither the inputs nor out leave registers on the fast path.
-  template <insidable Out, typename Lean, typename Full>
+  template <num_like Out, typename Lean, typename Full>
   [[gnu::always_inline]] inline bool dd_lean_first(const Lean& lean, const Full& full, Out& out)
   {
     double        bound;
@@ -613,7 +613,7 @@ namespace q::math::detail::engine
   }
 
   // The lean kernel first where K has one, then the full one.
-  template <insidable Out, typename K, insidable In>
+  template <num_like Out, typename K, num_like In>
   inline bool dd_attempt(const In& in, Out& out)
   {
     const ddk::dd x{dd_read(in)};
@@ -632,7 +632,7 @@ namespace q::math::detail::engine
       return dd_full_attempt<Out, K, In>(x, out);
   }
 
-  template <insidable Out, insidable InY, insidable InX>
+  template <num_like Out, num_like InY, num_like InX>
   inline bool dd_attempt_atan2(const InY& yi, const InX& xi, Out& out)
   {
     const ddk::dd    y{dd_read(yi)}, x{dd_read(xi)};
@@ -652,7 +652,7 @@ namespace q::math::detail::engine
       out);
   }
 
-  template <insidable Out, insidable InX, insidable InY>
+  template <num_like Out, num_like InX, num_like InY>
   inline bool dd_attempt_hypot(const InX& xi, const InY& yi, Out& out)
   {
     const ddk::dd x{dd_read(xi)}, y{dd_read(yi)};
@@ -663,7 +663,7 @@ namespace q::math::detail::engine
   }
 
   // tan: the input's rounding grows by sec² = 1 + t².
-  template <insidable Out, insidable In>
+  template <num_like Out, num_like In>
   inline bool dd_attempt_tan(const In& in, Out& out)
   {
     const ddk::dd x{dd_read(in)};
@@ -688,7 +688,7 @@ namespace q::math::detail::engine
   // The lean form: ln b within the lean log's bound Bl moves y = e·ln b by |e|·Bl,
   // the product rounds within 4U² of |y|, and e^y adds its own Rel, all relative to v.
   // The inputs' roundings add |e|·rel(b) and |y|·rel(e).
-  template <insidable Out, insidable InB, insidable InE>
+  template <num_like Out, num_like InB, num_like InE>
   inline bool dd_attempt_pow(const InB& bi, const InE& ei, Out& out)
   {
     const ddk::dd b{dd_read(bi)}, e{dd_read(ei)};
@@ -726,7 +726,7 @@ namespace q::math::detail::engine
 
   // Base^x = e^(x·ln Base): ln Base within 2^-104 and the product's 4U².
   // x·ln Base within the exp range (else the integer path decides).
-  template <insidable Out, std::int64_t Base, insidable In>
+  template <num_like Out, std::int64_t Base, num_like In>
   inline bool dd_attempt_pow_base(const In& xi, Out& out)
   {
     const ddk::dd x{dd_read(xi)};
@@ -751,7 +751,7 @@ namespace q::math::detail::engine
       out);
   }
 #else
-  template <insidable Out, insidable... Ins>
+  template <num_like Out, num_like... Ins>
   inline constexpr bool dd_tier = false;
 #endif
 

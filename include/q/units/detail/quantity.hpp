@@ -33,7 +33,7 @@ namespace q
     // The key of a quantity on R, its number Rep: id<"[0..100] [km/h]">, the type every quantity is
     // (units/detail/unit_key.hpp writes and reads its text). A reference whose text names another one where the
     // type is formed (a symbol of your own the catalog reads, a symbol several units in q::units share) has no type.
-    template <reference R, insidable Rep, origin_ref O = &origin_def::none, bool Point = false>
+    template <reference R, num_like Rep, origin_ref O = &origin_def::none, bool Point = false>
     consteval key quantity_key_of()
     {
       if constexpr (R.unit().Scale.Ratio.negative() || R.unit().Scale.Ratio.is_zero())
@@ -48,7 +48,7 @@ namespace q
     template <key K>
     using key_rep = id<key_of(key_grid<K>, key_policy<K>)>;
     // A quantity's (a point's) type on the number N: its key's text with N's grid and policy, read once already.
-    template <class Q, insidable N>
+    template <class Q, num_like N>
     using with_rep_t = id<key_of(grid_of<N>, policy_of<N>, quantity_name_of(key_spec<key_v<Q>>))>;
     // A point's quantity: its key without the origin.
     template <key K>
@@ -65,15 +65,15 @@ namespace q
     {
       using A = std::remove_cvref_t<N>;
       if constexpr (sizeof...(Pol) == 0)
-        return insidable<A> || store_proven<Rep, A>;
+        return num_like<A> || store_proven<Rep, A>;
       else
-        return insidable<A> || store_proven_with<Rep, A, Pol...[0]>;
+        return num_like<A> || store_proven_with<Rep, A, Pol...[0]>;
     }
   } // namespace detail
 
   // The key of a quantity on R with the number Rep, for a type computed from them:
   // id<quantity_key<si::metre, id<"[0..100]">>> is id<"[0..100] [m]">.
-  template <reference R, insidable Rep>
+  template <reference R, num_like Rep>
   inline constexpr key quantity_key = detail::quantity_key_of<R, Rep>();
 
   namespace detail
@@ -183,7 +183,7 @@ namespace q
     template <reference R, class V>
     using number_t = typename number_type<R, V>::type;
 
-    template <reference From, reference To, insidable V>
+    template <reference From, reference To, num_like V>
     using rescaled_t = decltype(rescale<conversion_factor<From.unit(), To.unit()>>(std::declval<const V&>()));
     template <class Q, reference To>
     using rescaled_into_t = rescaled_t<Q::reference, To, typename Q::rep>;
@@ -239,7 +239,7 @@ namespace q
     concept number_in_tag =
       unit_tag_of<Q, Tag> && !quantity_like<V>
       && ((own_unit_v<Q, Tag> && number_value<V>)
-          || (!own_unit_v<Q, Tag> && insidable<std::remove_cvref_t<V>>
+          || (!own_unit_v<Q, Tag> && num_like<std::remove_cvref_t<V>>
               && implicit_rescalable<reference_of_tag<Tag>, Q::reference, std::remove_cvref_t<V>>));
     // v as a number in Q's unit.
     template <class Q, class Tag, class V>
@@ -255,7 +255,7 @@ namespace q
     // A plain number in another unit than Q's.
     template <class Q, class V, class Tag>
     concept raw_in_other_unit =
-      unit_tag_of<Q, Tag> && !own_unit_v<Q, Tag> && number_value<V> && !insidable<std::remove_cvref_t<V>>;
+      unit_tag_of<Q, Tag> && !own_unit_v<Q, Tag> && number_value<V> && !num_like<std::remove_cvref_t<V>>;
     // Rep's twin in the unit of Tag (unit_tag_of: the factor holds no pi).
     template <class Q, class Tag>
     concept twin_forms = rescalable<Q::reference.unit(), tag_unit<Tag>, typename Q::rep>;
@@ -376,7 +376,7 @@ namespace q
                               requires std::invocable<Op, decltype(n.on_error(ec)), const V&>;
                             };
     template <class Rep>
-    concept step_needs_channel = insidable<Rep> && notch_of<Rep> != 0 && !requires(Rep& n) { ++n; };
+    concept step_needs_channel = num_like<Rep> && notch_of<Rep> != 0 && !requires(Rep& n) { ++n; };
 
     // The compound ops of a quantity and of its action ref (the quantity undefines the macro): the number
     // target (of type Num) op= the other quantity's number in this unit (+=, -=), or an inside or a builtin integer
@@ -398,7 +398,7 @@ namespace q
     target -= detail::number_in_unit<R.unit()>(q);                                  \
     return self;                                                                    \
   }                                                                                 \
-  template <insidable V>                                                            \
+  template <num_like V>                                                             \
     requires requires(Num& n, const V& v) { n *= v; }                               \
   constexpr Self& operator*=(const V& v)                                            \
   {                                                                                 \
@@ -412,7 +412,7 @@ namespace q
     target *= k;                                                                    \
     return self;                                                                    \
   }                                                                                 \
-  template <insidable V>                                                            \
+  template <num_like V>                                                             \
     requires requires(Num& n, const V& v) { n /= v; }                               \
   constexpr Self& operator/=(const V& v)                                            \
   {                                                                                 \
@@ -613,13 +613,13 @@ namespace q
     // A dimensionless quantity is a number: its value in unit one (km/m is ×1000, % is ×1/100),
     // into any inside that takes it, implicitly when that number converts implicitly.
     // An angle (an distinct kind) stays a quantity; numerical_value_in(u) reads its number.
-    template <insidable T>
+    template <num_like T>
       requires detail::number_like_v<R> && std::constructible_from<T, detail::number_t<R, Rep>>
     constexpr explicit(!std::convertible_to<detail::number_t<R, Rep>, T>) operator T() const
     {
       return T(detail::rescale<detail::conversion_factor<R.unit(), q::unit_value{}>>(Value));
     }
-    template <insidable T>
+    template <num_like T>
       requires(dimension_of(R.unit()) == dim_one && !detail::number_like_v<R>)
     operator T() const = delete ("units: an angle (a distinct kind) or a pi-scaled ratio is no plain "
                                  "number - read numerical_value_in(si::radian), or value_cast it first");
@@ -654,10 +654,10 @@ namespace q
       requires detail::rescalable_into<QR2, R>
             && detail::needs_channel<Rep, detail::rescaled_into_t<QR2, R>, detail::minus_assign>
     id& operator-=(const QR2&) = delete (LIBQ_UNITS_WHY_unproven);
-    template <insidable V>
+    template <num_like V>
       requires detail::needs_channel<Rep, V, detail::times_assign>
     id& operator*=(const V&) = delete (LIBQ_UNITS_WHY_unproven);
-    template <insidable V>
+    template <num_like V>
       requires detail::needs_channel<Rep, V, detail::divide_assign>
     id& operator/=(const V&) = delete (LIBQ_UNITS_WHY_unproven);
 #undef LIBQ_UNITS_WHY_unproven
@@ -795,7 +795,7 @@ namespace q
 
   // Construction: number * unit, number * kind[unit]. A raw scalar has no grid.
   // (reference_of(Tag{}): a tag's reference is its type's; the object, a function parameter, is no constant.)
-  template <insidable V, detail::reference_tag Tag>
+  template <num_like V, detail::reference_tag Tag>
   [[nodiscard]] constexpr auto operator*(const V& v, Tag)
   {
     return detail::make_quantity<reference_of(Tag{})>(v);
@@ -805,7 +805,7 @@ namespace q
   void operator*(N, Tag)
     = delete ("units: a raw number has no grid - write 42_q * unit, or Q{42, unit} into a quantity type Q");
   // number / unit: 5 / s.
-  template <insidable V, unit_key U>
+  template <num_like V, unit_key U>
   [[nodiscard]] constexpr auto operator/(const V& v, unit_t<U>)
   {
     return detail::make_quantity<reference_of(detail::unit_pow(unit_t<U>::value, -1))>(v);
@@ -822,7 +822,7 @@ namespace q
       constexpr q::reference R{QR::reference.with_unit(unit_scaled(QR::reference.unit(), M))};
       return quantity_access::make<id<quantity_key<R, typename QR::rep>>>(value_of(q));
     }
-    template <magnitude M, insidable V>
+    template <magnitude M, num_like V>
     constexpr auto scaled_number(const V& v)
     {
       return quantity_access::make<id<quantity_key<reference_of(unit_scaled(unit_value{}, M)), V>>>(v);
@@ -843,12 +843,12 @@ namespace q
   {
     return detail::scaled_quantity<magnitude{} / M>(q);
   }
-  template <magnitude M, insidable V>
+  template <magnitude M, num_like V>
   [[nodiscard]] constexpr auto operator*(mag_t<M>, const V& v)
   {
     return detail::scaled_number<M>(v);
   }
-  template <insidable V, magnitude M>
+  template <num_like V, magnitude M>
   [[nodiscard]] constexpr auto operator*(const V& v, mag_t<M>)
   {
     return detail::scaled_number<M>(v);
@@ -1075,7 +1075,7 @@ namespace q
     return std::forward<X>(x) -= 1_q * t;
   }
   template <detail::reference_tag Tag, class X>
-    requires detail::unit_operand<X, Tag> && (!insidable<X>) && requires(Tag t, const X& x) { 1_q * t * x; }
+    requires detail::unit_operand<X, Tag> && (!num_like<X>) && requires(Tag t, const X& x) { 1_q * t * x; }
   [[nodiscard]] constexpr auto operator*(Tag t, const X& x)
   {
     return 1_q * t * x;
@@ -1117,12 +1117,12 @@ namespace q
     template <class Q, class Ref>
     inline constexpr bool number_target_v<quantity_action_ref<Q, Ref>> = number_quantity<Q>;
     template <class N>
-    concept compared_number = insidable<N> || exact_scalar<N> || constant_number<N>;
+    concept compared_number = num_like<N> || exact_scalar<N> || constant_number<N>;
     // x's number as an inside: an inside itself, or a dimensionless quantity's (in unit one).
     template <class X>
     constexpr auto number_of(const X& x)
     {
-      if constexpr (insidable<X>)
+      if constexpr (num_like<X>)
         return x;
       else
       {
@@ -1147,33 +1147,33 @@ namespace q
   }
 
 #define LIBQ_UNITS_NUMBER_OP(op)                                            \
-  template <detail::number_quantity Q, insidable N>                         \
+  template <detail::number_quantity Q, num_like N>                          \
     requires requires(const Q& q, const N& n) { q op (n * one); }           \
   [[nodiscard]] constexpr auto operator op(const Q& q, const N& n)          \
   {                                                                         \
     return q op (n * one);                                                  \
   }                                                                         \
-  template <insidable N, detail::number_quantity Q>                         \
+  template <num_like N, detail::number_quantity Q>                          \
     requires requires(const N& n, const Q& q) { (n * one) op q; }           \
   [[nodiscard]] constexpr auto operator op(const N& n, const Q& q)          \
   {                                                                         \
     return (n * one) op q;                                                  \
   }
 #define LIBQ_UNITS_NUMBER_FN(name)                                          \
-  template <detail::number_quantity Q, insidable N>                         \
+  template <detail::number_quantity Q, num_like N>                          \
     requires requires(const Q& q, const N& n) { name(q, n * one); }         \
   [[nodiscard]] constexpr auto name(const Q& q, const N& n)                 \
   {                                                                         \
     return name(q, n * one);                                                \
   }                                                                         \
-  template <insidable N, detail::number_quantity Q>                         \
+  template <num_like N, detail::number_quantity Q>                          \
     requires requires(const N& n, const Q& q) { name(n * one, q); }         \
   [[nodiscard]] constexpr auto name(const N& n, const Q& q)                 \
   {                                                                         \
     return name(n * one, q);                                                \
   }
 #define LIBQ_UNITS_NUMBER_ASSIGN(op)                                                      \
-  template <class X, insidable N>                                                         \
+  template <class X, num_like N>                                                          \
     requires detail::number_target_v<std::remove_cvref_t<X>>                              \
           && requires(X&& x, const N& n) { std::forward<X>(x) op (n * one); }             \
   constexpr decltype(auto) operator op(X&& x, const N& n)                                 \
@@ -1237,16 +1237,16 @@ namespace q
 #undef LIBQ_UNITS_SUM_DELETED
 
   // A number plus a quantity of a blade: a multivector too.
-  template <insidable V, quantity_like QA>
+  template <num_like V, quantity_like QA>
     requires detail::number_blade_sum<QA>
   void operator+(const V&, const QA&) = delete (LIBQ_UNITS_WHY_GEOALG);
-  template <quantity_like QA, insidable V>
+  template <quantity_like QA, num_like V>
     requires detail::number_blade_sum<QA>
   void operator+(const QA&, const V&) = delete (LIBQ_UNITS_WHY_GEOALG);
-  template <insidable V, quantity_like QA>
+  template <num_like V, quantity_like QA>
     requires detail::number_blade_sum<QA>
   void operator-(const V&, const QA&) = delete (LIBQ_UNITS_WHY_GEOALG);
-  template <quantity_like QA, insidable V>
+  template <quantity_like QA, num_like V>
     requires detail::number_blade_sum<QA>
   void operator-(const QA&, const V&) = delete (LIBQ_UNITS_WHY_GEOALG);
 #undef LIBQ_UNITS_WHY_ORDER
@@ -1260,13 +1260,13 @@ namespace q
   {                                                                    \
     return fn(a, b);                                                   \
   }                                                                    \
-  template <quantity_like QA, insidable V>                             \
+  template <quantity_like QA, num_like V>                              \
     requires detail::number_op<typename QA::rep, V, Op>                \
   [[nodiscard]] constexpr auto operator op(const QA& a, const V& v)    \
   {                                                                    \
     return fn(a, v);                                                   \
   }                                                                    \
-  template <insidable V, quantity_like QA>                             \
+  template <num_like V, quantity_like QA>                              \
     requires detail::number_op<V, typename QA::rep, Op>                \
   [[nodiscard]] constexpr auto operator op(const V& v, const QA& a)    \
   {                                                                    \
@@ -1372,7 +1372,7 @@ namespace q
   {
     // v stored into Rep2: Rep2 where the grids prove the store,
     // else std::expected<Rep2, error> (Rep2::try_make), lifted to the quantity Q.
-    template <class Q, insidable Rep2, class N>
+    template <class Q, num_like Rep2, class N>
     constexpr auto cast_number(const N& v)
     {
       if constexpr (q::detail::store_proven<Rep2, N>)
@@ -1384,7 +1384,7 @@ namespace q
 
   // value_cast<Rep2>(q): another representation, the same unit: q's number stored into Rep2 by Rep2's policy.
   // The quantity where the grids prove the store, else std::expected.
-  template <insidable Rep2, quantity_like QR>
+  template <num_like Rep2, quantity_like QR>
     requires requires(const typename QR::rep& v) { Rep2::try_make(v); }
   [[nodiscard]] constexpr auto value_cast(const QR& q)
   {
@@ -1392,7 +1392,7 @@ namespace q
   }
   // value_cast<U, Rep2>(q): in unit U with representation Rep2, the exact value in U, stored by Rep2's constructor.
   // (A pi factor, degree ↔ radian, rounds once: units/math.hpp.)
-  template <auto U, insidable Rep2, quantity_like QR>
+  template <auto U, num_like Rep2, quantity_like QR>
     requires detail::is_unit_tag_v<decltype(U)> && detail::exact_rescale_v<QR::reference.unit(), decltype(U)::value>
           && requires(const QR& q) { Rep2::try_make(q::detail::value_of(q.in(U))); }
   [[nodiscard]] constexpr auto value_cast(const QR& q)
@@ -1498,7 +1498,7 @@ namespace q
     {
       using type = C;
     };
-    template <insidable C, int E, class A, class B>
+    template <num_like C, int E, class A, class B>
       requires(quantity_like<A> || quantity_like<B>)
            && (!number_like_v<product_reference<as_quantity_t<A>::reference, as_quantity_t<B>::reference, E>()>)
     struct named_product<C, E, A, B>
@@ -1513,21 +1513,21 @@ namespace q
   // mul<C>(a, b [, flag]) / div<C>(a, b [, flag]): a·b or a/b rounded once into C, a quantity type, or its number
   // (the unit is the product's; a plain number for a dimensionless result).
   // The unit factor is folded into the exact product: mul<usd>(eth, usd/eth).
-#define LIBQ_UNITS_NAMED_PRODUCT(fn, E)                                                                             \
-  template <class C, class A, class B, class... Fl>                                                                 \
-    requires(!insidable<A> || !insidable<B>) && detail::into_operands<detail::named_product_t<C, E, A, B>, E, A, B> \
-         && requires(const A& a, const B& b, const Fl&... f)                                                        \
-            {                                                                                                       \
-              q::fn<typename detail::number_traits<detail::named_product_t<C, E, A, B>>::number>(                   \
-                detail::into_scaled<detail::named_product_t<C, E, A, B>, E>(a, b),                                  \
-                q::detail::value_of(detail::as_quantity(b)),                                                        \
-                f...);                                                                                              \
-            }                                                                                                       \
-  [[nodiscard]] constexpr auto fn(const A& a, const B& b, const Fl&... f)                                           \
-  {                                                                                                                 \
-    using Out = detail::named_product_t<C, E, A, B>;                                                                \
-    return detail::wrap_out<Out>(q::fn<typename detail::number_traits<Out>::number>(                                \
-      detail::into_scaled<Out, E>(a, b), q::detail::value_of(detail::as_quantity(b)), f...));                       \
+#define LIBQ_UNITS_NAMED_PRODUCT(fn, E)                                                                           \
+  template <class C, class A, class B, class... Fl>                                                               \
+    requires(!num_like<A> || !num_like<B>) && detail::into_operands<detail::named_product_t<C, E, A, B>, E, A, B> \
+         && requires(const A& a, const B& b, const Fl&... f)                                                      \
+            {                                                                                                     \
+              q::fn<typename detail::number_traits<detail::named_product_t<C, E, A, B>>::number>(                 \
+                detail::into_scaled<detail::named_product_t<C, E, A, B>, E>(a, b),                                \
+                q::detail::value_of(detail::as_quantity(b)),                                                      \
+                f...);                                                                                            \
+            }                                                                                                     \
+  [[nodiscard]] constexpr auto fn(const A& a, const B& b, const Fl&... f)                                         \
+  {                                                                                                               \
+    using Out = detail::named_product_t<C, E, A, B>;                                                              \
+    return detail::wrap_out<Out>(q::fn<typename detail::number_traits<Out>::number>(                              \
+      detail::into_scaled<Out, E>(a, b), q::detail::value_of(detail::as_quantity(b)), f...));                     \
   }
   LIBQ_UNITS_NAMED_PRODUCT(mul, 1)
   LIBQ_UNITS_NAMED_PRODUCT(div, -1)
@@ -1602,7 +1602,7 @@ namespace q
 
   // lerp in a and b's common unit, as + takes it: inside's lerp on the numbers,
   // so with t in [0, 1] the result's range is that of a and b together.
-  template <quantity_like QA, quantity_like QB, insidable T>
+  template <quantity_like QA, quantity_like QB, num_like T>
     requires detail::summable<QA, QB, '+'>
           && requires(const QA& a, const QB& b, T t) { a + (b - a) * t; }
   [[nodiscard]] constexpr auto lerp(const QA& a, const QB& b, const T& t)
@@ -1678,7 +1678,7 @@ namespace q
     return detail::make_quantity<detail::product_reference<A, B, sign>()>(                                    \
       q::name(q::detail::value_of(a), q::detail::value_of(b), std::forward<Args>(args)...));                  \
   }                                                                                                           \
-  template <int&... Barrier, quantity_like QA, insidable V, class... Args>                                    \
+  template <int&... Barrier, quantity_like QA, num_like V, class... Args>                                     \
     requires requires(const typename QA::rep& x, const V& y, Args&&... args) {                                \
       q::name(x, y, std::forward<Args>(args)...);                                                             \
     }                                                                                                         \
@@ -1693,7 +1693,7 @@ namespace q
 
   // A number times or over a quantity, as the operators.
   // (The leading int&... takes no argument: mul<C>(a, b) is the named form above.)
-  template <int&... Barrier, insidable V, quantity_like QA, class... Args>
+  template <int&... Barrier, num_like V, quantity_like QA, class... Args>
     requires requires(const V& x, const typename QA::rep& y, Args&&... args) {
       q::mul(x, y, std::forward<Args>(args)...);
     }
@@ -1702,7 +1702,7 @@ namespace q
     constexpr q::reference A{QA::reference};
     return detail::make_quantity<A>(q::mul(v, q::detail::value_of(a), std::forward<Args>(args)...));
   }
-  template <int&... Barrier, insidable V, quantity_like QA, class... Args>
+  template <int&... Barrier, num_like V, quantity_like QA, class... Args>
     requires requires(const V& x, const typename QA::rep& y, Args&&... args) {
       q::div(x, y, std::forward<Args>(args)...);
     }

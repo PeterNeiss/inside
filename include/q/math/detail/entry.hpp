@@ -43,7 +43,7 @@ namespace q::math::detail::entry
   {
     using ::q::detail::anchored;
 
-    template <insidable In>
+    template <num_like In>
     constexpr auto anchored_input(const In& x)
     {
       if constexpr (anchored<In>)
@@ -53,10 +53,10 @@ namespace q::math::detail::entry
                       ::q::detail::value_policy<In>}>{x};
     }
 
-    template <insidable Out>
+    template <num_like Out>
     inline constexpr grid_number half_unit = gcd(notch_of<Out> / grid_number{2}, lower_of<Out>);
 
-    template <insidable Out, policy_flag R, grid_number Unit = half_unit<Out>>
+    template <num_like Out, policy_flag R, grid_number Unit = half_unit<Out>>
     using bracket_t =
       id<key{grid{{lower_of<Out> - notch_of<Out>, upper_of<Out> + notch_of<Out>}, Unit}, R | (policy_of<Out> & clamp)}>;
 
@@ -65,10 +65,10 @@ namespace q::math::detail::entry
     // only when y is itself a rounding boundary of Out (a point or a half point, at most one bracket point in 1024)
     // does rounding up decide whether the value is exactly y.
     // Then Out's slot follows from the bracket index by one integer division.
-    template <insidable Out>
+    template <num_like Out>
     inline constexpr grid_number fine_unit = half_unit<Out> / grid_number{1024};
 
-    template <insidable Out>
+    template <num_like Out>
     inline constexpr bool integer_bracket = []
     {
       using ::q::detail::signed_value_bits, ::q::detail::units_lo, ::q::detail::units_hi;
@@ -83,7 +83,7 @@ namespace q::math::detail::entry
 
     // Out's slot for a value known as `num/den` bracket units past Lower
     // (in value space: `negative` is the value's sign), or nothing past Out's range.
-    template <insidable Out, std::int64_t den>
+    template <num_like Out, std::int64_t den>
     constexpr std::optional<std::int64_t> bracket_slot(std::int64_t num, bool negative) noexcept
     {
       using namespace ::q::detail;
@@ -97,7 +97,7 @@ namespace q::math::detail::entry
     }
 
     // The exact value v through Out's policy: Out, or an expected where the store may fail (Checked).
-    template <insidable Out, bool Checked, class V>
+    template <num_like Out, bool Checked, class V>
     constexpr auto store_bracket(const V& v)
     {
       if constexpr (Checked)
@@ -108,7 +108,7 @@ namespace q::math::detail::entry
     }
 
     // fn.operator()<O>(xs...) for an anchored O: Out's result, or its error.
-    template <insidable Out, typename Fn, insidable... Ins>
+    template <num_like Out, typename Fn, num_like... Ins>
     constexpr auto via_anchored(const Fn& fn, const Ins&... xs)
     {
       static_assert(anchored<Out> || !has_flag(policy_of<Out>, wrap),
@@ -188,7 +188,7 @@ namespace q::math::detail::entry
     }
 
     // Whether a call needs via_anchored.
-    template <insidable Out, insidable... Ins>
+    template <num_like Out, num_like... Ins>
     inline constexpr bool unanchored_call = !anchored<Out> || (!anchored<Ins> || ...);
   } // namespace anchoring
 
@@ -196,7 +196,7 @@ namespace q::math::detail::entry
   // Each fast tier stores a decided result and returns true; whatever runs after the first one is cold.
   // Constant evaluation takes the integer path,
   // and so does every call under math::driver.IntegerOnly (LIBQ_MATH_INSTRUMENT).
-  template <insidable Out, bool FP, bool DD, typename F, typename D, typename I>
+  template <num_like Out, bool FP, bool DD, typename F, typename D, typename I>
   [[gnu::always_inline]] constexpr auto
   tiers([[maybe_unused]] const F& fp, [[maybe_unused]] const D& dd, const I& integer_path) -> decltype(integer_path())
   {
@@ -273,7 +273,7 @@ namespace q::math::detail::entry
 
   // Every transcendental rounds onto the output grid: Out's policy needs a rounding mode,
   // like any assignment that may round.
-  template <insidable Out>
+  template <num_like Out>
   consteval void require_rounding() noexcept
   {
     static_assert(has_flag(policy_of<Out>, q::detail::snap) || !engine::notched<Out>,
@@ -305,7 +305,7 @@ namespace q::math::detail::entry
       grid_number Gap;
     };
 
-    template <insidable In>
+    template <num_like In>
     consteval result of()
     {
       using ::q::detail::grid_round, ::q::detail::round_mode;
@@ -318,7 +318,7 @@ namespace q::math::detail::entry
     }
 
     // A magnitude bound 2^kmax on tan over In's branch: |tan| < 1/Gap.
-    template <insidable In>
+    template <num_like In>
     consteval int kmax_of()
     {
       using ::q::detail::grid_round, ::q::detail::round_mode;
@@ -327,9 +327,9 @@ namespace q::math::detail::entry
     }
   } // namespace tan_branch
 
-  template <insidable In>
+  template <num_like In>
   inline constexpr bool tan_domain = tan_branch::of<In>().Ok;
-  template <insidable In>
+  template <num_like In>
   inline constexpr int tan_kmax = tan_branch::kmax_of<In>();
 
   // Base^x for a compile-time integer Base ≥ 2: an int64, or a grid integer of any size
@@ -352,46 +352,46 @@ namespace q::math::detail::entry
   // Its one run-time error is the pole 0^y with y < 0 (division_by_zero),
   // possible only when the base grid holds 0 and the exponent grid negatives:
   // then the result is an expected, else a plain Out.
-  template <insidable InB, insidable InE>
+  template <num_like InB, num_like InE>
   inline constexpr bool pow_pole = lower_of<InB> == 0 && lower_of<InE> < 0;
 
   // Each one-input function's integer core over In, named once for its deduced output (results::) and its eval.
   // KMax bounds the integer part of the reduced argument: from In for a deduced output, from Out for a named one.
   namespace cores
   {
-    template <insidable In, int KMax>
+    template <num_like In, int KMax>
     using exp = engine::exp_core<engine::input_limbs<In>, engine::in_mag<In>, KMax>;
-    template <insidable In, int KMax>
+    template <num_like In, int KMax>
     using exp2 = engine::exp2_core<engine::input_limbs<In>, engine::in_mag<In>, KMax>;
-    template <insidable In, int KMax>
+    template <num_like In, int KMax>
     using sinh = engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::sinh, KMax>;
-    template <insidable In, int KMax>
+    template <num_like In, int KMax>
     using cosh = engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::cosh, KMax>;
-    template <insidable In, int KMax>
+    template <num_like In, int KMax>
     using tan = engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::tan, KMax>;
-    template <insidable In>
+    template <num_like In>
     using sin = engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::sin, 1>;
-    template <insidable In>
+    template <num_like In>
     using cos = engine::trig_core<engine::input_limbs<In>, engine::in_mag<In>, engine::trig::cos, 1>;
-    template <insidable In>
+    template <num_like In>
     using tanh = engine::hyp_core<engine::input_limbs<In>, engine::in_mag<In>, engine::hyp::tanh, 1>;
-    template <insidable In>
+    template <num_like In>
     using log = engine::log_core<engine::input_limbs<In>, engine::input_bits<In>>;
-    template <insidable In>
+    template <num_like In>
     using log2 = engine::logb_core<engine::input_limbs<In>, 2, engine::input_bits<In>>;
-    template <insidable In>
+    template <num_like In>
     using log10 = engine::logb_core<engine::input_limbs<In>, 10, engine::input_bits<In>>;
-    template <insidable In>
+    template <num_like In>
     using sqrt = engine::sqrt_core<engine::input_limbs<In>, engine::input_bits<In>>;
-    template <insidable In>
+    template <num_like In>
     using cbrt = engine::cbrt_core<engine::input_limbs<In>, engine::input_bits<In>>;
-    template <insidable In>
+    template <num_like In>
     using atan = engine::atan_core<engine::input_limbs<In>>;
-    template <insidable In>
+    template <num_like In>
     using asin = engine::asin_core<engine::input_limbs<In>, engine::input_bits<In>>;
-    template <insidable In>
+    template <num_like In>
     using acos = engine::acos_core<engine::input_limbs<In>, engine::input_bits<In>>;
-    template <insidable In, engine::ahyp F>
+    template <num_like In, engine::ahyp F>
     using ahyp = engine::ahyp_core<engine::input_limbs<In>, engine::in_mag<In>, F, engine::input_bits<In>>;
   } // namespace cores
 
@@ -401,56 +401,56 @@ namespace q::math::detail::entry
   // Every one is a plain inside: a domain the input grid leaves is a compile error.
   namespace results
   {
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using exp = engine::increasing_t<In, N, cores::exp<In, engine::exp_kmax<In>>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using exp2 = engine::increasing_t<In, N, cores::exp2<In, engine::exp_kmax<In>>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using log = engine::increasing_t<In, N, cores::log<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using log2 = engine::increasing_t<In, N, cores::log2<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using log10 = engine::increasing_t<In, N, cores::log10<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using sqrt = engine::increasing_t<In, N, cores::sqrt<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using cbrt = engine::increasing_t<In, N, cores::cbrt<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using atan = engine::increasing_t<In, N, cores::atan<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using asin = engine::increasing_t<In, N, cores::asin<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using acos = engine::decreasing_t<In, N, cores::acos<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using sinh = engine::increasing_t<In, N, cores::sinh<In, engine::exp_kmax<In>>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using tanh = engine::increasing_t<In, N, cores::tanh<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using asinh = engine::increasing_t<In, N, cores::ahyp<In, engine::ahyp::asinh>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using acosh = engine::increasing_t<In, N, cores::ahyp<In, engine::ahyp::acosh>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using atanh = engine::increasing_t<In, N, cores::ahyp<In, engine::ahyp::atanh>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using sin = id<key{grid{{-1, 1}, N}, engine::result_policy<In>}>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using cos = sin<N, In>;
     // tan is increasing on its branch (tan_domain).
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using tan = engine::increasing_t<In, N, cores::tan<In, tan_kmax<In>>>;
 
     // cosh is even: its least value is 1 when In spans 0, else at the end nearer 0.
-    template <insidable In>
+    template <num_like In>
     using cosh_core = cores::cosh<In, engine::exp_kmax<In>>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     inline constexpr grid_number cosh_lo =
         (lower_of<In> <= 0 && upper_of<In> >= 0) ? grid_number{1}
       : (lower_of<In> > 0)                       ? engine::bound_at<In, N, cosh_core<In>, false, false>
                                                  : engine::bound_at<In, N, cosh_core<In>, true, false>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     inline constexpr grid_number cosh_hi = std::max(engine::bound_at<In, N, cosh_core<In>, true, true>,
                                                     engine::bound_at<In, N, cosh_core<In>, false, true>);
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using cosh = engine::result_grid_t<In, N, cosh_lo<N, In>, cosh_hi<N, In>>;
 
     // pow_base: pow_core with the base bound.
@@ -460,7 +460,7 @@ namespace q::math::detail::entry
       constexpr pow_base_core(::q::detail::wide_rational<E> x)
         : engine::pow_core<engine::base_limbs<Base>, E, Mag, KMax>{engine::exact_base<Base>(), x} {}
     };
-    template <auto Base, insidable In>
+    template <auto Base, num_like In>
     inline constexpr int pow_base_kmax = []
     {
       static_assert(engine::pow_base_bounded<Base, In>,
@@ -468,22 +468,22 @@ namespace q::math::detail::entry
                     "the output: pow_base<B, C>(x)");
       return static_cast<int>(engine::max_abs_int<In>) * engine::base_bits<Base> + 2;
     }();
-    template <grid_number N, auto Base, insidable In>
+    template <grid_number N, auto Base, num_like In>
     using pow_base = engine::increasing_t<
       In, N, pow_base_core<Base, engine::input_limbs<In>, engine::in_mag<In>, pow_base_kmax<Base, In>>>;
 
     // atan2: [−π, π] rounded outward on N (π = atan2(0, −1)).
     template <grid_number N>
     inline constexpr grid_number pi_up = engine::lattice_bound<N, true>(pi_core);
-    template <grid_number N, insidable InY, insidable InX>
+    template <grid_number N, num_like InY, num_like InX>
     using atan2 = id<key{grid{{-pi_up<N>, pi_up<N>}, N}, engine::result_policy<InY>}>;
 
     // hypot: [0, hypot of the largest magnitudes] on N.
-    template <insidable InX, insidable InY>
+    template <num_like InX, num_like InY>
     inline constexpr std::size_t hypot_limbs = ::q::detail::limbs_for_bits(engine::hypot_bits<InX, InY>);
     // (A consteval function, not an immediately invoked lambda:
     // the lambda would become immediate, and GCC 16 then takes the address of its invoker.)
-    template <grid_number N, insidable InX, insidable InY>
+    template <grid_number N, num_like InX, num_like InY>
     consteval grid_number hypot_upper()
     {
       using F = ::q::detail::wide_rational<hypot_limbs<InX, InY>>;
@@ -492,25 +492,25 @@ namespace q::math::detail::entry
       return engine::lattice_bound<N, true>(
         engine::sqrt_core<hypot_limbs<InX, InY>, engine::hypot_bits<InX, InY>>{a * a + b * b});
     }
-    template <grid_number N, insidable InX, insidable InY>
+    template <grid_number N, num_like InX, num_like InY>
     inline constexpr grid_number hypot_hi = hypot_upper<N, InX, InY>();
-    template <grid_number N, insidable InX, insidable InY>
+    template <grid_number N, num_like InX, num_like InY>
     using hypot = id<key{grid{{0, hypot_hi<N, InX, InY>}, N}, engine::result_policy<InX>}>;
 
     // pow: b^e is monotone in each argument for b > 0, so the extremes are at the corners of the input rectangle.
-    template <insidable InB, insidable InE>
+    template <num_like InB, num_like InE>
     using pow_core = engine::pow_core<engine::input_limbs<InB>,
                                       engine::input_limbs<InE>,
                                       engine::in_mag<InE>,
                                       engine::pow_kmax<InB, InE>,
                                       engine::input_bits<InB>,
                                       engine::input_bits<InE>>;
-    template <grid_number N, insidable InB, insidable InE, bool BUp, bool EUp, bool Up>
+    template <grid_number N, num_like InB, num_like InE, bool BUp, bool EUp, bool Up>
     inline constexpr grid_number pow_corner = engine::lattice_bound<N, Up>(
       pow_core<InB, InE>{engine::grid_input<InB>(BUp ? upper_of<InB> : lower_of<InB>),
                          engine::grid_input<InE>(EUp ? upper_of<InE> : lower_of<InE>)});
     // The least (Up: greatest) bound over the four corners.
-    template <grid_number N, insidable InB, insidable InE, bool Up>
+    template <grid_number N, num_like InB, num_like InE, bool Up>
     inline constexpr grid_number pow_extreme = []
     {
       static_assert(lower_of<InB> > 0,
@@ -522,7 +522,7 @@ namespace q::math::detail::entry
                                                  pow_corner<N, InB, InE, true, true, Up>};
       return Up ? std::max(c) : std::min(c);
     }();
-    template <grid_number N, insidable InB, insidable InE>
+    template <grid_number N, num_like InB, num_like InE>
     using pow =
       id<key{grid{{pow_extreme<N, InB, InE, false>, pow_extreme<N, InB, InE, true>}, N}, engine::result_policy<InB>}>;
   } // namespace results
@@ -534,7 +534,7 @@ namespace q::math::detail::entry
   {
     static constexpr bool rounds = true;
     template <class... In>
-    static constexpr bool takes = sizeof...(In) == Arity && (insidable<In> && ...);
+    static constexpr bool takes = sizeof...(In) == Arity && (num_like<In> && ...);
     template <class... In>
     static constexpr bool domain = true;
     // The arguments' notch: the gcd of their value units (0 when one has none).
@@ -559,15 +559,15 @@ namespace q::math::detail::entry
       using In0 [[maybe_unused]] = In...[0];                                                                     \
       return domain_v;                                                                                           \
     }();                                                                                                         \
-    template <grid_number N, insidable In>                                                                       \
+    template <grid_number N, num_like In>                                                                        \
     using result_on = results::fn<N, In>;                                                                        \
-    template <insidable Out, insidable In>                                                                       \
+    template <num_like Out, num_like In>                                                                         \
     [[nodiscard]] static constexpr Out eval(In x)                                                                \
     {                                                                                                            \
       static_assert(domain<In>, "q::math::" #fn ": " msg);                                                       \
       require_rounding<Out>();                                                                                   \
       if constexpr (anchoring::unanchored_call<Out, In>)                                                         \
-        return anchoring::via_anchored<Out>([]<insidable O>(auto v) { return fn##_fn::eval<O>(v); }, x);         \
+        return anchoring::via_anchored<Out>([]<num_like O>(auto v) { return fn##_fn::eval<O>(v); }, x);          \
       else                                                                                                       \
       {                                                                                                          \
         using core = __VA_ARGS__;                                                                                \
@@ -608,9 +608,9 @@ namespace q::math::detail::entry
   {
     template <class... In>
     static constexpr bool domain = lower_of<In...[0]> >= 0;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using result_on = results::sqrt<N, In>;
-    template <insidable Out, insidable In>
+    template <num_like Out, num_like In>
     [[nodiscard]] static constexpr Out eval(In x)
     {
       static_assert(domain<In>,
@@ -618,7 +618,7 @@ namespace q::math::detail::entry
                     "non-negative grid first");
       require_rounding<Out>();
       if constexpr (anchoring::unanchored_call<Out, In>)
-        return anchoring::via_anchored<Out>([]<insidable O>(auto v) { return sqrt_fn::eval<O>(v); }, x);
+        return anchoring::via_anchored<Out>([]<num_like O>(auto v) { return sqrt_fn::eval<O>(v); }, x);
       else
       {
         LIBQ_ENGINE_KERNEL_TIERS(
@@ -634,9 +634,9 @@ namespace q::math::detail::entry
   {
     template <class... In>
     static constexpr bool domain = tan_domain<In...[0]>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using result_on = results::tan<N, In>;
-    template <insidable Out, insidable In>
+    template <num_like Out, num_like In>
     [[nodiscard]] static constexpr Out eval(In x)
     {
       static_assert(tan_domain<In>,
@@ -647,7 +647,7 @@ namespace q::math::detail::entry
                     "q::math::tan: wrap is not supported - tan has no bound near its poles, so "
                     "the folded value cannot be computed; take an Out with clamp or the default policy");
       if constexpr (anchoring::unanchored_call<Out, In>)
-        return anchoring::via_anchored<Out>([]<insidable O>(auto v) { return tan_fn::eval<O>(v); }, x);
+        return anchoring::via_anchored<Out>([]<num_like O>(auto v) { return tan_fn::eval<O>(v); }, x);
       else
       {
         using core = cores::tan<In, engine::out_kmax<Out>>;
@@ -663,15 +663,15 @@ namespace q::math::detail::entry
 
   struct atan2_fn : rounding_fn<2>
   {
-    template <grid_number N, insidable InY, insidable InX>
+    template <grid_number N, num_like InY, num_like InX>
     using result_on = results::atan2<N, InY, InX>;
-    template <insidable Out, insidable InY, insidable InX>
+    template <num_like Out, num_like InY, num_like InX>
     [[nodiscard]] static constexpr Out eval(InY y, InX x)
     {
       require_rounding<Out>();
       if constexpr (anchoring::unanchored_call<Out, InY, InX>)
         return anchoring::via_anchored<Out>(
-          []<insidable O>(auto a, auto b) { return atan2_fn::eval<O>(a, b); }, y, x);
+          []<num_like O>(auto a, auto b) { return atan2_fn::eval<O>(a, b); }, y, x);
       else
       {
         constexpr std::size_t E{std::max(engine::input_limbs<InY>, engine::input_limbs<InX>)};
@@ -690,15 +690,15 @@ namespace q::math::detail::entry
 
   struct hypot_fn : rounding_fn<2>
   {
-    template <grid_number N, insidable InX, insidable InY>
+    template <grid_number N, num_like InX, num_like InY>
     using result_on = results::hypot<N, InX, InY>;
-    template <insidable Out, insidable InX, insidable InY>
+    template <num_like Out, num_like InX, num_like InY>
     [[nodiscard]] static constexpr Out eval(InX x, InY y)
     {
       require_rounding<Out>();
       if constexpr (anchoring::unanchored_call<Out, InX, InY>)
         return anchoring::via_anchored<Out>(
-          []<insidable O>(auto a, auto b) { return hypot_fn::eval<O>(a, b); }, x, y);
+          []<num_like O>(auto a, auto b) { return hypot_fn::eval<O>(a, b); }, x, y);
       else
       {
         constexpr int         Bits{engine::hypot_bits<InX, InY>};
@@ -724,9 +724,9 @@ namespace q::math::detail::entry
     static constexpr bool domain = lower_of<In...[0]> >= 0;
     template <class InB, class InE>
     static constexpr grid_number notch = ::q::detail::notched<InE> ? notch_of<InB> : grid_number{0};
-    template <grid_number N, insidable InB, insidable InE>
+    template <grid_number N, num_like InB, num_like InE>
     using result_on = results::pow<N, InB, InE>;
-    template <insidable Out, insidable InB, insidable InE>
+    template <num_like Out, num_like InB, num_like InE>
     [[nodiscard]] static constexpr auto eval(InB base, InE exp)
       -> std::conditional_t<pow_pole<InB, InE>, std::expected<Out, error>, Out>
     {
@@ -736,7 +736,7 @@ namespace q::math::detail::entry
       require_rounding<Out>();
       if constexpr (anchoring::unanchored_call<Out, InB, InE>)
         return anchoring::via_anchored<Out>(
-          []<insidable O>(auto a, auto b) { return pow_fn::eval<O>(a, b); }, base, exp);
+          []<num_like O>(auto a, auto b) { return pow_fn::eval<O>(a, b); }, base, exp);
       else
       {
         using R = std::conditional_t<pow_pole<InB, InE>, std::expected<Out, error>, Out>;
@@ -785,9 +785,9 @@ namespace q::math::detail::entry
   {
     template <class... In>
     static constexpr bool domain = base_ok<Base>;
-    template <grid_number N, insidable In>
+    template <grid_number N, num_like In>
     using result_on = results::pow_base<N, Base, In>;
-    template <insidable Out, insidable In>
+    template <num_like Out, num_like In>
     [[nodiscard]] static constexpr Out eval(In x)
     {
       static_assert(base_ok<Base>, "q::math::pow_base: Base must be an integer of at least 2");
@@ -798,7 +798,7 @@ namespace q::math::detail::entry
                          && !::q::detail::fits_int64(interval{grid_number{Base}, grid_number{Base}}))
         return pow_base_fn<grid_number{Base}>::template eval<Out>(x); // a builtin past int64: the grid path
       else if constexpr (anchoring::unanchored_call<Out, In>)
-        return anchoring::via_anchored<Out>([]<insidable O>(auto v) { return pow_base_fn::eval<O>(v); }, x);
+        return anchoring::via_anchored<Out>([]<num_like O>(auto v) { return pow_base_fn::eval<O>(v); }, x);
       else
       {
         constexpr int KMax{engine::pow_base_out_kmax<Out, In, Base>};

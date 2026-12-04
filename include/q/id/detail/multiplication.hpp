@@ -16,7 +16,7 @@
 // A point scale and rational results have their own branches.
 namespace q::detail
 {
-  template <insidable L, insidable R = L>
+  template <num_like L, num_like R = L>
   struct multiplication
   {
     static constexpr grid result_grid = grid_of<L> * grid_of<R>;
@@ -55,7 +55,7 @@ namespace q::detail
   };
 
   // Whether l * r has a result, as a constraint of mul, * and *=: a result grid with a bound.
-  template <insidable L, insidable R, policy_flag = none>
+  template <num_like L, num_like R, policy_flag = none>
   inline constexpr bool mul_defined = bounded_grid(grid_of<typename multiplication<L, R>::result>);
 } // namespace q::detail
 

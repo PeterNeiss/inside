@@ -1701,7 +1701,7 @@ namespace q
     template <magnitude M>
     inline constexpr bool exact_factor_v = M.Pi == 0;
 
-    template <magnitude M, insidable V>
+    template <magnitude M, num_like V>
     constexpr auto rescale(const V& v)
     {
       static_assert(exact_factor_v<M>, LIBQ_UNITS_WHY_PI);

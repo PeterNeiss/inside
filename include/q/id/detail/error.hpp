@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <atomic> // the handler (freestanding)
 
-// <stdexcept> backs inside_error, the compile-time diagnostic of a failed check in a constant expression,
+// <stdexcept> backs error_exception, the compile-time diagnostic of a failed check in a constant expression,
 // and is included only when exceptions are available; nothing throws at run time.
 // A hosted build's default handler prints with <cstdio> and stops with <cstdlib>; a freestanding one traps.
 // Otherwise errors stay static const char* messages: no <string>, <string_view> or <system_error>
@@ -73,19 +73,19 @@ namespace q
   }
 
 #if LIBQ_HAS_EXCEPTIONS
-  // inside_error is thrown only during constant evaluation,
+  // error_exception is thrown only during constant evaluation,
   // where an uncaught exception is a compile error that prints its what():
   // the text of a failed check in a constant expression. Nothing throws it at run time.
   // It derives from std::runtime_error (the library's only <stdexcept> use) and carries its error.
   namespace detail
   {
-    struct inside_error : std::runtime_error
+    struct error_exception : std::runtime_error
     {
       error Code;
-      constexpr explicit inside_error(error c) : std::runtime_error(error_message(c)), Code(c) {}
+      constexpr explicit error_exception(error c) : std::runtime_error(error_message(c)), Code(c) {}
       // The text from an iterator pair: std::string's const char* constructors null-test the pointer,
       // which GCC 16 under ASan cannot do on a template argument's address (fail_hard's Msg).
-      constexpr inside_error(error c, const char* what)
+      constexpr error_exception(error c, const char* what)
         : std::runtime_error(std::string(what, what + std::char_traits<char>::length(what))), Code(c) {}
     };
   } // namespace detail
@@ -137,7 +137,7 @@ namespace q
     [[noreturn]] constexpr void constexpr_error_of(error code);
 
     // The outlined failure funnel, cold and not inlined, so the rare machinery is emitted once, off the hot path.
-    // During constant evaluation it throws an inside_error (C++26 constexpr exceptions),
+    // During constant evaluation it throws an error_exception (C++26 constexpr exceptions),
     // so a failed compile-time path is a compile error whose text is `what`; without exceptions, one naming the code.
     [[noreturn]] [[gnu::cold]] [[gnu::noinline]] constexpr void raise(error code, const char* what = nullptr)
     {
@@ -145,8 +145,8 @@ namespace q
       {
 #if LIBQ_HAS_EXCEPTIONS
         if (what == nullptr)
-          throw inside_error(code);
-        throw inside_error(code, what);
+          throw error_exception(code);
+        throw error_exception(code, what);
 #else
         (void)what;
         constexpr_error_of(code);
@@ -209,7 +209,7 @@ namespace q
       if consteval
       {
 #if LIBQ_HAS_EXCEPTIONS
-        throw inside_error(code, Msg.Data);
+        throw error_exception(code, Msg.Data);
 #else
         constexpr_error<Msg>();
 #endif

@@ -30,7 +30,7 @@ namespace q
       bool Overflows;
       bool Rounds;
     };
-    template <insidable B, std::size_t K>
+    template <num_like B, std::size_t K>
     constexpr lossy_result exact_lossy(const wide_rational<K>& x) noexcept
     {
       constexpr std::size_t   KK{std::max(K, exact_limbs<B>)};
@@ -74,15 +74,15 @@ namespace q
     // B past the 64-bit paths: grid numbers past 64 bits, or a fraction raw (a bound past them).
     // A value of A always takes the exact path for such a B,
     // for an inside A whose values pass the 64-bit rational, or for an integer past 64 bits (__int128).
-    template <insidable B>
+    template <num_like B>
     inline constexpr bool exact_grid_only = wide_grid_numbers<B> || fraction_storage<B>;
     template <typename A>
-    concept wide_inside = insidable<A> && wide_valued<A>;
-    template <insidable B, numeric A>
-    inline constexpr bool exact_path_only = exact_grid_only<B> || wide_inside<A> || wide_builtin<A>;
+    concept wide_num = num_like<A> && wide_valued<A>;
+    template <num_like B, numeric A>
+    inline constexpr bool exact_path_only = exact_grid_only<B> || wide_num<A> || wide_builtin<A>;
 
     // exact_lossy for a value, when the 64-bit paths cannot take it.
-    template <insidable B, numeric A>
+    template <num_like B, numeric A>
     constexpr std::optional<lossy_result> exact_lossy_of(A value) noexcept
     {
       if constexpr (wide_float<A>)
@@ -99,7 +99,7 @@ namespace q
         if (exact_grid_only<B> || past_rational(static_cast<double>(value)))
           return exact_lossy<B>(exact_of_double(static_cast<double>(value)));
       }
-      else if constexpr (wide_inside<A> || wide_builtin<A>)
+      else if constexpr (wide_num<A> || wide_builtin<A>)
         return exact_lossy<B>(exact_of(value));
       else if constexpr (exact_grid_only<B>)
         return exact_lossy<B>(exact_of(as_rational(value)));
@@ -108,7 +108,7 @@ namespace q
 
     // An integer source on a grid within int64 whose policy cannot round an integer past a limit back in:
     // in range exactly when it lies between the limits' integer ceiling and floor, two compares.
-    template <insidable B, typename A>
+    template <num_like B, typename A>
     inline constexpr bool integer_range_test = []
     {
       if constexpr (!std::integral<A> || wide_builtin<A> || exact_grid_only<B> || !values_fit_int64<B>)
@@ -117,16 +117,16 @@ namespace q
         return !rounds_before_range_check<B, call_policy<>>
             || (abs_den(lower64<B>.Den) == 1 && abs_den(upper64<B>.Den) == 1);
     }();
-    template <insidable B>
+    template <num_like B>
     inline constexpr std::int64_t integer_floor_of_upper = floor(upper64<B>);
-    template <insidable B>
+    template <num_like B>
     inline constexpr std::int64_t integer_ceil_of_lower = ceil(lower64<B>);
 
     // One walk for both predicates: whether value overflows B (Rounds false) or rounds into it.
     // The two exclude each other: a non-finite double overflows,
     // and a value out of range rounds only when B's rounding brings it onto the grid (it rounds before its
     // range check).
-    template <bool Rounds, insidable B, numeric A>
+    template <bool Rounds, num_like B, numeric A>
     constexpr bool conversion_loss(A value) noexcept
     {
       if constexpr (std::floating_point<A>)
@@ -185,19 +185,19 @@ namespace q
     }
   } // namespace detail
 
-  template <insidable B, detail::numeric A>
+  template <num_like B, detail::numeric A>
   [[nodiscard]] constexpr bool conversion_overflows(A value) noexcept
   {
     return detail::conversion_loss<false, B>(value);
   }
 
-  template <insidable B, detail::numeric A>
+  template <num_like B, detail::numeric A>
   [[nodiscard]] constexpr bool conversion_rounds(A value) noexcept
   {
     return detail::conversion_loss<true, B>(value);
   }
 
-  template <insidable B, detail::numeric A>
+  template <num_like B, detail::numeric A>
   [[nodiscard]] constexpr bool conversion_loses(A value) noexcept
   {
     return conversion_overflows<B>(value) || conversion_rounds<B>(value);

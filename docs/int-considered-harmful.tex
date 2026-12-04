@@ -654,9 +654,9 @@ alone determines the storage:
 The number is always an \code{inside}:
 
 \begin{lstlisting}
-template<reference R, insidable Rep>
+template<reference R, num_like Rep>
 class quantity;                       // include/q/units/detail/quantity.hpp:403
-template<reference R, origin_ref O, insidable Rep>
+template<reference R, origin_ref O, num_like Rep>
 class quantity_point;                 // include/q/units/detail/point.hpp:72
 \end{lstlisting}
 
@@ -1049,7 +1049,7 @@ outright:
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -I ../../include x02_range_rejected.cpp
 x02_range_rejected.cpp:14:37: error: uncaught exception of type
-       'q::detail::inside_error'; 'what()': 'libq: a checked store in a
+       'q::detail::error_exception'; 'what()': 'libq: a checked store in a
        constant expression is outside the grid's interval - widen the interval,
        or store with clamp or wrap'
 \end{lstlisting}
@@ -1194,7 +1194,7 @@ least one direction.
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp && objdump -d p01.o
 
-0000000000000000 <inside_add(inside<...>, inside<...>)>:
+0000000000000000 <num_add(inside<...>, inside<...>)>:
    0:   endbr64
    4:   lea    (%rdi,%rsi,1),%eax
    7:   ret

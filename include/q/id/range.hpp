@@ -12,7 +12,7 @@
 #include <limits>
 #include <ranges>
 
-// inside_range<N>: the values of the inside type N as a range, from any start,
+// num_range<N>: the values of the inside type N as a range, from any start,
 // and values<T>, every value of T from Lower (of a quantity type, its values as quantities).
 // Walks by notch index (any non-zero notch), each `*it` computing the exact `Lower + index·Notch`;
 // the iterator wraps modulo the slot count so a mid-range start visits every slot once.
@@ -24,9 +24,9 @@
 // iterator_category is input_iterator_tag because operator* returns by value; iterator_concept carries the capability.
 namespace q
 {
-  template <insidable N, class V = N>
+  template <num_like N, class V = N>
     requires(notch_of<N> != 0)
-  struct inside_range : std::ranges::view_interface<inside_range<N, V>>
+  struct num_range : std::ranges::view_interface<num_range<N, V>>
   {
     using number_type = N;
     using value_type  = V; // number_type, or a quantity on it
@@ -200,8 +200,8 @@ namespace q
 
     start_t StartIndex{0};
 
-    constexpr inside_range() = default;
-    constexpr inside_range(number_type start) : StartIndex{start_of(start)} {}
+    constexpr num_range() = default;
+    constexpr num_range(number_type start) : StartIndex{start_of(start)} {}
 
     constexpr iterator begin() const
     {
@@ -232,11 +232,11 @@ namespace q
   template <detail::steppable T>
     requires(notch_of<detail::step_number_t<T>> != 0
              && !has_flag(policy_of<detail::step_number_t<T>>, detail::cursor_marker))
-  inline constexpr inside_range<detail::step_number_t<T>, T> values{};
+  inline constexpr num_range<detail::step_number_t<T>, T> values{};
 
 } // namespace q
 
 template <class N, class V>
-inline constexpr bool std::ranges::enable_borrowed_range<q::inside_range<N, V>> = true;
+inline constexpr bool std::ranges::enable_borrowed_range<q::num_range<N, V>> = true;
 
 #endif // LIBQ_ID_RANGE_HPP

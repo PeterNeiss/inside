@@ -5,8 +5,8 @@
 // pays zero <string>/<ostream>/<format> cost.
 //
 // Provides:
-//   * to_string(rational | interval | grid | insidable | arithmetic | error)
-//   * to_string_debug(insidable)        value + raw + raw type + grid
+//   * to_string(rational | interval | grid | num_like | arithmetic | error)
+//   * to_string_debug(num_like)        value + raw + raw type + grid
 //   * operator<< and operator>> (one token, failbit on error)
 //   * parse<B, F>(std::string_view), parse_exact<B>(std::string_view)
 //   * std::formatter<id<key{G, P}>>, std::formatter<rational> (with <format>)
@@ -211,7 +211,7 @@ namespace q
   } // namespace detail
 
   // to_string: pretty-prints `rational`, `interval`, `grid`,
-  // plus a fallback for plain arithmetic types and the exact form for insidables.
+  // plus a fallback for plain arithmetic types and the exact form for nums.
   // A value prints as its exact decimal when it has one, else as num/den.
   [[nodiscard]] inline std::string to_string(q::detail::rational r)
   {
@@ -224,7 +224,7 @@ namespace q
     // n for a decimal lattice, one whose value unit (the notch, or gcd(Notch, Lower) off 0)
     // has a denominator 2^a·5^b with b ≥ 1 (per<100>, 0.05, 1e-18), with n = max(a, b);
     // else 0 (the value decides).
-    template <insidable B>
+    template <num_like B>
     inline constexpr int fixed_decimals = []
     {
       if constexpr (!notched<B>)
@@ -239,7 +239,7 @@ namespace q
     }();
     // A Q-format grid whose notch 1/K is a decimal notch (K divides 10^n for its n fixed decimals, n ≤ 18):
     // printed from the raw by integer steps.
-    template <insidable B>
+    template <num_like B>
     inline constexpr std::uint64_t fixed_point_scale = []
     {
       if constexpr (!q_format_fits<B> || fixed_decimals<B> == 0 || fixed_decimals<B> > 18)
@@ -251,11 +251,11 @@ namespace q
         return p % k == 0 ? p / k : std::uint64_t{0};
       }
     }();
-    template <insidable B>
+    template <num_like B>
     inline constexpr bool fixed_point_text = fixed_point_scale<B> != 0;
     // A Q-format grid with a binary notch 1/2^k, k ≤ 19: printed from the raw by a shift and one multiplication
     // (its fraction f/2^k has k − ctz(f) decimals, (f >> ctz(f))·5^(k − ctz(f)), below 10^19).
-    template <insidable B>
+    template <num_like B>
     inline constexpr int binary_point_bits = []
     {
       if constexpr (!q_format_fits<B> || !notched<B>)
@@ -350,7 +350,7 @@ namespace q
     inline constexpr std::string_view type_name_of<wide_uint<3>> = "wide_uint<3>";
   } // namespace detail
 
-  // to_string / to_string_debug / operator<< for insidables and rational.
+  // to_string / to_string_debug / operator<< for nums and rational.
   // The debug form also prints the raw value, raw type, and grid,
   // useful when inspecting failing tests or storage choices.
   namespace detail
@@ -415,7 +415,7 @@ namespace q
   {
     // The insides whose exact text fits a 48-character buffer and prints from the raw:
     // integer grids, decimal notches (fixed_point_text) and binary notches (binary_point_bits).
-    template <insidable B>
+    template <num_like B>
     inline constexpr bool buffered_text = []
     {
       if constexpr (wide_valued<B>)
@@ -426,7 +426,7 @@ namespace q
     }();
     inline constexpr std::size_t text_buffer = 48;
     // Writes b's text from p (text_buffer characters): its end.
-    template <insidable B>
+    template <num_like B>
       requires buffered_text<B>
     char* write_text(char* p, B b)
     {
@@ -475,7 +475,7 @@ namespace q
 
   // An inside's exact value: with a decimal notch, every value prints that notch's decimals (19.90, 2.00);
   // otherwise its shortest exact form, a decimal when it has one, else N/D.
-  template <insidable B>
+  template <num_like B>
   [[nodiscard]] inline std::string to_string(B b)
   {
     constexpr int n{detail::fixed_decimals<B>};
@@ -497,7 +497,7 @@ namespace q
     }
   }
 
-  template <insidable B>
+  template <num_like B>
   [[nodiscard]] inline std::string to_string_debug(B b)
   {
     std::string str;
@@ -526,7 +526,7 @@ namespace q
 
   inline std::ostream& operator<<(std::ostream& stream, error e) { return stream << error_message(e); }
 
-  template <insidable B>
+  template <num_like B>
   inline std::ostream& operator<<(std::ostream& stream, B b)
   {
     if constexpr (detail::buffered_text<B>) // no string: the stream's width and fill still apply
@@ -540,12 +540,12 @@ namespace q
   }
 
   // parse<B, F>(text) / parse_exact<B>(text): the std::string_view forms of the pointer-pair overloads.
-  template <insidable B, policy_flag F = detail::none>
+  template <num_like B, policy_flag F = detail::none>
   [[nodiscard]] constexpr std::expected<B, error> parse(std::string_view text)
   {
     return parse<B, F>(text.data(), text.data() + text.size());
   }
-  template <insidable B>
+  template <num_like B>
   [[nodiscard]] constexpr std::expected<B, error> parse_exact(std::string_view text)
   {
     return parse_exact<B>(text.data(), text.data() + text.size());
@@ -553,7 +553,7 @@ namespace q
 
   // Reads one whitespace-delimited token and parses it with parse<B>.
   // On an error the stream's failbit is set and `b` is left unchanged.
-  template <insidable B>
+  template <num_like B>
   inline std::istream& operator>>(std::istream& stream, B& b)
   {
     std::string token;
@@ -833,7 +833,7 @@ namespace q::detail
   // The rounding a format spec applies to B:
   // B's own mode when its policy names one (as storing at that precision would round; every mode carries snap),
   // else ties to even.
-  template <insidable B>
+  template <num_like B>
   inline constexpr round_mode display_rounding =
     has_flag(policy_of<B>, snap) ? rounding_of(policy_of<B>) : round_mode::half_even;
 } // namespace q::detail
@@ -844,7 +844,7 @@ namespace q::detail
 // rounded from the exact value by the type's rounding mode (ties to even without one),
 // and an integer grid past int64 the integer types too ({:#x}, {:b}, {:o}, {:d}).
 template <q::key K>
-  requires(q::detail::inside_key<K>)
+  requires(q::detail::num_key<K>)
 struct std::formatter<q::id<K>>
   : q::detail::numeric_spec_formatter<std::conditional_t<
       q::detail::integer_lattice<q::id<K>> && q::detail::values_fit_int64<q::id<K>>,

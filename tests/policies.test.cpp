@@ -143,7 +143,7 @@ TEST(PolicyActionsTest, try_make_on_fixed_point_grids) {
 }
 
 // on_wrap action receives inside& and carry
-TEST(PolicyActionsTest, on_wrap_action_receives_inside_and_carry) {
+TEST(PolicyActionsTest, on_wrap_action_receives_num_and_carry) {
     using sec = id<"[0..59] wrap">;
     sec          s{0};
     std::int64_t carry = 0;
@@ -164,8 +164,8 @@ TEST(PolicyActionsTest, on_wrap_action_receives_inside_and_carry) {
 }
 
 // on_wrap carry is an inside for an inside RHS
-TEST(PolicyActionsTest, on_wrap_carry_is_an_inside_for_an_inside_rhs) {
-    // A insidable RHS routes the wrap through inside arithmetic, so the carry is a
+TEST(PolicyActionsTest, on_wrap_carry_is_a_num_for_a_num_rhs) {
+    // A num_like RHS routes the wrap through inside arithmetic, so the carry is a
     // id<key{excess-grid}>. `carry + 0_q` is inside+inside (compiles only for an inside;
     // an int64 carry would hit the grid-less-scalar guidance overload).
     using w10 = id<"[0..9] wrap">; // wraps at 10
@@ -201,8 +201,8 @@ TEST(PolicyActionsTest, on_clamp_action_receives_overshoot) {
 }
 
 // on_clamp overshoot is an inside for an inside RHS
-TEST(PolicyActionsTest, on_clamp_overshoot_is_an_inside_for_an_inside_rhs) {
-    // A insidable RHS routes clamp through inside arithmetic, so the overshoot is a
+TEST(PolicyActionsTest, on_clamp_overshoot_is_a_num_for_a_num_rhs) {
+    // A num_like RHS routes clamp through inside arithmetic, so the overshoot is a
     // id<key{grid_of<R> - grid_of<L>}>, read with to<std::int64_t>() (it would not compile
     // against a raw expected<rational>).
     using c100 = id<"[0..100] clamp">;
@@ -350,14 +350,14 @@ TEST(PolicyActionsTest, policy_ec_catches_rounding_error_on_float_assignment) {
 
 // The on_wrap carry is an inside for every source kind, so it adds straight
 // into another inside; an `int64` callback parameter still binds.
-TEST(PolicyActionsTest, on_wrap_carry_is_an_inside_for_every_source) {
+TEST(PolicyActionsTest, on_wrap_carry_is_a_num_for_every_source) {
     using sec = id<"[0..59] wrap">;
     using min = id<"[0..59] clamp">; // (the carries stay in range)
     auto run  = [](auto src) {
         sec seconds{0};
         min minutes{0};
         seconds.on_wrap([&](auto&, auto carry) {
-            static_assert(insidable<decltype(carry)>);
+            static_assert(num_like<decltype(carry)>);
             minutes += carry;
         }) = src;
         EXPECT_EQ(seconds, 5);
@@ -371,7 +371,7 @@ TEST(PolicyActionsTest, on_wrap_carry_is_an_inside_for_every_source) {
         sec seconds{0};
         min minutes{0};
         seconds.on_wrap([&](auto&, auto carry) {
-            static_assert(insidable<decltype(carry)>);
+            static_assert(num_like<decltype(carry)>);
             minutes += carry;
         }) = 125.0;
         EXPECT_EQ(seconds, 5);
@@ -392,13 +392,13 @@ TEST(PolicyActionsTest, on_wrap_carry_is_an_inside_for_every_source) {
 // The on_clamp overshoot is an inside for every source kind, as the wrap carry
 // is: the source minus the limit, exactly. Its grid holds every value of the
 // source kind minus either limit.
-TEST(PolicyActionsTest, on_clamp_overshoot_is_an_inside_for_every_source) {
+TEST(PolicyActionsTest, on_clamp_overshoot_is_a_num_for_every_source) {
     using pct = id<"[0..100]">;
     auto run  = [](auto src, std::int64_t expected) {
         pct          x{0};
         std::int64_t got = -1;
         x.on_clamp([&](auto&, auto over) {
-            static_assert(insidable<decltype(over)>);
+            static_assert(num_like<decltype(over)>);
             got = test::unwrap(to<std::int64_t>(over));
         })               = src;
         EXPECT_EQ(x, 100);
@@ -514,7 +514,7 @@ TEST(PolicyHandleTest, clamp_float_rhs) {
 }
 
 // with<clamp>: inside rhs
-TEST(PolicyHandleTest, clamp_inside_rhs) {
+TEST(PolicyHandleTest, clamp_num_rhs) {
     using wide   = id<"[0..200]">;
     using narrow = id<"[0..100]">;
     narrow n{0};
@@ -529,7 +529,7 @@ TEST(PolicyHandleTest, clamp_inside_rhs) {
 }
 
 // with<clamp>: signed inside
-TEST(PolicyHandleTest, clamp_signed_inside) {
+TEST(PolicyHandleTest, clamp_signed_num) {
     using s = id<"[-100..100]">;
     s x{0};
 
@@ -560,7 +560,7 @@ TEST(PolicyHandleTest, wrap_integer_rhs_both_directions) {
 }
 
 // with<wrap>: signed inside
-TEST(PolicyHandleTest, wrap_signed_inside) {
+TEST(PolicyHandleTest, wrap_signed_num) {
     using s = id<"[-5..5]">; // 11 values
     s x{0};
 
@@ -576,7 +576,7 @@ TEST(PolicyHandleTest, wrap_signed_inside) {
 }
 
 // with<wrap>: inside rhs
-TEST(PolicyHandleTest, wrap_inside_rhs) {
+TEST(PolicyHandleTest, wrap_num_rhs) {
     using src = id<"[0..100]">;
     using dst = id<"[0..9]">;
     dst d{0};
@@ -590,7 +590,7 @@ TEST(PolicyHandleTest, wrap_inside_rhs) {
 // with<round_toward_zero> (truncates toward zero)
 //---------------------------------------------------------------------------
 // with<round_toward_zero>: inside rhs with finer notch
-TEST(PolicyHandleTest, round_toward_zero_inside_rhs_with_finer_notch) {
+TEST(PolicyHandleTest, round_toward_zero_num_rhs_with_finer_notch) {
     using coarse = id<"[0..10] 2">;
     using fine   = id<"[0..10] 1">;
 
@@ -644,7 +644,7 @@ TEST(PolicyHandleTest, round_half_away_float_rhs) {
 }
 
 // with<round_half_away>: inside rhs incompatible notches
-TEST(PolicyHandleTest, round_half_away_inside_rhs_incompatible_notches) {
+TEST(PolicyHandleTest, round_half_away_num_rhs_incompatible_notches) {
     using coarse = id<"[0..10] 2">;
     using fine   = id<"[0..10] 1">;
 
@@ -927,7 +927,7 @@ TEST(ErrorVocabularyTest, expected_lift_operators_keep_the_cause_end_to_end) {
 }
 
 // inside division returns expected with the division_by_zero cause
-TEST(ErrorVocabularyTest, inside_division_reports_division_by_zero) {
+TEST(ErrorVocabularyTest, num_division_reports_division_by_zero) {
     auto q = num_t{10} / den_t{2};
     static_assert(detail::expected_like<decltype(q)>);
     ASSERT_TRUE(q.has_value());
@@ -1140,7 +1140,7 @@ TEST(PolicyTest, on_error_does_not_preempt_clamp_or_wrap) {
 //---------------------------------------------------------------------------
 // assignment<L, double> (assignment.hpp)
 //
-// `assign(insidable, double R)` checked for `uses_flag<L, P, clamp>` but not
+// `assign(num_like, double R)` checked for `uses_flag<L, P, clamp>` but not
 // for `uses_flag<L, P, wrap>`. An `id<key{grid{...}, wrap}>` constructed from a
 // double silently stores the unwrapped value (which may be out of range)
 // because it falls through `range_fail` without `checked` set.
@@ -1210,10 +1210,10 @@ TEST(PolicyTest, policy_handle_zero_divisor_does_not_divide) {
 }
 
 //---------------------------------------------------------------------------
-// id.hpp — operator+=(insidable) result out of range, checked policy with
+// id.hpp — operator+=(num_like) result out of range, checked policy with
 // no clamp/wrap handler: a channel, which reports.
 //---------------------------------------------------------------------------
-// checked += insidable overflow reports
+// checked += num_like overflow reports
 TEST(PolicyTest, checked_compound_overflow_reports) {
     using c100 = id<"[0..100]">;
     static_assert(!test::can_add<c100, c100>);
@@ -1245,7 +1245,7 @@ TEST(PolicyTest, on_error_fires_for_an_out_of_range_double_assignment) {
 }
 
 //---------------------------------------------------------------------------
-// id/detail/call_policy.hpp — action-decorated operator-=(insidable) on the path that does
+// id/detail/call_policy.hpp — action-decorated operator-=(num_like) on the path that does
 // not fail (existing tests only exercise the failing arm).
 //---------------------------------------------------------------------------
 // on_error compound subtract that does not fail
