@@ -33,7 +33,7 @@ namespace ins::detail
     std::size_t            Size{0};
   };
 
-  // The namespaces searched: all but std, detail and reserved names. Unnamed namespaces are searched.
+  // The namespaces searched within ins::units: all but detail and reserved names. Unnamed namespaces are searched.
   consteval bool searched_namespace(std::meta::info ns)
   {
     if (std::meta::is_namespace_alias(ns))
@@ -41,7 +41,15 @@ namespace ins::detail
     if (!std::meta::has_identifier(ns))
       return true;
     const std::string_view name{std::meta::identifier_of(ns)};
-    return name != "std" && name != "detail" && !name.starts_with('_');
+    return name != "detail" && !name.starts_with('_');
+  }
+  // The catalog's namespaces in ins::units (units/systems.hpp, units/constants.hpp), which its tables hold.
+  consteval bool catalog_namespace(std::meta::info ns)
+  {
+    if (!std::meta::has_identifier(ns) || std::meta::parent_of(ns) != ^^ins::units)
+      return false;
+    const std::string_view name{std::meta::identifier_of(ns)};
+    return name == "isq" || name == "si" || name == "si2019" || name == "international" || name == "codata2022";
   }
 
   // The tags' definitions a key's text may name: the units (each with its prefix: a tag of km names km), kinds and
@@ -78,21 +86,33 @@ namespace ins::detail
     }
   };
 
+  // A unit tag's fields, read from the tag (a variable) by reflection.
+  struct tag_fields
+  {
+    const unit_def* Def{};
+    std::int8_t     Prefix{0};
+    bool            Named{false};
+  };
+  template <const auto& Tag>
+  inline constexpr tag_fields tag_fields_of{Tag.Def, Tag.Prefix, Tag.Named};
+
   // The units, kinds and origins of the tags only (si::metre, isq::height, si::ice_point, defined_by<cent_def>, a
   // one-line unit<"ftm", …>), not of the definition objects: a type named while a definition object is initialized
-  // (unit_def cent_def{"ct", 0.01_q * euro}) would read that object before its value exists. A tag's value is in
-  // its type, and a tag exists only once its definition does. Every catalog definition has its tag.
+  // (unit_def cent_def{"ct", 0.01_q * euro}) would read that object before its value exists. A named unit's tag
+  // holds its definition (a kind's and an origin's type does), and a tag exists only once its definition does; a
+  // product's tag (km/h) names no unit of its own. Every catalog definition has its tag.
   // Basis vectors and polynomial variables are units too here.
-  // (skip: a namespace already read, the catalog's; nested: whether to read the namespaces within ns too.)
-  consteval void collect_tags(std::meta::info ns, tag_vectors& out, std::meta::info skip = {}, bool nested = true)
+  // (but_catalog: leave the catalog's namespaces out, its tables read them; nested: whether to read the
+  // namespaces within ns too.)
+  consteval void collect_tags(std::meta::info ns, tag_vectors& out, bool but_catalog = false, bool nested = true)
   {
     for (const std::meta::info m : std::meta::members_of(ns, std::meta::access_context::unchecked()))
       if (std::meta::is_namespace(m))
       {
-        if (nested && m != skip && searched_namespace(m))
-          collect_tags(m, out, skip);
+        if (nested && searched_namespace(m) && !(but_catalog && catalog_namespace(m)))
+          collect_tags(m, out, but_catalog);
       }
-      else if (std::meta::is_variable(m))
+      else if (std::meta::is_variable(m) && std::meta::has_parent(m)) // (not a specialization, which GCC lists)
       {
         const std::meta::info t{std::meta::remove_cvref(std::meta::type_of(m))};
         if (!std::meta::has_template_arguments(t))
@@ -100,9 +120,16 @@ namespace ins::detail
         const std::meta::info of{std::meta::template_of(t)};
         if (of == ^^unit_t)
         {
-          const unit_value u{std::meta::extract<unit_value>(std::meta::template_arguments_of(t)[0])};
-          for (std::int8_t i = 0; i < u.size(); ++i)
-            out.add(u.Atoms[i]);
+          // A named unit's tag: its definition and prefix, from the tag object (a unit's type is its text).
+          const tag_fields f{std::meta::extract<tag_fields>(std::meta::substitute(^^tag_fields_of, {m}))};
+          if (!f.Named)
+            continue;
+          // (A unit's kind and origin come with it: base_unit's kind has no tag of its own.)
+          out.add(unit_atom{f.Def, f.Prefix, 1});
+          if (has(f.Def->Kind))
+            out.add(f.Def->Kind);
+          if (has(f.Def->Origin))
+            out.add(f.Def->Origin);
         }
         else if (of == ^^kind_t)
           out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));
@@ -145,22 +172,28 @@ namespace ins::detail
   // Whether w is the symbol of the unit u with the prefix p: the prefix's symbol (µ, μ or u for micro) and the
   // unit's ASCII symbol, or its symbol where that is not ASCII (µs, Ω, ℃). A plain symbol with an ASCII one of its
   // own is only printed: Boltzmann's k reads as k_B, so that k stays free (a quaternion's).
+  // (The symbol ends w: most units are told apart there, before a prefix is tried.)
   constexpr bool names_unit(const unit_def* u, std::int8_t p, std::string_view w)
   {
-    const auto rest = [&](std::string_view s)
+    const auto prefix_then = [&](std::string_view sym)
     {
-      if (s == u->ascii())
-        return true;
-      bool plain{true};
-      for (char c : u->Utf8)
-        plain = plain && static_cast<unsigned char>(c) < 0x80;
-      return !plain && s == u->Utf8;
+      if (!w.ends_with(sym))
+        return false;
+      const std::string_view before{w.substr(0, w.size() - sym.size())};
+      if (p == 0)
+        return before.empty();
+      for (const text_prefix& x : text_prefixes)
+        if (x.Pow == p && before == x.Sym)
+          return true;
+      return false;
     };
-    if (p == 0)
-      return rest(w);
-    for (const text_prefix& x : text_prefixes)
-      if (x.Pow == p && w.starts_with(x.Sym) && rest(w.substr(x.Sym.size())))
-        return true;
+    if (prefix_then(u->ascii()))
+      return true;
+    if (!w.ends_with(u->Utf8))
+      return false;
+    for (char c : u->Utf8)
+      if (static_cast<unsigned char>(c) >= 0x80)
+        return prefix_then(u->Utf8);
     return false;
   }
 

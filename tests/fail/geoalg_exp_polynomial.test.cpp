@@ -6,7 +6,10 @@
 #include <inside/units/math.hpp>
 using namespace ins::literals;
 
+namespace ins::units {
 inline constexpr auto x = ins::basis_vector<"x", ins::polynomial>;
+} // namespace ins::units
+using namespace ins::units;
 
 int main() {
     using angle = ins::id<"[-1..1] 1/1024">;

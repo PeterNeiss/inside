@@ -13,7 +13,7 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   // Linear sRGB and CIE XYZ: two orthonormal bases of their own.
   inline constexpr auto R = basis_vector<"R", inner>;
@@ -27,7 +27,10 @@ namespace
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
   inline constexpr auto e3 = basis_vector<"e₃", geometric<+1>, {.ascii = "e3"}>;
   inline constexpr auto i  = unit<"i", e1 * e2>;
+} // namespace ins::units
 
+namespace
+{
   // Linear light relative to white, to the 1/1000; a colour's parts print in name order, B G R.
   using channel = id<"[0..1] 1/1000 round_half_away">;
   using colour  = multivector<id<"[0..1] 1/1000 [B] round_half_away">, id<"[0..1] 1/1000 [G] round_half_away">,

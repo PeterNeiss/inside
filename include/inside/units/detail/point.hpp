@@ -174,21 +174,21 @@ namespace ins
       return detail::make_point<O2>(quantity_from(o));
     }
     // The same point in another unit.
-    template <ins::unit_value U>
+    template <ins::unit_key U>
       requires requires(const Q& q, unit_t<U> u) { q.in(u); }
     [[nodiscard]] constexpr auto in(unit_t<U> u) const
     {
       return detail::make_point<O>(Value.in(u));
     }
     // The same point in unit U, counted from U's own origin: 350 ℉ → 530/3 ℃.
-    template <ins::unit_value U>
+    template <ins::unit_key U>
       requires requires(const id& p, unit_t<U> u)
                {
-                 p.point_for(origin_t<detail::origin_of_unit(U)>{}).in(u);
+                 p.point_for(origin_t<detail::origin_of_unit(unit_t<U>::value)>{}).in(u);
                }
     [[nodiscard]] constexpr auto point_in(unit_t<U> u) const
     {
-      return point_for(origin_t<detail::origin_of_unit(U)>{}).in(u);
+      return point_for(origin_t<detail::origin_of_unit(unit_t<U>::value)>{}).in(u);
     }
 
     template <ins::quantity_like QR2>
@@ -214,10 +214,10 @@ namespace ins
   inline namespace literals
   {
     template <detail::value_text T>
-      requires(detail::unit_key<T.Key> || detail::origin_key<T.Key>)
+      requires(detail::quantity_id_key<T.Key> || detail::origin_key<T.Key>)
     consteval auto operator""_q()
     {
-      return id<T.Key>{ins::detail::point_v<T.Value>, reference_t<detail::key_reference<T.Key>>{}};
+      return id<T.Key>{ins::detail::point_v<T.Value>, detail::reference_type<detail::key_reference<T.Key>>{}};
     }
   } // namespace literals
 

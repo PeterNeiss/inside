@@ -4,9 +4,11 @@
 // voltage.
 #include <inside/units.hpp>
 
+namespace ins::units {
 inline constexpr auto count_dim       = ins::base_dimension<"count">;
 inline constexpr auto adc_counts_kind = ins::kind<"adc_counts", count_dim>;
 inline constexpr auto cts_unit        = ins::unit<"cts", adc_counts_kind>;
+} // namespace ins::units
 
 int main() {
     using namespace ins;

@@ -4,9 +4,11 @@
 // not add to a length.
 #include <inside/units.hpp>
 
+namespace ins::units {
 inline constexpr auto currency_dim = ins::base_dimension<"currency">;
 inline constexpr auto money_kind   = ins::kind<"money", currency_dim>;
 inline constexpr auto euro         = ins::unit<"EUR", money_kind>;
+} // namespace ins::units
 
 int main() {
     using namespace ins;

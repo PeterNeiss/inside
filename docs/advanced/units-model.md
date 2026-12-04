@@ -165,10 +165,22 @@ Each is one declaration, used like the catalog's. The name is a template
 argument, so a declaration is its own identity: the same declaration in two
 places is the same unit.
 
+Units, kinds, origins and basis vectors of your own are declared in
+`namespace ins::units` or a namespace in it, as the catalog is
+(`ins::units::si`, `ins::units::isq`, …). A quantity's type names its unit,
+kind and origin by text, and a text is read there and nowhere else: the
+catalog first, then the rest of `ins::units` (each name once, where it is
+first read). `ins` sees all of it (`using namespace units;`), so
+`si::metre` and `ins::si::metre` still name the metre, and your `fathom`
+reads like it after `using namespace ins;`.
+
 ```cpp
-inline constexpr auto fathom    = unit<"ftm", 1.8288_q * si::metre>;
-inline constexpr auto depth     = kind<"depth", isq::length>;
-inline constexpr auto sea_level = origin<"sea_level", isq::length>;
+namespace ins::units
+{
+  inline constexpr auto fathom    = unit<"ftm", 1.8288_q * si::metre>;
+  inline constexpr auto depth     = kind<"depth", isq::length>;
+  inline constexpr auto sea_level = origin<"sea_level", isq::length>;
+}
 ```
 
 | Declaration | Defined by |
@@ -194,11 +206,14 @@ siblings (activity and frequency are both 1/s), and `.recipe` for a child with
 a recipe of its own (velocity: displacement / duration, under speed).
 
 ```cpp
-inline constexpr auto rankine = unit<"°R", "5/9"_q * si::kelvin, {.ascii = "deg_R", .origin = si::absolute_zero}>;
-inline constexpr auto rpm     = unit<"rpm", one / si::minute, {.kind = isq::frequency}>;
-inline constexpr auto turn    = unit<"tr", 2_q * pi * si::radian, {.space_before = false}>;
-inline constexpr auto level   = kind<"level", isq::dimensionless, {.distinct = true}>;   // dB: no plain number
-inline constexpr auto decibel = unit<"dB", one, {.kind = level}>;
+namespace ins::units
+{
+  inline constexpr auto rankine = unit<"°R", "5/9"_q * si::kelvin, {.ascii = "deg_R", .origin = si::absolute_zero}>;
+  inline constexpr auto rpm     = unit<"rpm", one / si::minute, {.kind = isq::frequency}>;
+  inline constexpr auto turn    = unit<"tr", 2_q * pi * si::radian, {.space_before = false}>;
+  inline constexpr auto level   = kind<"level", isq::dimensionless, {.distinct = true}>;   // dB: no plain number
+  inline constexpr auto decibel = unit<"dB", one, {.kind = level}>;
+}
 ```
 
 `pi` is the number π as a unit, exactly: a unit that is a multiple of π says
@@ -208,17 +223,22 @@ quantity `q` in a unit scaled by π.
 ### Named definitions: short symbols
 
 A quantity's type prints as its text however its unit is declared
-(`id<"[0..100] [ftm]">`). A unit itself, though, is spelled by its content
-where it is a template argument: a unit tag's type (`unit_t<…>`), the
-symbols of functions that take it, and diagnostics that show a reference. The
-catalog declares each entry as a named definition object and its name, so
-these spell `si::volt` as `(& ins::si::volt_def)`. Yours can be declared the
+(`id<"[0..100] [ftm]">`), and a unit's and a reference tag's type too
+(`unit_t<unit_key{"ftm"}>`, `isq::height[si::metre]` is
+`reference_t<reference_key{"[m]{height}"}>`).
+A unit's value, though, is spelled by its content where it is a template
+argument: diagnostics that show a reference, and the symbols of functions
+that take one. The catalog declares each entry as a named definition object
+and its name, so these spell `si::volt` as `(& ins::units::si::volt_def)`. Yours can be declared the
 same way; `unit_def`, `kind_def`, `origin_def` and `basis_vector_def` take the
 arguments of `unit<…>`, `kind<…>`, `origin<…>` and `basis_vector<…>`:
 
 ```cpp
-inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
-inline constexpr auto     fathom = defined_by<fathom_def>;
+namespace ins::units
+{
+  inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
+  inline constexpr auto     fathom = defined_by<fathom_def>;
+}
 ```
 
 In a header, declare the definition `inline constexpr`, so that every
@@ -255,20 +275,24 @@ the number. Sums of different blades are multivectors, in
 [geometric algebra](geometric-algebra.md) has the model and the operations.
 
 ```cpp
-inline constexpr auto         e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;
+namespace ins::units { inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>; }
 ```
 
 ### Identity and limits
 
 Entries compare by content: a base dimension by its name, a kind by its name,
 dimension, recipe, kind boundary and parent chain; a unit by its symbols,
-dimension, magnitude, kind and origin; a basis vector also by its rule (`geometric<S>`). A
-one-line entry is also one type per content. A named definition, the
-catalog's or one of yours with `defined_by` (below), is one type per object:
-two with equal content compare equal and convert, but are different types. A
-unit holds at most 6 named units, a
-recipe at most 6 kinds, and an exponent stays within ±127; past that is a
-compile error.
+dimension, magnitude, kind and origin; a basis vector also by its rule (`geometric<S>`).
+A unit's type is its text (`unit_t<unit_key{"ftm"}>`), so two units with one
+text are one type, and a unit of your own needs a symbol of its own: one the
+catalog reads is an error where the unit is declared, and two of your own
+with one symbol and different definitions leave the symbol unread. A kind and
+an origin are one type per content when declared in one line; as a named
+definition, the catalog's or one of yours with `defined_by` (below), one type
+per object: two with equal content compare equal and convert, but are
+different types. A unit holds at most 6 named units, a recipe at most 6
+kinds; a unit's text, and so a unit type, holds an exponent up to ±9 per
+symbol and 12 in all; past that is a compile error.
 
 ## inside's algorithms on quantities
 
@@ -292,7 +316,7 @@ the numbers, so it still rounds once and checks once.
 | `add(a, b, args…)`, `sub`, `mod`, `mul`, `div` | inside's free arithmetic with a per-call flag or `error&`: sums in the common unit, products and quotients with the units multiplied |
 | `divmod(a, b, args…)` | in the common unit: the quotient a number, the remainder a quantity |
 | `lerp` | on quantities in their common unit; `lerp`'s t is a number |
-| `ins::parse<Q, F>(text)`, `parse<Q, F>(number, unit)`, `parse<Q, F>(number, u)`, `ins::parse_exact<Q>(…)`, `>>` into `std::expected<Q, error>` | the number with its unit, in any visible unit that converts exactly ([text](text.md#reading-a-quantity-with-its-unit)) |
+| `ins::parse<Q, F>(text)`, `parse<Q, F>(number, unit)`, `parse<Q, F>(number, u)`, `ins::parse_exact<Q>(…)`, `>>` into `std::expected<Q, error>` | the number with its unit, in any unit in `ins::units` that converts exactly ([text](text.md#reading-a-quantity-with-its-unit)) |
 | `conversion_overflows<Q>(v, u)`, `conversion_rounds<Q>`, `conversion_loses<Q>` | a number `v` in unit `u` against Q's grid |
 | `values<Q>`, `cursor<Q, Step>` | the number's grid, as quantities; `Step` is a number in Q's unit |
 | `ins::uniform<Q>(rng)` | units/random.hpp: a number drawn from Q's grid, in Q's unit |

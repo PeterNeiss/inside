@@ -27,7 +27,7 @@ int main()
 
   const kiloohms r1{4.7_q * kohm};
   const ohms     r2{330, si::ohm};
-  const kiloohms r3{1.2_q * kohm};
+  const auto     r3{"1.2 [kohm]"_q};
   const auto     r {r1 + r2 + r3};
   std::cout << "R      = " << r << '\n';
   if (to_string(r) != "6230 Ω")

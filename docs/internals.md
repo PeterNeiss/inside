@@ -471,10 +471,14 @@ the SI ones among them, sorted by name and interned with
 `std::define_static_array` as big grid numbers are), a magnitude (an exact rational × π^k), a unit (up to six
 named-unit atoms, each with a decimal prefix and an exponent, plus a
 magnitude), a kind and a reference are all structural values,
-combined by `consteval` functions. The names users write are empty tags whose
-type carries the value (`unit_t<V>`, `kind_t<P>`, `origin_t<P>`), so
-`si::metre * si::second / si::second` is computed, not sorted, and m·s equals
-s·m. Identity is by content: a unit by its symbols, dimension, magnitude, kind
+combined by `consteval` functions. The names users write are tags. A unit's
+type is its canonical text (`unit_t<unit_key{"km/h"}>`), read back into its
+value where it is first used and checked where it is formed; a named unit's
+tag object also holds its definition, which is how a text finds a unit of
+your own. A reference tag's type is its text too (`reference_t<reference_key{"[m]{height}"}>`).
+A kind's and an origin's type carries a pointer to its definition
+(`kind_t<P>`, `origin_t<P>`). So `si::metre * si::second / si::second` is
+computed, not sorted, and m·s equals s·m. Identity is by content: a unit by its symbols, dimension, magnitude, kind
 and origin; a kind by its name, dimension, recipe, kind boundary and parent
 chain. A kind or origin reference inside these values is a plain pointer that
 is never null: none is the named object `kind_def::none` or `origin_def::none`, told by its

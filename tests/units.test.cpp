@@ -280,7 +280,7 @@ TEST(UnitsTest, constants_are_units) {
 }
 
 TEST(UnitsTest, big_grid_prefixes_and_units) {
-    static_assert(magnitude_of(si::yocto(si::gram).value) == magnitude{1e-27_g});
+    static_assert(magnitude_of(ins::detail::unit_prefixed(si::gram.value, -24)) == magnitude{1e-27_g});
     const auto e = (1_q * si::electronvolt).in(si::joule);
     EXPECT_EQ(to_string(e), "0.0000000000000000001602176634 J");
     // E = h·ν, exactly: one photon of the caesium frequency.
@@ -385,17 +385,17 @@ TEST(UnitsTest, point_in_and_value_cast_on_points) {
 // The units API review before 0.4: identity of specs and units, honest
 // constraints with reasons, spec queries, value_cast to a quantity type,
 // unit · magnitude, canonical common units, text, points.
-namespace units_api_tests {
+namespace ins::units::units_api_tests {
 using namespace ins;
 
 namespace {
 constexpr auto km = si::kilo(si::metre);
 
 // A spec that reuses a catalog name under another parent, and two units that
-// differ only in the kind they measure.
+// differ in the kind they measure (and so in their symbols: a unit is its text).
 inline constexpr auto length_of_width = kind<"length", isq::width>;
-inline constexpr auto per_second_f    = unit<"Hz", one / si::second, {.kind = isq::frequency}>;
-inline constexpr auto per_second_a    = unit<"Hz", one / si::second, {.kind = isq::activity}>;
+inline constexpr auto per_second_f    = unit<"Hzf", one / si::second, {.kind = isq::frequency}>;
+inline constexpr auto per_second_a    = unit<"Hza", one / si::second, {.kind = isq::activity}>;
 
 // unit_options: an ASCII symbol, a kind, an origin, no space before.
 inline constexpr auto turn_unit = unit<"tr", 2_q * pi * si::radian, {.space_before = false}>;
@@ -410,7 +410,7 @@ inline constexpr auto count_dim       = base_dimension<"count">;
 inline constexpr auto adc_counts_kind = kind<"adc_counts", count_dim>;
 
 // Eight base dimensions of your own, four in each of two named units; one is
-// a class member.
+// in a namespace of its own.
 inline constexpr auto gold_dim    = base_dimension<"gold">;
 inline constexpr auto gold_kind   = kind<"gold", gold_dim>;
 inline constexpr auto gold_u      = unit<"g$", gold_kind>;
@@ -420,11 +420,11 @@ inline constexpr auto health_u    = unit<"HP", health_kind>;
 inline constexpr auto mana_dim    = base_dimension<"mana">;
 inline constexpr auto mana_kind   = kind<"mana", mana_dim>;
 inline constexpr auto mana_u      = unit<"MP", mana_kind>;
-struct stamina {
-    static constexpr auto dim  = base_dimension<"stamina">;
-    static constexpr auto spec = kind<"stamina", dim>;
-    static constexpr auto st   = unit<"st", spec>;
-};
+namespace stamina { // (a unit's text finds it in a namespace, not in a class)
+inline constexpr auto dim  = base_dimension<"stamina">;
+inline constexpr auto spec = kind<"stamina", dim>;
+inline constexpr auto st   = unit<"st", spec>;
+} // namespace stamina
 inline constexpr auto xp_dim      = base_dimension<"xp">;
 inline constexpr auto xp_kind     = kind<"xp", xp_dim>;
 inline constexpr auto xp_u        = unit<"XP", xp_kind>;
@@ -481,7 +481,7 @@ TEST(UnitsApiTest, specs_and_units_are_identified_by_all_their_parts) {
     // Same name and dimension, another parent: another spec.
     static_assert(!(length_of_width == isq::length));
     static_assert(length_of_width == length_of_width);
-    // Same symbols, dimension and magnitude, another kind: another unit.
+    // Same dimension and magnitude, another kind: another unit.
     static_assert(!(per_second_f == per_second_a));
     static_assert(per_second_f == per_second_f);
 }
@@ -708,7 +708,30 @@ inline constexpr origin_def       named_ice_def{"ice", si::absolute_zero + 273.1
 inline constexpr auto             named_ice = defined_by<named_ice_def>;
 inline constexpr origin_def       named_zero_def{"zero", base_dimension<"thermodynamic_temperature">};
 inline constexpr basis_vector_def named_e1_def{"e1", geometric<+1>};
+inline constexpr auto             named_e1 = defined_by<named_e1_def>; // (a tag: a unit's text finds it)
 } // namespace
+
+// A unit's type is its canonical text: every spelling of a unit is one type, as it prints.
+TEST(UnitsApiTest, a_unit_is_its_text) {
+    static_assert(std::is_same_v<decltype(si::kilo(si::metre) / si::hour), unit_t<"km/h">>);
+    static_assert(std::is_same_v<decltype(si::metre * si::second / si::second), unit_t<"m">>);
+    static_assert(std::is_same_v<std::remove_cvref_t<decltype(si::newton)>, unit_t<"N">>);
+    static_assert(std::is_same_v<decltype(si::kilogram * si::metre / square(si::second)), unit_t<"kg*m/s^2">>);
+    static_assert(std::is_same_v<unit_t<"s^-1*m">, unit_t<"m/s">>);    // any spelling, one text
+    static_assert(std::is_same_v<unit_t<"m·s⁻¹">, unit_t<"m/s">>);
+    static_assert(std::is_same_v<decltype(one), const unit_t<"1">>);
+    static_assert(unit_t<"km/h">::value == (si::kilo(si::metre) / si::hour).value);
+    static_assert(si::kilo(si::metre) / si::hour == unit_t<"km/h">{});
+    static_assert(std::is_same_v<unit_type<(si::metre / si::second).value>, unit_t<"m/s">>);
+    // A named unit's tag holds its definition (a text finds a unit of your own by it), a prefixed one its prefix.
+    static_assert(si::kilo(si::metre).Named && si::kilo(si::metre).Prefix == 3
+                  && ins::detail::same(si::kilo(si::metre).Def, &si::metre_def));
+    static_assert(!(si::metre / si::second).Named); // a product's tag names no unit of its own
+    // A reference tag's type is its text too: the unit in brackets, the kind in braces.
+    static_assert(std::is_same_v<decltype(isq::height[si::metre]), reference_t<"[m]{height}">>);
+    static_assert(std::is_same_v<decltype(isq::speed[si::kilo(si::metre) / si::hour]), reference_t<"[km/h]{speed}">>);
+    static_assert(reference_t<"[m]{height}">::value == reference{&isq::height_def, false, recipe{}, si::metre.value});
+}
 
 TEST(UnitsApiTest, named_definitions) {
     using I = id<"[0..100]">;
@@ -724,7 +747,8 @@ TEST(UnitsApiTest, named_definitions) {
                                     origin_ref{origin<"zero", base_dimension<"thermodynamic_temperature">>}));
 
     // The tag of the definition's type, holding the definition's address.
-    static_assert(std::is_same_v<decltype(named_fathom), const unit_t<unit_value{named_fathom_def}>>);
+    static_assert(std::is_same_v<decltype(named_fathom), const unit_t<"ftm">>);
+    static_assert(named_fathom.Named && ins::detail::same(named_fathom.Def, &named_fathom_def) && named_fathom.Prefix == 0);
     static_assert(std::is_same_v<decltype(defined_by<named_count_def>), const kind_t<&named_count_def>>);
     static_assert(std::is_same_v<decltype(defined_by<named_ice_def>), const origin_t<origin_ref{&named_ice_def}>>);
 
@@ -740,8 +764,7 @@ TEST(UnitsApiTest, named_definitions) {
     EXPECT_EQ(to_string(id<"[0..100] [cnt]">{7, named_cts} / si::second), "7 cnt/s");
     EXPECT_EQ(to_string(point<si::degree_Celsius>(id<"[-5..5]">{1}).point_for(named_ice).quantity_from_origin()),
               "1 ℃");
-    constexpr auto e1 = defined_by<named_e1_def>;
-    static_assert(dimension_of((e1 * e1).value) == dim_one);
+    static_assert(dimension_of((named_e1 * named_e1).value) == dim_one);
 }
 
 // A reference is its parts, the same however it is reached, so equal references are one type.
@@ -790,13 +813,13 @@ TEST(UnitsApiTest, adc_counts) {
     static_assert(!(dimension_of((cts / si::volt).value) == dimension_of((one / si::volt).value)));
     static_assert(!std::constructible_from<id<"[0..5] [A]">, decltype(v)>);
 }
-} // namespace units_api_tests
+} // namespace ins::units::units_api_tests
 
 // inside's algorithms on quantities: policy hooks, ++/--, try_make,
 // mul<C>/div<C>, add_all/mul_all/sum, parse, the conversion predicates,
 // the clamp constructor/the wrap constructor, dot/cross/lerp, and sin/cos of an angle in
 // a unit with a factor of π.
-namespace units_algorithms_tests {
+namespace ins::units::units_algorithms_tests {
 using namespace ins;
 
 namespace {
@@ -987,7 +1010,7 @@ TEST(UnitsAlgorithmsTest, math_of_a_dimensionless_quantity_and_lifted_chains) {
     ASSERT_TRUE(fine);
     EXPECT_EQ(to_string(*fine), "2 V");
 }
-} // namespace units_algorithms_tests
+} // namespace ins::units::units_algorithms_tests
 
 // units/math.hpp: pi conversions and math on quantities.
 namespace units_math_tests {
@@ -1225,7 +1248,7 @@ TEST(UnitsArmTest, conversion_policy_pow_decrement_and_unnamed_prefix) {
     const auto old = r--;
     EXPECT_EQ(to_string(r), "4 m");
     EXPECT_EQ(to_string(old), "5 m");
-    EXPECT_EQ(unit_symbol(prefix_t<4>{}(si::metre)), "?m");
+    EXPECT_EQ(unit_symbol(ins::detail::unit_prefixed(si::metre.value, 4)), "?m"); // (no unit type: it has no text)
 }
 
 // A quantity cursor in another unit is a cursor there: the rescale keeps

@@ -11,11 +11,11 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto x = basis_vector<"x", polynomial>;
   inline constexpr auto y = basis_vector<"y", polynomial>;
-} // namespace
+} // namespace ins::units
 
 int main()
 {

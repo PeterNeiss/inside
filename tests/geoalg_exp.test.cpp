@@ -23,7 +23,7 @@
 #include <tuple>
 #include <type_traits>
 
-namespace geoalg_exp_tests {
+namespace ins::units::geoalg_exp_tests {
 using namespace ins;
 using ins::math::driver;
 
@@ -65,7 +65,7 @@ long double ld(const rational& r) { return static_cast<long double>(r.Num) / sta
 template <class P>
 long double coef(const P& p) {
     if constexpr (quantity_like<P>)
-        return ld(static_cast<rational>(p.numerical_value_in(unit_t<P::unit>{})));
+        return ld(static_cast<rational>(p.numerical_value_in(unit_type<P::unit>{})));
     else
         return ld(static_cast<rational>(p));
 }
@@ -597,4 +597,4 @@ TEST(GeoalgSqrtTest, complex_quaternion_boost_and_exact_roots) {
     EXPECT_EQ(bad_h, 0);
 }
 
-} // namespace geoalg_exp_tests
+} // namespace ins::units::geoalg_exp_tests

@@ -10,12 +10,13 @@
 
 #include <initializer_list>
 
-namespace ins
+// In ins::units, where a text reads its units, kinds and origins; ins sees them (si::metre).
+namespace ins::units
 {
 
   // The catalog: ISQ kinds, SI units and prefixes, international units.
   // Each entry is a named definition and its name, as one of your own can be (units/detail/define.hpp):
-  // diagnostics and symbols spell si::volt as (& ins::si::volt_def).
+  // diagnostics and symbols spell si::volt as (& ins::units::si::volt_def).
   // A scaled unit is spelled detail::mag<N> * u here, not the quantity N * u:
   // a quantity type costs about thirty times as much to compile, and the catalog has thirty of them.
 
@@ -344,9 +345,9 @@ namespace ins
     inline constexpr unit_def arcsecond_def{"″", detail::mag<1_g / 60_g> * si::arcminute,
                                             {.ascii = "arcsec", .space_before = false}};
     inline constexpr auto     arcsecond = defined_by<arcsecond_def>;
-    inline constexpr unit_def are_def{"a", square(si::deca(si::metre))};
+    inline constexpr unit_def are_def{"a", detail::mag<100> * square(si::metre)};
     inline constexpr auto     are = defined_by<are_def>;
-    inline constexpr unit_def litre_def{"L", cubic(si::deci(si::metre))};
+    inline constexpr unit_def litre_def{"L", detail::mag<1_g / 1000_g> * cubic(si::metre)};
     inline constexpr auto     litre = defined_by<litre_def>;
     inline constexpr unit_def tonne_def{"t", detail::mag<1000> * si::kilogram};
     inline constexpr auto     tonne = defined_by<tonne_def>;
@@ -427,12 +428,12 @@ namespace ins
   inline constexpr unit_def per_mille_def{"‰", detail::mag<0.001_g> * one, {.ascii = "permille"}};
   inline constexpr auto     per_mille = defined_by<per_mille_def>;
 
-} // namespace ins
+} // namespace ins::units
 
 // The catalog's units, kinds and origins, read once here after the catalog: a quantity type's unit, kind and origin
 // are looked up here first (units/detail/unit_key.hpp), so a type of the catalog's searches nothing else.
-// Its tags are in ins itself (one, percent, …), ins::isq, ins::si and ins::international; the constants of
-// ins::si2019 come after them.
+// Its tags are in ins::units itself (percent, per_mille), ins::units::isq, ins::units::si and
+// ins::units::international; the constants of ins::units::si2019 come after them.
 namespace ins::detail::catalog_index
 {
   // The widely used prefixed units, which a quantity's text names by their symbols (km, ms, kHz, mV). No other
@@ -447,10 +448,10 @@ namespace ins::detail::catalog_index
   inline constexpr catalog_sets table = []
   {
     tag_vectors tags;
-    collect_tags(^^ins, tags, {}, false);
-    collect_tags(^^ins::isq, tags);
-    collect_tags(^^ins::si, tags);
-    collect_tags(^^ins::international, tags);
+    collect_tags(^^ins::units, tags, false, false);
+    collect_tags(^^ins::units::isq, tags);
+    collect_tags(^^ins::units::si, tags);
+    collect_tags(^^ins::units::international, tags);
     add_prefixed(tags, si::metre_def, {3, -2, -3, -6, -9, -12});
     add_prefixed(tags, si::gram_def, {-3, -6, -9});
     add_prefixed(tags, si::second_def, {-3, -6, -9, -12});
@@ -480,7 +481,7 @@ namespace ins::detail::catalog_index
   inline constexpr catalog_sets si2019_table = []
   {
     tag_vectors tags;
-    collect_tags(^^ins::si2019, tags);
+    collect_tags(^^ins::units::si2019, tags);
     return intern_tags(tags);
   }();
 } // namespace ins::detail::catalog_index

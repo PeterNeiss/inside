@@ -57,7 +57,7 @@ namespace ins
     {
       static_assert(lower_of<typename Q::rep> == upper_of<typename Q::rep>,
                     "units: a unit is defined by a constant - 1.8288_q * si::metre");
-      return mag<lower_of<typename Q::rep>> * unit_t<Q::unit>{};
+      return mag<lower_of<typename Q::rep>> * unit_type<Q::unit>{};
     }
 
     // What a unit is defined by, as its key: a unit (si::joule / si::second),

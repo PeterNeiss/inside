@@ -82,7 +82,7 @@ constexpr rational exact_value(const R& r) {
     if constexpr (requires { r.has_value(); })
         return r.has_value() ? exact_value(*r) : rational{-999'999};
     else if constexpr (un::quantity_like<R>)
-        return rational{r.numerical_value_in(un::unit_t<R::unit>{})};
+        return rational{r.numerical_value_in(un::unit_type<R::unit>{})};
     else
         return rational{r};
 }

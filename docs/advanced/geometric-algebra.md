@@ -12,11 +12,12 @@ and the variables of [polynomials](polynomials.md).
 ## Basis vectors
 
 ```cpp
-// e₁ e₁ = 1
-inline constexpr auto         e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;
-inline constexpr auto         e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
-// a blade, named
-inline constexpr auto         i = unit<"i", e1 * e2>;
+namespace ins::units   // where units of your own live
+{
+  inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;   // e₁ e₁ = 1
+  inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
+  inline constexpr auto i  = unit<"i", e1 * e2>;                                   // a blade, named
+}
 ```
 
 A `basis_vector` is a base dimension of your own and its unit, in one static
@@ -40,9 +41,12 @@ is a multivector over e₊ and e₋.
 ## Two other rules: `inner` and `polynomial`
 
 ```cpp
-inline constexpr auto         R = basis_vector<"R", inner>;        // R·R = 1, R·G = 0
-inline constexpr auto         G = basis_vector<"G", inner>;
-inline constexpr auto         x = basis_vector<"x", polynomial>;   // x·x = x²
+namespace ins::units
+{
+  inline constexpr auto R = basis_vector<"R", inner>;        // R·R = 1, R·G = 0
+  inline constexpr auto G = basis_vector<"G", inner>;
+  inline constexpr auto x = basis_vector<"x", polynomial>;   // x·x = x²
+}
 
 auto c = 0.8_q * R + 0.5_q * G;
 auto l = c * (0.2_q * R + 0.7_q * G);   // 0.51: the dot product, a number

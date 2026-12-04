@@ -12,10 +12,10 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto HP = base_unit<"HP", "health">;
-} // namespace
+} // namespace ins::units
 
 int main()
 {

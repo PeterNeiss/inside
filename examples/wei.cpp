@@ -16,14 +16,14 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto ETH  = base_unit<"ETH", "ether">;
   inline constexpr auto gwei = unit<"gwei", 1e-9_q  * ETH>;
   inline constexpr auto wei  = unit<"wei" , 1e-18_q * ETH>;
   inline constexpr auto gas  = base_unit<"gas", "gas">;
   inline constexpr auto USD  = base_unit<"USD", "dollar">;
-} // namespace
+} // namespace ins::units
 
 inline constexpr auto to_the_wei = per<1'000'000'000'000'000'000>;
 

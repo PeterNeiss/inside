@@ -18,8 +18,8 @@
 namespace ins
 {
   // The constants' units. Each is a named unit whose magnitude is the constant, in the namespace of its source,
-  // next to si2019's defining constants.
-  namespace si2019
+  // next to si2019's defining constants (in ins::units, where a text reads them).
+  namespace units::si2019
   {
     inline constexpr unit_def standard_atmosphere_def{"atm", detail::mag<101'325> * si::pascal};
     inline constexpr auto     standard_atmosphere = defined_by<standard_atmosphere_def>;
@@ -57,10 +57,10 @@ namespace ins
     inline constexpr unit_def second_radiation_constant_def{
       "c₂", si2019::planck_constant * si2019::speed_of_light_in_vacuum / si2019::boltzmann_constant, {.ascii = "c_2"}};
     inline constexpr auto     second_radiation_constant = defined_by<second_radiation_constant_def>;
-  } // namespace si2019
+  } // namespace units::si2019
 
   // CODATA 2022 recommended values (Mohr et al., Rev. Mod. Phys. 97, 025002).
-  namespace codata2022
+  namespace units::codata2022
   {
     inline constexpr unit_def gravitational_constant_def{
       "G", detail::mag<6.67430e-11_g> * cubic(si::metre) / (si::kilogram * square(si::second))};
@@ -91,7 +91,7 @@ namespace ins
                                                                detail::mag<8.8541878188e-12_g> * si::farad / si::metre,
                                                                {.ascii = "epsilon_0"}};
     inline constexpr auto     vacuum_electric_permittivity = defined_by<vacuum_electric_permittivity_def>;
-  } // namespace codata2022
+  } // namespace units::codata2022
 
   // The constants declared here, read once after them (before any quantity of them is formed), after the catalog's
   // tables (units/detail/unit_key.hpp).
@@ -100,8 +100,8 @@ namespace ins
     inline constexpr catalog_sets constants_table = []
     {
       tag_vectors tags;
-      collect_tags(^^ins::si2019, tags);
-      collect_tags(^^ins::codata2022, tags);
+      collect_tags(^^ins::units::si2019, tags);
+      collect_tags(^^ins::units::codata2022, tags);
       return intern_tags(tags);
     }();
   } // namespace detail::catalog_index

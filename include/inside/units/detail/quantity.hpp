@@ -21,7 +21,7 @@ namespace ins
   namespace detail
   {
     template <key K>
-      requires unit_key<K>
+      requires quantity_id_key<K>
     inline constexpr bool is_quantity_v<id<K>> = true;
   } // namespace detail
 
@@ -32,7 +32,7 @@ namespace ins
   {
     // The key of a quantity on R, its number Rep: id<"[0..100] [km/h]">, the type every quantity is
     // (units/detail/unit_key.hpp writes and reads its text). A reference whose text names another one where the
-    // type is formed (a symbol of your own the catalog reads, a symbol several visible units share) has no type.
+    // type is formed (a symbol of your own the catalog reads, a symbol several units in ins::units share) has no type.
     template <reference R, insidable Rep, origin_ref O = &origin_def::none, bool Point = false>
     consteval key quantity_key_of()
     {
@@ -123,7 +123,7 @@ namespace ins
       else if constexpr (sizeof...(Pol) == 0)
         return quantity_access::make<T>(std::forward<N>(n));
       else
-        return T(std::forward<N>(n), reference_t<T::reference>{}, pol...);
+        return T(std::forward<N>(n), reference_type<T::reference>{}, pol...);
     }
 
     // An exact conversion factor from unit From to unit To: it holds no π.
@@ -472,7 +472,7 @@ namespace ins
   // A quantity: a number Rep (an inside, the key's grid and policy) of the reference R (the key's unit and kind),
   // the type id<"[0..100] [km/h]">, which id<quantity_key<R, Rep>> names.
   template <key K>
-    requires detail::unit_key<K>
+    requires detail::quantity_id_key<K>
   struct id<K> : public detail::member_holder<K, detail::key_rep<K>>
   {
   private:
@@ -581,33 +581,33 @@ namespace ins
       constexpr ins::reference to{R.kind(), R.kind_of(), R.derived(), U};
       return detail::make_quantity<to>(detail::rescale<detail::conversion_factor<R.unit(), U>>(Value));
     }
-    template <ins::unit_value U>
-      requires detail::in_rescalable<R, U, Rep>
+    template <ins::unit_key U>
+      requires detail::in_rescalable<R, ins::unit_t<U>::value, Rep>
     [[nodiscard]] constexpr auto in(ins::unit_t<U>) const
     {
-      return in<U>();
+      return in<ins::unit_t<U>::value>();
     }
     // The number in unit U: q.numerical_value_in(si::metre).
-    template <ins::unit_value U>
-      requires detail::in_rescalable<R, U, Rep>
+    template <ins::unit_key U>
+      requires detail::in_rescalable<R, ins::unit_t<U>::value, Rep>
     [[nodiscard]] constexpr auto numerical_value_in(ins::unit_t<U>) const
     {
-      if constexpr (U == R.unit())
+      if constexpr (ins::unit_t<U>::value == R.unit())
         return Value;
       else
-        return detail::value_of(in<U>());
+        return detail::value_of(in<ins::unit_t<U>::value>());
     }
     template <ins::unit_value U>
       requires(detail::in_error_of<R.unit(), U>() == detail::in_error::dimension)
     void in() const = delete ("units: in() - the unit has another dimension");
-    template <ins::unit_value U>
-      requires(detail::in_error_of<R.unit(), U>() == detail::in_error::dimension)
+    template <ins::unit_key U>
+      requires(detail::in_error_of<R.unit(), ins::unit_t<U>::value>() == detail::in_error::dimension)
     void in(ins::unit_t<U>) const = delete ("units: in() - the unit has another dimension");
     template <ins::unit_value U>
       requires(detail::in_error_of<R.unit(), U>() == detail::in_error::pi)
     void in() const = delete (INSIDE_UNITS_WHY_PI);
-    template <ins::unit_value U>
-      requires(detail::in_error_of<R.unit(), U>() == detail::in_error::pi)
+    template <ins::unit_key U>
+      requires(detail::in_error_of<R.unit(), ins::unit_t<U>::value>() == detail::in_error::pi)
     void in(ins::unit_t<U>) const = delete (INSIDE_UNITS_WHY_PI);
 
     // A dimensionless quantity is a number: its value in unit one (km/m is ×1000, % is ×1/100),
@@ -794,20 +794,21 @@ namespace ins
 {
 
   // Construction: number * unit, number * kind[unit]. A raw scalar has no grid.
+  // (reference_of(Tag{}): a tag's reference is its type's; the object, a function parameter, is no constant.)
   template <insidable V, detail::reference_tag Tag>
-  [[nodiscard]] constexpr auto operator*(const V& v, Tag t)
+  [[nodiscard]] constexpr auto operator*(const V& v, Tag)
   {
-    return detail::make_quantity<reference_of(t)>(v);
+    return detail::make_quantity<reference_of(Tag{})>(v);
   }
   template <class N, detail::reference_tag Tag>
     requires std::is_arithmetic_v<N>
   void operator*(N, Tag)
     = delete ("units: a raw number has no grid - write 42_q * unit, or Q{42, unit} into a quantity type Q");
   // number / unit: 5 / s.
-  template <insidable V, unit_value U>
+  template <insidable V, unit_key U>
   [[nodiscard]] constexpr auto operator/(const V& v, unit_t<U>)
   {
-    return detail::make_quantity<reference_of(detail::unit_pow(U, -1))>(v);
+    return detail::make_quantity<reference_of(detail::unit_pow(unit_t<U>::value, -1))>(v);
   }
 
   // A magnitude scales a quantity's unit, not its number: pi * q is q in [π·unit], exact and free
@@ -1124,16 +1125,16 @@ namespace ins
 #undef INSIDE_UNITS_PRODUCT_OP
   // A quantity times a unit: (5 * m) / s.
   template <quantity_like QA, detail::reference_tag Tag>
-  [[nodiscard]] constexpr auto operator*(const QA& a, Tag t)
+  [[nodiscard]] constexpr auto operator*(const QA& a, Tag)
   {
     constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<detail::product_reference<A, reference_of(t), 1>()>(ins::detail::value_of(a));
+    return detail::make_quantity<detail::product_reference<A, reference_of(Tag{}), 1>()>(ins::detail::value_of(a));
   }
   template <quantity_like QA, detail::reference_tag Tag>
-  [[nodiscard]] constexpr auto operator/(const QA& a, Tag t)
+  [[nodiscard]] constexpr auto operator/(const QA& a, Tag)
   {
     constexpr ins::reference A{QA::reference};
-    return detail::make_quantity<detail::product_reference<A, reference_of(t), -1>()>(ins::detail::value_of(a));
+    return detail::make_quantity<detail::product_reference<A, reference_of(Tag{}), -1>()>(ins::detail::value_of(a));
   }
   // No raw scalars: q * 2 needs a grid for the 2.
   template <quantity_like QA, class N>

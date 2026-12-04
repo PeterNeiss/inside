@@ -15,10 +15,10 @@
 using namespace ins;
 using namespace ins::formats;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto LSB = base_unit<"LSB", "pcm_code">; // a PCM code: one least significant bit
-} // namespace
+} // namespace ins::units
 
 constexpr auto deg_C = si::degree_Celsius;
 constexpr auto m     = si::metre;

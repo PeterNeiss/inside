@@ -10,8 +10,11 @@ template <class A, class B>
 concept addable = requires(A a, B b) { a + b; };
 
 // [listing]
-inline constexpr auto euro = base_unit<"EUR", "currency">;
-inline constexpr auto           cent = unit<"ct", 0.01_q * euro>;
+namespace ins::units // units of your own live here, where a quantity's text reads them
+{
+  inline constexpr auto euro = base_unit<"EUR", "currency">;
+  inline constexpr auto cent = unit<"ct", 0.01_q * euro>;
+}
 
 using price = id<"[0..100] 1/100 [EUR/kg]">;
 using mass  = id<"[0..10] 1/1000 [kg]">;

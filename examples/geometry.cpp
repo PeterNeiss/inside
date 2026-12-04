@@ -13,11 +13,11 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto px        = base_unit<"px", "screen">;
   inline constexpr auto zero_area = 0_q * square(px);
-} // namespace
+} // namespace ins::units
 
 int main()
 {

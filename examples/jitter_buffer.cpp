@@ -13,11 +13,11 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto pkt = base_unit<"pkt", "packets">;
   constexpr auto        ms  = si::milli(si::second);
-} // namespace
+} // namespace ins::units
 
 int main()
 {

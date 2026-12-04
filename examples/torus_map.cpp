@@ -16,11 +16,11 @@
 using namespace ins;
 using namespace ins::formats;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto px       = base_unit<"px", "screen">;
   inline constexpr auto crossing = base_unit<"crossing", "edge_crossings">;
-} // namespace
+} // namespace ins::units
 
 // [0, 64) px in 1/16-pixel steps, so wrap's period is 64 px.
 using pixels = id<"[0..64) 1/16 [px] wrap|round_half_away">;

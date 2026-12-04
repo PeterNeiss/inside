@@ -115,8 +115,11 @@ static_assert(!addable<decltype(room), decltype(room)>);           // points do 
 
 <!-- listing: own -->
 ```cpp
-inline constexpr auto euro = base_unit<"EUR", "currency">;
-inline constexpr auto           cent = unit<"ct", 0.01_q * euro>;
+namespace ins::units // units of your own live here, where a quantity's text reads them
+{
+  inline constexpr auto euro = base_unit<"EUR", "currency">;
+  inline constexpr auto cent = unit<"ct", 0.01_q * euro>;
+}
 
 using price = id<"[0..100] 1/100 [EUR/kg]">;
 using mass  = id<"[0..10] 1/1000 [kg]">;
@@ -227,7 +230,9 @@ value. An entry is identified by its content, not by its address.
 A program defines its own units, kinds, origins and base dimensions
 (currency, information, pixels), each in one declaration whose name is a
 template argument: `unit<"ftm", 1.8288_q * si::metre>`. A unit is defined by
-the quantity it equals. From then on they behave like the catalog's: prefixes
+the quantity it equals. They are declared in `namespace ins::units`, where the
+catalog is and where a quantity's text names its unit, kind and origin.
+From then on they behave like the catalog's: prefixes
 apply to a named unit, a kind under length is a length, and money never adds
 to a mass.
 

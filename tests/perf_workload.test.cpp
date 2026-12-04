@@ -222,10 +222,16 @@ std::int64_t run_math_decimal() {
     return run_math<dec>([](dec v) { return math::exp<out6>(v); });
 }
 
-// G(3,0): the bivectors e₁e₂, e₁e₃, e₂e₃ square to -1.
+} // namespace
+
+// G(3,0): the bivectors e₁e₂, e₁e₃, e₂e₃ square to -1 (in ins::units, where a unit's text finds them).
+namespace ins::units {
 inline constexpr auto e1 = ins::basis_vector<"e1", ins::geometric<+1>>;
 inline constexpr auto e2 = ins::basis_vector<"e2", ins::geometric<+1>>;
 inline constexpr auto e3 = ins::basis_vector<"e3", ins::geometric<+1>>;
+} // namespace ins::units
+
+namespace {
 using bivector =
     ins::multivector<ins::id<"[-4..4] 1/512 [e1*e2] round_half_away">, ins::id<"[-4..4] 1/512 [e1*e3] round_half_away">, ins::id<"[-4..4] 1/512 [e2*e3] round_half_away">>;
 using rotor = ins::

@@ -4,7 +4,9 @@
 // units/geoalg.hpp; the message names it.
 #include <inside/units.hpp>
 
+namespace ins::units {
 inline constexpr auto e1 = ins::basis_vector<"e1", ins::geometric<1>>;
+} // namespace ins::units
 
 int main() {
     using namespace ins;

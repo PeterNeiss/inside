@@ -1,4 +1,4 @@
-// EXPECT: expected a unit visible here
+// EXPECT: expected a unit in ins::units
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A unit in an id's text is one visible where the type is named.
 #include <inside/units.hpp>

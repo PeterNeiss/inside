@@ -100,8 +100,70 @@ leaves it out), and kind and origin references are plain pointers.
 - `unit_value::Size` is `size()`.
 - A zero grid number is `grid_number{0, 0, 0}`, and a value past 64 bits
   `grid_number{1, 0, …}`, for code that reads `Num` and `Den` itself.
+- Units, kinds, origins and basis vectors of your own are declared in
+  `namespace ins::units` or a namespace in it: a quantity's text (its type,
+  a `"…"_q` literal, `parse`) reads them there and nowhere else. Move them
+  there (`namespace ins::units { inline constexpr auto fathom = unit<…>; }`);
+  one declared elsewhere is "expected a unit in ins::units". The catalog
+  lives there too (`ins::units::si`, `ins::units::isq`,
+  `ins::units::international`, `ins::units::si2019`,
+  `ins::units::codata2022`, `ins::units::percent`), and `ins` has
+  `using namespace units;`, so `si::metre` and `ins::si::metre` are
+  unchanged. Diagnostics and symbols spell the catalog's definitions
+  `ins::units::si::metre_def`.
+- A unit's type is its text: `si::kilo(si::metre) / si::hour` is
+  `unit_t<unit_key{"km/h"}>`, and `unit_t<"km/h">` names it. `unit_t<U>` of a
+  `unit_value` is gone: `unit_type<U>` is the type of the unit value `U`
+  (`q.numerical_value_in(unit_type<Q::unit>{})`), and a template that takes a
+  unit tag deduces `template <unit_key K> void f(unit_t<K>)` and reads
+  `unit_t<K>::value`. A named unit's tag holds its definition (`.Def`,
+  `.Prefix`, `.Named`), so a tag is no longer an empty object.
+- A reference tag's type is its text too: `isq::height[si::metre]` is
+  `reference_t<reference_key{"[m]{height}"}>` (the unit in brackets, the kind
+  in braces, as a quantity's key spells them), and
+  `reference_t<"[m]{height}">` names it. `reference_t<R>` of a `reference`
+  value is gone; a template that takes a reference tag deduces
+  `template <reference_key K> void f(reference_t<K>)` and reads
+  `reference_t<K>::value`.
+- So a unit needs a text wherever it is used, not only in a quantity's type:
+  a unit of your own whose symbol the catalog reads (`base_unit<"km", …>`) is
+  an error where it is declared, and a prefixed unit that neither the catalog
+  nor a tag of yours names (`si::yocto(si::gram)`: yg) is an error where its
+  value is needed; name it with a tag in `ins::units`
+  (`inline constexpr auto yg = si::yocto(si::gram);`). A prefix without a
+  symbol (10⁴) makes no unit. A unit's text holds an exponent up to ±9 per
+  symbol and 12 in all, as a quantity's always did (`pow<127>(si::degree)` no
+  longer forms a unit). The catalog's are and litre are defined by their
+  magnitudes (same units).
 
 ### Changed
+
+- Unit and reference types print and mangle as their text
+  (`tools/symbol_lengths.sh`, GCC 16, characters, main → now):
+
+  | Unit | Mangled | Printed |
+  |---|---|---|
+  | `si::metre` | 154 → 60 | 140 → 31 |
+  | `si::kilo(si::metre) / si::hour` | 189 → 77 | 186 → 34 |
+  | a named unit of your own (`defined_by<fathom_def>`) | 144 → 72 | 129 → 33 |
+  | `i * i` (i = e₁e₂) | 117 → 74 | 97 → 34 |
+  | `isq::height[si::metre]` | 205 → 130 | 234 → 51 |
+
+  A unit's value is read from its text where it is first used, and a formed
+  unit's text is checked to read it back: compile time (instructions) against
+  the previous change, `units.hpp` +22 % (12.90 → 15.78 G; +11 % against
+  main), 200 quantity expressions +5 %, `units.test.cpp` +2 %; reference
+  tags as text add 0.1–0.6 %. Run time unchanged. The 12 injected errors of
+  `examples/` print 98 227 characters (102 576 on main).
+
+- A text looks each name up once, not once per text: the catalog's tables,
+  then the tags in `ins::units` (instead of every namespace of the program);
+  a unit found brings its kind and default origin (a `base_unit`'s kind has
+  no tag of its own). Compile time (`perf stat`, instructions, against
+  main at 9c8460aa): `units.hpp` −9 % (14.23 → 12.90 G),
+  200 quantity expressions −4 %, `units.test.cpp` −34 % (265.6 → 176.0 G),
+  30 texts over 5 catalog symbols 4.67 → 0.49 G above `units.hpp`, 5 symbols
+  of your own 3.92 → 0.48 G above their definitions. Run time unchanged.
 
 - Every type holds its grid, policy, unit, kind and origin as text
   (`ins::key`), so it prints as it is spelled. `tools/symbol_lengths.sh`,

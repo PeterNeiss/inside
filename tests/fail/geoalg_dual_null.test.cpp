@@ -5,8 +5,10 @@
 #include <inside/units.hpp>
 #include <inside/units/geoalg.hpp>
 
+namespace ins::units {
 inline constexpr auto p0 = ins::basis_vector<"p0", ins::geometric<0>>;
 inline constexpr auto p1 = ins::basis_vector<"p1", ins::geometric<1>>;
+} // namespace ins::units
 
 int main() {
     using namespace ins;

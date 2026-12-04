@@ -11,7 +11,9 @@
 
 using namespace ins;
 
-namespace
+// Units, kinds and origins of your own live in ins::units (or a namespace in it), where a quantity's text reads
+// them.
+namespace ins::units
 {
   // 1. A kind under length, and a unit defined by the metre.
   inline constexpr auto depth  = kind<"depth", isq::length>;
@@ -40,7 +42,10 @@ namespace
   // 5. A prefixed unit of your own is named by a tag of it: a quantity's type spells its unit by symbol (kftm, Mbit).
   inline constexpr auto kilofathom = si::kilo(fathom);
   inline constexpr auto megabit    = si::mega(bit);
+} // namespace ins::units
 
+namespace
+{
   template <class A, class B>
   concept addable = requires(const A& a, const B& b) { a + b; };
 } // namespace

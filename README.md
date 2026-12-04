@@ -1,7 +1,7 @@
 # inside: numbers that cannot go out of range
 
 [![CI](https://github.com/PeterNeiss/inside/actions/workflows/ci.yml/badge.svg)](https://github.com/PeterNeiss/inside/actions/workflows/ci.yml)
-[![Try it on Compiler Explorer](https://img.shields.io/badge/Try%20it%20on%20Compiler%20Explorer-grey?logo=compilerexplorer&logoColor=67c52a)](https://godbolt.org/z/fzczsvPsW)
+[![Try it on Compiler Explorer](https://img.shields.io/badge/Try%20it%20on%20Compiler%20Explorer-grey?logo=compilerexplorer&logoColor=67c52a)](https://godbolt.org/z/57fxzMj9r)
 
 `inside` is a header-only C++26 library for numbers whose **range and
 step size are part of the type**. Arithmetic widens its result type, so it
@@ -31,7 +31,7 @@ math::sin<amplitude>(30_q * si::degree);               // exactly 0.5
 math::sqrt(id<"[0..10] 1/1000 round_half_away">{2});   // 1.414, correctly rounded
 ```
 
-**[Try it on Compiler Explorer](https://godbolt.org/z/fzczsvPsW).**
+**[Try it on Compiler Explorer](https://godbolt.org/z/57fxzMj9r).**
 
 ## What you get
 

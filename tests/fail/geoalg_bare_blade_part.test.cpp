@@ -3,8 +3,10 @@
 // A multivector's blade part is a quantity: {3, 4_q * i}, not {3, 4}.
 #include <inside/units/geoalg.hpp>
 
+namespace ins::units {
 inline constexpr auto e1 = ins::basis_vector<"e1", ins::geometric<1>>;
 inline constexpr auto e2 = ins::basis_vector<"e2", ins::geometric<1>>;
+} // namespace ins::units
 
 int main() {
     using namespace ins;

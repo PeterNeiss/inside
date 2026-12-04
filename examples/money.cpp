@@ -14,11 +14,11 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto USD  = base_unit<"USD", "dollar">;
   inline constexpr auto cent = unit<"¢", 0.01_q * USD, {.ascii = "c"}>;
-} // namespace
+} // namespace ins::units
 
 int main()
 {

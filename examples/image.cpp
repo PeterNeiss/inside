@@ -20,10 +20,10 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto DN = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
-} // namespace
+} // namespace ins::units
 
 // Pixel values are quantities in DN; the indices stay plain insides.
 using pixel  = id<"[0..255] [DN]">;

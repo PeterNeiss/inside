@@ -12,10 +12,10 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto DN = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
-} // namespace
+} // namespace ins::units
 
 // A pixel whose channels saturate.
 // A run-time delta has a range too: name it, so `R += d` is quantity += quantity.

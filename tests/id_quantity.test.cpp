@@ -12,7 +12,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace id_quantity_tests {
+namespace ins::units::id_quantity_tests {
 using namespace ins;
 
 inline constexpr auto cts = base_unit<"cts", "count">;
@@ -56,7 +56,7 @@ consteval std::string_view catalog_unit_without_its_text() {
             const auto               n{detail::quantity_name_for(reference_of(u), &origin_def::none, false)};
             if (!n.Ok)
                 return a.U->Utf8;
-            const auto q{detail::read_quantity<round_trip_context>(n.Name.Unit.view(), n.Name.Kind.view(), {})};
+            const auto q{detail::read_quantity(n.Name.Unit.view(), n.Name.Kind.view(), {})};
             if (!q.Ok || !(q.Ref == reference_of(u)))
                 return a.U->Utf8;
         }
@@ -196,4 +196,4 @@ TEST(IdQuantityTest, a_literal_with_a_unit) {
     static_assert("7 [0..4095] [cts]"_q == 7_q * cts);
     EXPECT_EQ(to_string("42 [1..100) [km/h]"_q), "42 km/h");
 }
-} // namespace id_quantity_tests
+} // namespace ins::units::id_quantity_tests

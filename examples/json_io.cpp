@@ -17,12 +17,12 @@
 
 using namespace ins;
 
-namespace
+namespace ins::units
 {
   inline constexpr auto USD  = base_unit<"USD" , "dollar">;
   inline constexpr auto cent = unit<"¢", 0.01_q * USD, {.ascii = "c"}>;
   inline constexpr auto item = base_unit<"item", "count">;
-} // namespace
+} // namespace ins::units
 
 // A flat JSON object of numbers, key → the number's text:
 // no nesting, strings or escapes, just enough for parse.
@@ -93,7 +93,7 @@ template <class Q>
 std::string field(std::string_view name, const Q& q)
 {
   return "\"" + std::string{name} + "[" + unit_symbol(Q::unit)
-         + "]\": " + to_string(q.numerical_value_in(unit_t<Q::unit>{}));
+         + "]\": " + to_string(q.numerical_value_in(unit_type<Q::unit>{}));
 }
 std::string write_order(const order& o)
 {

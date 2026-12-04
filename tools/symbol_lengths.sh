@@ -32,12 +32,18 @@ TYPES=(
   'ftm, defined_by|id<"[0..100] [ftm]">'
   'cts, base_unit<>|id<"[0..100] [cts]">'
   'cts, defined_by|id<"[0..100] [cts]">'
+  'unit m|std::remove_cvref_t<decltype(si::metre)>'
+  'unit km/h|decltype(si::kilo(si::metre) / si::hour)'
+  'unit ftm, defined_by|std::remove_cvref_t<decltype(ftm)>'
+  'unit i·i|decltype(i * i)'
+  'reference height[m]|decltype(isq::height[si::metre])'
 )
 
-# Units of your own: one-line (content-keyed) and named (defined_by).
+# Units of your own (in ins::units, where a text reads them): one-line (content-keyed) and named (defined_by).
 prologue() {
   printf '#include <inside/units.hpp>\n'
   printf 'using namespace ins;\n'
+  printf 'namespace ins::units {\n'
   printf 'inline constexpr auto     ftm_line = unit<"ftm", 1.8288_q * si::metre>;\n'
   printf 'inline constexpr unit_def ftm_def{"ftm", 1.8288_q * si::metre};\n'
   printf 'inline constexpr auto     ftm = defined_by<ftm_def>;\n'
@@ -45,6 +51,10 @@ prologue() {
   printf 'inline constexpr kind_def count_def{"count", base_dimension<"count">};\n'
   printf 'inline constexpr unit_def cts_def{"cts", defined_by<count_def>};\n'
   printf 'inline constexpr auto     cts = defined_by<cts_def>;\n'
+  printf 'inline constexpr auto     e1 = basis_vector<"e1", geometric<+1>>;\n'
+  printf 'inline constexpr auto     e2 = basis_vector<"e2", geometric<+1>>;\n'
+  printf 'inline constexpr auto     i = unit<"i", e1 * e2>;\n'
+  printf '}\n'
 }
 
 printf '%-24s %8s %8s\n' "type" "mangled" "printed"
