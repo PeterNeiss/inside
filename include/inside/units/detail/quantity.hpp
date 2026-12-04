@@ -957,7 +957,8 @@ namespace ins
 #undef INSIDE_UNITS_SUM_OP
 
   // A unit compares as one of itself, under the rule of two quantities: len == si::metre is len == 1 m,
-  // q * inverse(q) == one; a plain number takes no unit. −u is the quantity −1 u: i * i == -one.
+  // q * inverse(q) == one; a plain number only with a dimensionless unit (one == 1, below). −u is the quantity
+  // −1 u: i * i == -one, and i * i == -1_q.
   template <class X, detail::reference_tag Tag>
     requires(!detail::is_reference_tag_v<X>) && requires(const X& x, Tag t) { x == 1_q * t; }
   [[nodiscard]] constexpr bool operator==(const X& x, Tag t)
@@ -975,6 +976,45 @@ namespace ins
   {
     return -1_q * t;
   }
+
+  // Two units (or kind[unit] references) compare as one of each, under the same rule: km == mag<1000> * m,
+  // i * j == k, ℃ == K (a kelvin as a step; the origin is a point's), si::metre < km. Units of other dimensions or
+  // kinds do not compare, as their quantities do not. A unit's type stays its text: std::same_as tells the same unit.
+  template <detail::reference_tag A, detail::reference_tag B>
+    requires requires(A a, B b) { 1_q * a == 1_q * b; }
+  consteval bool operator==(A a, B b)
+  {
+    return 1_q * a == 1_q * b;
+  }
+  template <detail::reference_tag A, detail::reference_tag B>
+    requires requires(A a, B b) { 1_q * a <=> 1_q * b; }
+  consteval auto operator<=>(A a, B b)
+  {
+    return 1_q * a <=> 1_q * b;
+  }
+  namespace detail
+  {
+    template <class A, class B, sum_error E>
+    concept tag_error_is = sum_error_of<reference_of_tag<A>, reference_of_tag<B>>() == E;
+  } // namespace detail
+#define INSIDE_UNITS_TAG_DELETED(ret, op)                                                                  \
+  template <detail::reference_tag A, detail::reference_tag B>                                              \
+    requires detail::tag_error_is<A, B, detail::sum_error::dimensions>                                     \
+  ret op(A, B) = delete ("units: comparing units of different dimensions");                                \
+  template <detail::reference_tag A, detail::reference_tag B>                                              \
+    requires detail::tag_error_is<A, B, detail::sum_error::kinds>                                          \
+  ret op(A, B) = delete ("units: comparing units of different kinds");                                     \
+  template <detail::reference_tag A, detail::reference_tag B>                                              \
+    requires detail::tag_error_is<A, B, detail::sum_error::pi>                                             \
+  ret op(A, B) = delete ("units: no common unit of a pi multiple and a rational one - compare quantities " \
+                         "after a value_cast");
+  INSIDE_UNITS_TAG_DELETED(bool, operator==)
+  INSIDE_UNITS_TAG_DELETED(std::strong_ordering, operator<=>)
+#undef INSIDE_UNITS_TAG_DELETED
+  // (Two blades compare with <inside/units/geoalg.hpp>, as their quantities do; they have no order.)
+  template <detail::reference_tag A, detail::reference_tag B>
+    requires detail::tag_error_is<A, B, detail::sum_error::blades>
+  std::strong_ordering operator<=>(A, B) = delete ("units: units of different blades have no order");
 
   // The same in arithmetic: x + u is x + 1 u, and so are x - u, u ± x, u ± v, x += u, x -= u, x % u, divmod(x, u)
   // and u * x for a quantity, a point or a multivector x (a number times a unit stays the way to make a quantity):
@@ -1051,6 +1091,108 @@ namespace ins
   {
     return detail::common_quantity(a, b, [](const auto& x, const auto& y) { return ins::midpoint(x, y); });
   }
+
+  // A dimensionless quantity that is a plain number (5 %, 2 one, i * i: no kind, no pi, no blade) meets numbers.
+  // A comparison needs no grid: any number an inside compares with, against the quantity's value in unit one
+  // (5 % == 0.05_q, 5 % < 1). Arithmetic takes the number's grid, so the number is an inside, in unit one, and the
+  // rule of two quantities applies: 5 % + 1_q is 105 %, and so are -, %, min, max, midpoint, q += n and q -= n.
+  // A builtin integer has no grid: 5 % + 1 is ill-formed, as x + 1 is on an inside.
+  namespace detail
+  {
+    template <class Q>
+    concept number_quantity = quantity_like<Q> && number_like_v<Q::reference>;
+    // A number quantity or its action ref: q.with<clamp>() += 1_q.
+    template <class X>
+    inline constexpr bool number_target_v = number_quantity<X>;
+    template <class Q, class Ref>
+    inline constexpr bool number_target_v<quantity_action_ref<Q, Ref>> = number_quantity<Q>;
+    template <class N>
+    concept compared_number = insidable<N> || exact_scalar<N> || constant_number<N>;
+    // x's number as an inside: an inside itself, or a dimensionless quantity's (in unit one).
+    template <class X>
+    constexpr auto number_of(const X& x)
+    {
+      if constexpr (insidable<X>)
+        return x;
+      else
+      {
+        static_assert(quantity_like<X> && number_like_v<X::reference>,
+                      "units: the argument must be a number - an inside or a dimensionless quantity");
+        return rescale<conversion_factor<X::reference.unit(), unit_value{}>>(value_of(x));
+      }
+    }
+  } // namespace detail
+
+  template <detail::number_quantity Q, detail::compared_number N>
+    requires requires(const Q& q, const N& n) { detail::number_of(q) == n; }
+  [[nodiscard]] constexpr bool operator==(const Q& q, const N& n)
+  {
+    return detail::number_of(q) == n;
+  }
+  template <detail::number_quantity Q, detail::compared_number N>
+    requires requires(const Q& q, const N& n) { detail::number_of(q) <=> n; }
+  [[nodiscard]] constexpr auto operator<=>(const Q& q, const N& n)
+  {
+    return detail::number_of(q) <=> n;
+  }
+
+#define INSIDE_UNITS_NUMBER_OP(op)                                          \
+  template <detail::number_quantity Q, insidable N>                         \
+    requires requires(const Q& q, const N& n) { q op (n * one); }           \
+  [[nodiscard]] constexpr auto operator op(const Q& q, const N& n)          \
+  {                                                                         \
+    return q op (n * one);                                                  \
+  }                                                                         \
+  template <insidable N, detail::number_quantity Q>                         \
+    requires requires(const N& n, const Q& q) { (n * one) op q; }           \
+  [[nodiscard]] constexpr auto operator op(const N& n, const Q& q)          \
+  {                                                                         \
+    return (n * one) op q;                                                  \
+  }
+#define INSIDE_UNITS_NUMBER_FN(name)                                        \
+  template <detail::number_quantity Q, insidable N>                         \
+    requires requires(const Q& q, const N& n) { name(q, n * one); }         \
+  [[nodiscard]] constexpr auto name(const Q& q, const N& n)                 \
+  {                                                                         \
+    return name(q, n * one);                                                \
+  }                                                                         \
+  template <insidable N, detail::number_quantity Q>                         \
+    requires requires(const N& n, const Q& q) { name(n * one, q); }         \
+  [[nodiscard]] constexpr auto name(const N& n, const Q& q)                 \
+  {                                                                         \
+    return name(n * one, q);                                                \
+  }
+#define INSIDE_UNITS_NUMBER_ASSIGN(op)                                                    \
+  template <class X, insidable N>                                                         \
+    requires detail::number_target_v<std::remove_cvref_t<X>>                              \
+          && requires(X&& x, const N& n) { std::forward<X>(x) op (n * one); }             \
+  constexpr decltype(auto) operator op(X&& x, const N& n)                                 \
+  {                                                                                       \
+    return std::forward<X>(x) op (n * one);                                               \
+  }
+  INSIDE_UNITS_NUMBER_OP(+)
+  INSIDE_UNITS_NUMBER_OP(-)
+  INSIDE_UNITS_NUMBER_OP(%)
+  INSIDE_UNITS_NUMBER_FN(min)
+  INSIDE_UNITS_NUMBER_FN(max)
+  INSIDE_UNITS_NUMBER_FN(midpoint)
+  INSIDE_UNITS_NUMBER_ASSIGN(+=)
+  INSIDE_UNITS_NUMBER_ASSIGN(-=)
+  // No raw scalars: 5 % + 1 needs a grid for the 1.
+#define INSIDE_UNITS_NUMBER_NO_SCALAR(op)                                                       \
+  template <detail::number_quantity Q, class N>                                                 \
+    requires std::is_arithmetic_v<N>                                                            \
+  void operator op(const Q&, N) = delete ("units: a raw number has no grid - write 1_q, not 1"); \
+  template <class N, detail::number_quantity Q>                                                 \
+    requires std::is_arithmetic_v<N>                                                            \
+  void operator op(N, const Q&) = delete ("units: a raw number has no grid - write 1_q, not 1");
+  INSIDE_UNITS_NUMBER_NO_SCALAR(+)
+  INSIDE_UNITS_NUMBER_NO_SCALAR(-)
+  INSIDE_UNITS_NUMBER_NO_SCALAR(%)
+#undef INSIDE_UNITS_NUMBER_NO_SCALAR
+#undef INSIDE_UNITS_NUMBER_ASSIGN
+#undef INSIDE_UNITS_NUMBER_FN
+#undef INSIDE_UNITS_NUMBER_OP
 
   // A sum, difference, remainder or comparison of two units that cannot meet:
   // a deleted overload per reason, so a requires-test is false and a call says why.

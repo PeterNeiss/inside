@@ -23,7 +23,7 @@ namespace ins::units
   inline constexpr auto j = unit<"j", e3 * e1>; // -e₁e₃: the unit tracks the sign
   inline constexpr auto k = unit<"k", e2 * e3>;
 
-  inline constexpr auto one_i = 1_q * i;
+  inline constexpr auto one_i = i;
   inline constexpr auto one_j = 1_q * j;
   inline constexpr auto one_k = 1_q * k;
 } // namespace ins::units
@@ -31,14 +31,14 @@ namespace ins::units
 int main()
 {
   // 1. Hamilton's rules, i² = j² = k² = ijk = -1 and ij = k = -ji, at compile time.
-  static_assert(i * i == -one);
+  static_assert(i * i == -1);
   static_assert(i * i == j * j);
   static_assert(j * j == k * k);
   static_assert(i * i == k * k);
  // static_assert(i * i == j * j == k * k = i * j * k == -1_q);
-  static_assert(one_i * one_j * one_k == -one);
-  static_assert(one_i * one_j == one_k && one_j * one_i == -one_k);
-  static_assert(one_j * one_k == one_i && one_k * one_i == one_j);
+  static_assert(i * j * k == -1);
+  static_assert(i * j == k && j * i == -k);
+  static_assert(j * k == i && k * i == j);
 
   // 2. p q ≠ q p, and |pq|² = |p|²|q|² (Euler's four-square identity), exactly.
   const auto p{1_q    + 2_q    * i + 3_q    * j + 4_q    * k};

@@ -1036,6 +1036,11 @@ TEST(ResultGridsTest, min_and_max_hold_the_values_they_can_take) {
     static_assert(std::is_same_v<decltype(min(id<"[-100..0]">{}, id<"[5..10]">{})), id<"[-100..0]">>);
     static_assert(std::is_same_v<decltype(max(id<"[-100..0]">{}, id<"[5..10]">{})), id<"[5..10]">>);
     static_assert(std::is_same_v<decltype(min(a_t{}, a_t{})), a_t>);
+    // One value left is the point grid, which a further operation reads as one.
+    static_assert(std::is_same_v<decltype(min(id<"[5]">{}, id<"[100]">{})), id<"[5]">>);
+    static_assert(std::is_same_v<decltype(max(id<"[5]">{}, id<"[100]">{})), id<"[100]">>);
+    static_assert(std::is_same_v<decltype(min(id<"[5..10]">{}, id<"[5]">{})), id<"[5]">>);
+    static_assert(min(id<"[5]">{}, id<"[100]">{}) * 2_q == 10_q);
 
     EXPECT_TRUE(min(a_t{50}, c_t{3}) == 3);
     EXPECT_TRUE(max(a_t{50}, c_t{3}) == 50);

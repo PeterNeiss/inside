@@ -154,7 +154,7 @@ auto v = 2_q * si::metre * e1 + si::metre * e2;                // 2 m·e₁ + 1 
 | `dual(x, I)` | x I⁻¹, for a pseudoscalar unit I that squares to ±1: `dual(u ∧ v, e1 * e2 * e3)` is u × v |
 | `complement(x, I)`, `uncomplement(x, I)` | the right complement within I's blade, A ∧ c(A) = I, without the metric, and its inverse |
 | `regressive(a, b, I)` | the regressive product a ∨ b = c⁻¹(c(a) ∧ c(b)): the join of PGA |
-| `==` | per blade; a missing part compares as 0. With multivectors and quantities only, never a number: `q * inverse(q) == one`, `i * i == -one`, `z * reverse(z) == 25_q * one` |
+| `==` | per blade; a missing part compares as 0. A multivector with multivectors and quantities only, never a number: `q * inverse(q) == one`, `i * i == -one`, `z * reverse(z) == 25_q * one`. A scalar quantity without a unit also with a number: `i * i == -1_q`, `i * i < 0`. Two units compare by value: `i * j == k` |
 | `to_string`, `<<`, `std::format` | units/io.hpp: `3 - 4 i`, `2 m·e₁ + 1 m·e₂`, `0` |
 
 A division by a grid that holds 0 gives an `std::expected`, as `/` does

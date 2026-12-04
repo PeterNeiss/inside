@@ -28,6 +28,7 @@ inline constexpr auto z = basis_vector<"z", geometric<+1>>;
 // -(x z)
 inline constexpr auto zx = unit<"zx", z * x>;
 inline constexpr auto xy = unit<"xy", x * y>;
+inline constexpr auto yz = unit<"yz", y * z>;
 
 // G(1,3), spacetime: γ₀ squares to +1, γ₁ γ₂ γ₃ to -1.
 inline constexpr auto g0 = basis_vector<"γ₀", geometric<+1>, {.ascii = "g0"}>;
@@ -56,6 +57,8 @@ template <class A, class B>
 concept can_add = requires(const A& a, const B& b) { a + b; };
 template <class A, class B>
 concept can_equal = requires(const A& a, const B& b) { a == b; } || requires(const A& a, const B& b) { b == a; };
+template <class A, class B>
+concept can_less = requires(const A& a, const B& b) { a < b; };
 template <class X>
 concept can_invert = requires(const X& v) { inverse(v); };
 template <class V, class X>
@@ -221,11 +224,21 @@ TEST(GeoalgTest, the_algebra_holds) {
     EXPECT_TRUE((3_q * g0 + 2_q * g1) * (3_q * g0 + 2_q * g1) == 5_q * one);
     EXPECT_TRUE(5_q * one == (3_q * g0 + 2_q * g1) * (3_q * g0 + 2_q * g1));
     EXPECT_FALSE(u == 14_q * one);
-    // A multivector or a quantity never compares with a number: only plain insides do.
+    // A multivector never compares with a number; a scalar quantity without a unit does, as a plain inside does.
     using g0_squared = decltype((3_q * g0) * (3_q * g0));
     static_assert(can_equal<g0_squared, decltype(9_q * one)> && can_equal<g0_squared, decltype(one)>);
-    static_assert(!can_equal<g0_squared, int> && !can_equal<g0_squared, decltype(9_q)>);
+    static_assert(can_equal<g0_squared, int> && can_equal<g0_squared, decltype(9_q)>);
+    static_assert((3_q * g0) * (3_q * g0) == 9 && (3_q * g0) * (3_q * g0) == 9_q);
     static_assert(!can_equal<decltype(u), int> && !can_equal<decltype(u), decltype(14_q)>);
+    // A blade squares to a number: xy xy = -1, so it compares, orders and adds as one.
+    static_assert(xy * xy == -1_q && -1 == xy * xy && xy * xy < 0 && xy * xy + 1_q == 0_q);
+    // Two units compare by value: i = xy, j = zx, k = yz follow Hamilton's rules, ij = k = -ji.
+    static_assert(xy * zx == yz && zx * yz == xy && yz * xy == zx && zx * xy == -yz);
+    static_assert(xy * xy == yz * yz && xy * xy < one);
+    // Two blades compare (they are unequal) but have no order.
+    static_assert(!(x == y) && can_equal<decltype(x), decltype(y)> && !can_less<decltype(x), decltype(y)>);
+    static_assert(x * x == 1 && (3_q * x) * (3_q * x) == 9);
+    static_assert(!can_equal<decltype(xy), int> && !can_equal<decltype(1_q * xy), decltype(1_q)>);
 }
 
 TEST(GeoalgTest, results_collapse) {

@@ -135,9 +135,22 @@ leaves it out), and kind and origin references are plain pointers.
   symbol and 12 in all, as a quantity's always did (`pow<127>(si::degree)` no
   longer forms a unit). The catalog's are and litre are defined by their
   magnitudes (same units).
+- Two units (and two `kind[unit]` references) compare by value, as one of
+  each, the way a unit already compared with a quantity: `i * j == k` for
+  the quaternion units, `si::metre < km`, `si::degree_Celsius == si::kelvin`
+  (as a step). Units of other dimensions or kinds do not compile, with the
+  reason (`si::hertz == si::becquerel`: "comparing units of different
+  kinds"), as their quantities do not. `u == v` was the identity of their
+  texts; a test for the same unit is `std::same_as<decltype(u), decltype(v)>`.
 
 ### Changed
 
+- A dimensionless quantity that is a plain number (a percentage, a quantity
+  of unit `one`, `i * i` of an algebra; not an angle) meets numbers. It
+  compares with any number by its value in unit one (`p == 0.05_q`,
+  `p < 1`); in `+`, `-`, `%`, `min`, `max`, `midpoint`, `+=` and `-=` the
+  number has a grid (`1_q`, `std::cw<n>`, an inside) and counts in unit one,
+  so 5 % + `1_q` is 105 %. `p + 1` names `1_q` in its error.
 - Unit and reference types print and mangle as their text
   (`tools/symbol_lengths.sh`, GCC 16, characters, main → now):
 
@@ -254,6 +267,9 @@ leaves it out), and kind and origin references are plain pointers.
   (`id<"[0..9]">{} * std::cw<5>` was an `unsigned long`), and a comparison
   with one compared builtins: both operands converted. They are inside
   operations now.
+- `min` and `max` of two points kept the lattice through both on the one
+  value left (`min(id<"[5]">{}, id<"[100]">{})` was `id<"[5..5] 95">`),
+  which a quantity could not hold: the result is the point `id<"[5]">`.
 
 ## 0.11.0 — 2026-11-21
 

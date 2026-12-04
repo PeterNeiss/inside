@@ -714,19 +714,6 @@ namespace ins
 
   namespace detail
   {
-    // x's number as an inside: an inside itself, or a dimensionless quantity's.
-    template <class X>
-    constexpr auto number_of(const X& x)
-    {
-      if constexpr (insidable<X>)
-        return x;
-      else
-      {
-        static_assert(quantity_like<X> && number_like_v<X::reference>,
-                      "units: the argument must be a number - an inside or a dimensionless quantity");
-        return rescale<conversion_factor<X::reference.unit(), unit_value{}>>(ins::detail::value_of(x));
-      }
-    }
     template <class X>
     using number_of_t = decltype(number_of(std::declval<const X&>()));
 

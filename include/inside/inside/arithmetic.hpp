@@ -967,6 +967,8 @@ namespace ins
         h.Lower = a.Lower < b.Lower ? b.Lower : a.Lower;
       else
         h.Upper = a.Upper < b.Upper ? a.Upper : b.Upper;
+      if (h.Lower == h.Upper) // one value left (min of two points): the point grid, not a notch on one value
+        return grid{h.Lower};
       return h;
     }
     template <insidable Lhs, insidable Rhs, bool Max>

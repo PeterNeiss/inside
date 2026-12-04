@@ -1388,12 +1388,7 @@ namespace ins
   // The dimensionless unit 1.
   inline constexpr unit_t<detail::written_unit_key("1")> one{};
 
-  // Units are equal when their texts are: a text names one unit, and a unit has one text.
-  template <unit_key A, unit_key B>
-  consteval bool operator==(unit_t<A>, unit_t<B>)
-  {
-    return A == B;
-  }
+  // (Two units compare by value, as one of each: units/detail/quantity.hpp.)
   template <unit_key A, unit_key B>
   consteval auto operator*(unit_t<A>, unit_t<B>)
   {

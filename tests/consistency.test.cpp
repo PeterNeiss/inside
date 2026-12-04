@@ -625,8 +625,8 @@ TEST(ConsistencyTest, hull_with_a_point_keeps_the_lattice) {
     const auto m = max(id<"[0..100]">{3}, 0_q);
     static_assert(integer_storage<std::remove_cvref_t<decltype(m)>>);
     EXPECT_EQ(rational{m}, q(3));
-    const auto two = max(5_q, 0.5_q);
-    static_assert(notch_of<std::remove_cvref_t<decltype(two)>> == rational{9, 2});
+    const auto two = max(5_q, 0.5_q); // one value left: the point grid
+    static_assert(std::is_same_v<std::remove_cvref_t<decltype(two)>, id<"[5]">>);
     EXPECT_EQ(rational{two}, q(5));
 }
 
