@@ -1469,14 +1469,14 @@ static void bench_cmath() {
 // rounded onto a 2^-20 grid (the double tier) and a 2^-52 grid (the dd
 // tier).
 //---------------------------------------------------------------------------
-namespace ga {
+namespace ins::units::ga { // (in ins::units, where a unit's text finds them)
 inline constexpr auto e1 = ins::basis_vector<"e₁", ins::geometric<+1>, {.ascii = "e1"}>;
 inline constexpr auto e2 = ins::basis_vector<"e₂", ins::geometric<+1>, {.ascii = "e2"}>;
 inline constexpr auto e3 = ins::basis_vector<"e₃", ins::geometric<+1>, {.ascii = "e3"}>;
 inline constexpr auto i  = ins::unit<"i", e1 * e2>;
 inline constexpr auto j  = ins::unit<"j", e3 * e1>;
 inline constexpr auto k  = ins::unit<"k", e2 * e3>;
-} // namespace ga
+} // namespace ins::units::ga
 
 static void bench_geoalg() {
     using ins::multivector;

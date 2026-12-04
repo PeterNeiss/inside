@@ -69,11 +69,13 @@ namespace ins::detail
     return {{u.data(), p.data(), u.size()}, {k.data(), k.size()}, {o.data(), o.size()}};
   }
   // The catalog's tables in their order: units/systems.hpp's (the units, then si2019's constants, whose symbols c,
-  // e, k would be others' prefixes), then units/constants.hpp's when it is included.
+  // e, k would be others' prefixes), then units/constants.hpp's when it is included. Before its table, the parts
+  // the catalog has read so far (Complete false: a name none of them has may still be the catalog's).
   struct catalog_list
   {
-    catalog_sets Sets[4]{};
+    catalog_sets Sets[16]{};
     std::size_t  Size{0};
+    bool         Complete{false};
   };
 
   // The catalog's tables where they have been read, else none (inside the catalog itself, while it is declared).
@@ -88,7 +90,10 @@ namespace ins::detail
       for (const std::meta::info m : std::meta::members_of(^^catalog_index, std::meta::access_context::unchecked()))
         if (std::meta::is_variable(m) && std::meta::remove_cvref(std::meta::type_of(m)) == (^^catalog_sets)
             && (std::meta::identifier_of(m) == "table") == main && c.Size < std::size(c.Sets))
+        {
           c.Sets[c.Size++] = std::meta::extract<const catalog_sets&>(m);
+          c.Complete       = c.Complete || main;
+        }
     return c;
   }
 
@@ -117,7 +122,7 @@ namespace ins::detail
       ends.push_back(units.size());
     }
     tag_vectors others;
-    collect_tags(^^ins::units, others, c.Size != 0);
+    collect_tags(^^ins::units, others, c.Complete);
     for (const unit_atom& a : others.Units)
       add(a.U, a.Prefix);
     ends.push_back(units.size());
@@ -169,6 +174,80 @@ namespace ins::detail
         f.Found = d[i];
   }
 
+  // Counts x into f: the first one found, or a second one that differs (several have this name). Tags of one unit
+  // (equal by content) count once.
+  consteval void count_found(name_found<unit_atom>& f, const unit_atom& x)
+  {
+    if (f.Hits == 0)
+      f = {x, 1};
+    else if (!same(f.Found.U, x.U) || f.Found.Prefix != x.Prefix)
+      f.Hits = 2;
+  }
+  template <class Def>
+  consteval void count_found(name_found<const Def*>& f, const Def* x)
+  {
+    if (f.Hits == 0)
+      f = {x, 1};
+    else if (!same(f.Found, x))
+      f.Hits = 2;
+  }
+
+  // The program's own tags in ns (and the namespaces in it) that have the name w, counted into f: one look at
+  // each member, and a tag's fields read only where its type is a tag's. A unit's tag brings its kind and origin
+  // (a base_unit's kind has no tag of its own). (but_catalog: leave the catalog's namespaces out. A variable
+  // without a parent is a variable template's specialization, which GCC lists among a namespace's members.)
+  template <class T>
+  consteval void walk_named(std::meta::info ns, std::string_view w, bool but_catalog, name_found<T>& f)
+  {
+    const char last{w.back()};
+    for (const std::meta::info m : std::meta::members_of(ns, std::meta::access_context::unchecked()))
+      if (std::meta::is_namespace(m))
+      {
+        if (searched_namespace(m) && !(but_catalog && catalog_namespace(m)))
+          walk_named(m, w, but_catalog, f);
+      }
+      else if (std::meta::is_variable(m) && std::meta::has_parent(m))
+      {
+        const std::meta::info t{std::meta::remove_cvref(std::meta::type_of(m))};
+        if (!std::meta::has_template_arguments(t))
+          continue;
+        const std::meta::info of{std::meta::template_of(t)};
+        if (of == ^^unit_t)
+        {
+          const tag_fields d{std::meta::extract<tag_fields>(std::meta::substitute(^^tag_fields_of, {m}))};
+          if (!d.Named)
+            continue;
+          if constexpr (std::is_same_v<T, unit_atom>)
+          {
+            if ((d.Def->Utf8.back() == last || (!d.Def->Ascii.empty() && d.Def->Ascii.Text[d.Def->Ascii.Size - 1] == last))
+                && names_unit(d.Def, d.Prefix, w))
+              count_found(f, unit_atom{d.Def, d.Prefix, 1});
+          }
+          else if constexpr (std::is_same_v<T, const kind_def*>)
+          {
+            if (has(d.Def->Kind) && d.Def->Kind->Name == w)
+              count_found(f, d.Def->Kind);
+          }
+          else if (has(d.Def->Origin) && d.Def->Origin->Name == w)
+            count_found(f, d.Def->Origin);
+        }
+        else if constexpr (std::is_same_v<T, const kind_def*>)
+        {
+          if (of == ^^kind_t)
+            if (const kind_def* k{std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0])};
+                k->Name == w)
+              count_found(f, k);
+        }
+        else if constexpr (std::is_same_v<T, const origin_def*>)
+        {
+          if (of == ^^origin_t)
+            if (const origin_def* o{std::meta::extract<origin_ref>(std::meta::template_arguments_of(t)[0])};
+                o->Name == w)
+              count_found(f, o);
+        }
+      }
+  }
+
   // (A function, not a lambda: an immediate call in a lambda runs twice, once to try it as a constant on its own.)
   template <class T, symbol_text Name>
   consteval name_found<T> find_named()
@@ -183,25 +262,8 @@ namespace ins::detail
         count_defs(c.Sets[t].Kinds.Data, c.Sets[t].Kinds.Size, w, f);
       else
         count_defs(c.Sets[t].Origins.Data, c.Sets[t].Origins.Size, w, f);
-    if (f.Hits != 0)
-      return f;
-    tag_vectors own;
-    collect_tags(^^ins::units, own, c.Size != 0);
-    if constexpr (std::is_same_v<T, unit_atom>)
-    {
-      std::vector<const unit_def*> u;
-      std::vector<std::int8_t>     p;
-      for (const unit_atom& a : own.Units)
-      {
-        u.push_back(a.U);
-        p.push_back(a.Prefix);
-      }
-      count_units(u.data(), p.data(), u.size(), w, f);
-    }
-    else if constexpr (std::is_same_v<T, const kind_def*>)
-      count_defs(own.Kinds.data(), own.Kinds.size(), w, f);
-    else
-      count_defs(own.Origins.data(), own.Origins.size(), w, f);
+    if (f.Hits == 0)
+      walk_named(^^ins::units, w, c.Complete, f);
     return f;
   }
   template <symbol_text Name>
@@ -299,8 +361,8 @@ namespace ins::detail
       {
         id_reader        r{c.Number};
         std::string_view expected;
-        if (!r.number(ratio, expected) || r.At != c.Number.size() || !(ratio > 0))
-          return fail("a scale above 0");
+        if (!r.number(ratio, expected) || r.At != c.Number.size())
+          return fail("a scale: a number");
       }
       if (c.HasUnit && !read_plain(c.Unit, u))
         return false;
@@ -563,6 +625,11 @@ namespace ins::detail
       q.Expected = r.Expected;
       return q;
     }
+    if (!(u.Scale.Ratio > 0))
+    {
+      q.Expected = "a unit with a scale above 0 (a quantity's sign is its number's)";
+      return q;
+    }
     q.Ref = reference_of(u);
     if (!kind.empty() && !r.read_kind(kind, u, q.Ref))
     {
@@ -682,6 +749,106 @@ namespace ins::detail
       constexpr quantity_read q{quantity_of_name<n.Name>};
       return q.Ok && q.Ref == R && (!Point || same(q.Origin, O));
     }
+  }
+
+  // ---- A unit's key (unit_t<unit_key>) ----
+
+  // A unit's text read: the unit, or what was expected.
+  struct unit_read
+  {
+    unit_value       U{};
+    bool             Ok{false};
+    std::string_view Expected{};
+  };
+  consteval unit_read unit_read_of(std::string_view text)
+  {
+    quantity_key_reader r;
+    unit_read           u;
+    u.Ok       = r.read_unit(text, u.U);
+    u.Expected = r.Expected;
+    return u;
+  }
+  // A unit's canonical text; false when it has none (an empty symbol, a prefix without one).
+  consteval bool unit_text_of(const unit_value& u, unit_name& n)
+  {
+    text_out t{n.Text, sizeof n.Text};
+    return write_unit_text(t, u);
+  }
+
+  consteval unit_key canonical_unit_key(std::string_view text)
+  {
+    const unit_read r{unit_read_of(text)};
+    unit_name       n;
+    if (!r.Ok)
+      constexpr_error<"units: unit_t<\"...\"> - the text names no unit in ins::units (symbols with powers, joined by "
+                      "'*' and '/', each a unit's or a prefixed unit's that a tag names; a scale in brackets)">();
+    (void)unit_text_of(r.U, n);
+    return written_unit_key(n.view());
+  }
+
+  template <unit_key Key>
+  consteval unit_value unit_value_of()
+  {
+    const unit_read r{unit_read_of(Key.view())};
+    if (!r.Ok)
+      constexpr_error<"units: a unit's text names no unit in ins::units here (its symbols are units' in ins::units, "
+                      "or prefixed units' that a tag names: inline constexpr auto yg = si::yocto(si::gram) in "
+                      "ins::units)">();
+    return r.U;
+  }
+
+  // The unit U's text as written; checked_unit_key reads it back as the type's value, so a formed type's text is
+  // read once.
+  template <unit_value U>
+  consteval unit_key written_key_of()
+  {
+    unit_name n;
+    if (!unit_text_of(U, n))
+      constexpr_error<"units: a unit with no text (a symbol of its own that is empty, or a prefix without one)">();
+    return written_unit_key(n.view());
+  }
+  template <unit_value U>
+  consteval unit_key checked_unit_key()
+  {
+    constexpr unit_key k{written_key_of<U>()};
+    if (!(unit_t<k>::value == U))
+      constexpr_error<"units: this unit has no text that names it - a unit of your own needs a tag in ins::units "
+                      "with a symbol of its own (a symbol the catalog reads names the catalog's unit)">();
+    return k;
+  }
+
+  // (The catalog's tables as they are where the tag is declared: a context per definition.)
+  template <const unit_def* D>
+  struct definition_context
+  {
+  };
+  template <const unit_def* D>
+  consteval unit_key named_unit_key()
+  {
+    const unit_value u{*D};
+    unit_name        n;
+    if (!unit_text_of(u, n))
+      constexpr_error<"units: a unit's symbol has no text">();
+    const catalog_list    c{catalog_table<definition_context<D>>()};
+    name_found<unit_atom> f;
+    for (std::size_t t = 0; t < c.Size && f.Hits == 0; ++t)
+      count_units(c.Sets[t].Units.Units, c.Sets[t].Units.Prefixes, c.Sets[t].Units.Size, n.view(), f);
+    if (f.Hits != 0 && !(unit_value{f.Found} == u))
+      constexpr_error<"units: a unit of your own needs a symbol of its own - the catalog reads this one as its "
+                      "unit">();
+    return written_unit_key(n.view());
+  }
+
+  template <unit_key Key, int P>
+  consteval unit_key prefixed_unit_key()
+  {
+    if (prefix_text(P, true).empty())
+      constexpr_error<"units: a prefix without a symbol (10^4) has no text, so no unit of it does">();
+    unit_name n;
+    text_out  t{n.Text, sizeof n.Text};
+    t.put(prefix_text(P, true));
+    t.put(Key.view());
+    return written_unit_key(n.view());
   }
 } // namespace ins::detail
 

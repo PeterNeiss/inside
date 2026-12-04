@@ -666,11 +666,13 @@ namespace ins
     [[nodiscard]] constexpr const parts_type& parts() const noexcept { return P; }
 
     // Each part in unit U (a unit without blades), its blade kept, exactly: (V / Z).in(si::ampere).
-    template <ins::unit_value U>
-      requires(!detail::has_basis(dimension_of(U))) && (detail::part_in_unit<U, Parts> && ...)
+    template <ins::unit_key U>
+      requires(!detail::has_basis(dimension_of(unit_t<U>::value)))
+              && (detail::part_in_unit<unit_t<U>::value, Parts> && ...)
     [[nodiscard]] constexpr auto in(unit_t<U>) const
     {
-      return std::apply([](const auto&... p) { return detail::collapse(detail::part_in<U>(p)...); }, P);
+      return std::apply([](const auto&... p) { return detail::collapse(detail::part_in<unit_t<U>::value>(p)...); },
+                        P);
     }
 
     [[nodiscard]] constexpr auto operator+() const { return *this; }
@@ -841,10 +843,11 @@ namespace ins
   }
   // The coefficient of blade u (a unit of a blade only, or `one`): the part of that blade divided by u,
   // so 2 m for 2 m e₁ and u = e1, the sign of u's spelling included. The zero when x has no such part.
-  template <multivector_like X, unit_value U>
-    requires(detail::same_outside_blade(dimension_of(U), dim_one))
-  [[nodiscard]] constexpr auto part(const X& x, unit_t<U>)
+  template <multivector_like X, unit_key UK>
+    requires(detail::same_outside_blade(dimension_of(unit_t<UK>::value), dim_one))
+  [[nodiscard]] constexpr auto part(const X& x, unit_t<UK>)
   {
+    static constexpr unit_value U{unit_t<UK>::value};
     return detail::each_part(
       x,
       []<class P>(const P& p)
@@ -975,10 +978,11 @@ namespace ins
 
   // x · I⁻¹ for a pseudoscalar unit I that squares to ±1: the cross product is dual(u ∧ v, e₁₂₃) up to its sign
   // convention.
-  template <multivector_like X, unit_value I>
-    requires detail::pseudoscalar<I>
-  [[nodiscard]] constexpr auto dual(const X& x, unit_t<I> i)
+  template <multivector_like X, unit_key IK>
+    requires detail::pseudoscalar<unit_t<IK>::value>
+  [[nodiscard]] constexpr auto dual(const X& x, unit_t<IK> i)
   {
+    static constexpr unit_value I{unit_t<IK>::value};
     static_assert(detail::blade_square(dimension_of(I)) != 0,
                   "units: dual - the pseudoscalar squares to 0 (a null vector): use complement(x, I)");
     return detail::each_part(x, [i](const auto& p) { return detail::as_part(p / i); });
@@ -986,10 +990,11 @@ namespace ins
 
   // The right complement within the blade of I, without the metric: A ∧ c(A) = I for each basis blade A of I.
   // With null vectors (PGA) it stands in for the dual.
-  template <multivector_like X, unit_value I>
-    requires detail::pseudoscalar<I>
-  [[nodiscard]] constexpr auto complement(const X& x, unit_t<I>)
+  template <multivector_like X, unit_key IK>
+    requires detail::pseudoscalar<unit_t<IK>::value>
+  [[nodiscard]] constexpr auto complement(const X& x, unit_t<IK>)
   {
+    static constexpr unit_value I{unit_t<IK>::value};
     return detail::each_part(
       x,
       []<class P>(const P& p)
@@ -1001,10 +1006,11 @@ namespace ins
       });
   }
   // The inverse of complement: uncomplement(complement(x, I), I) == x.
-  template <multivector_like X, unit_value I>
-    requires detail::pseudoscalar<I>
-  [[nodiscard]] constexpr auto uncomplement(const X& x, unit_t<I>)
+  template <multivector_like X, unit_key IK>
+    requires detail::pseudoscalar<unit_t<IK>::value>
+  [[nodiscard]] constexpr auto uncomplement(const X& x, unit_t<IK>)
   {
+    static constexpr unit_value I{unit_t<IK>::value};
     return detail::each_part(
       x,
       []<class P>(const P& p)
@@ -1017,9 +1023,9 @@ namespace ins
       });
   }
   // The regressive product a ∨ b = c⁻¹(c(a) ∧ c(b)): the join of PGA.
-  template <multivector_like A, multivector_like B, unit_value I>
-    requires detail::pseudoscalar<I>
-  [[nodiscard]] constexpr auto regressive(const A& a, const B& b, unit_t<I> i)
+  template <multivector_like A, multivector_like B, unit_key IK>
+    requires detail::pseudoscalar<unit_t<IK>::value>
+  [[nodiscard]] constexpr auto regressive(const A& a, const B& b, unit_t<IK> i)
   {
     return uncomplement(wedge(complement(a, i), complement(b, i)), i);
   }

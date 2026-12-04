@@ -223,11 +223,11 @@ quantity `q` in a unit scaled by π.
 ### Named definitions: short symbols
 
 A quantity's type prints as its text however its unit is declared
-(`id<"[0..100] [ftm]">`). A unit itself, though, is spelled by its content
-where it is a template argument: a unit tag's type (`unit_t<…>`), the
-symbols of functions that take it, and diagnostics that show a reference. The
-catalog declares each entry as a named definition object and its name, so
-these spell `si::volt` as `(& ins::units::si::volt_def)`. Yours can be declared the
+(`id<"[0..100] [ftm]">`), and a unit's type too (`unit_t<unit_key{"ftm"}>`).
+A unit's value, though, is spelled by its content where it is a template
+argument: diagnostics that show a reference, and the symbols of functions
+that take one. The catalog declares each entry as a named definition object
+and its name, so these spell `si::volt` as `(& ins::units::si::volt_def)`. Yours can be declared the
 same way; `unit_def`, `kind_def`, `origin_def` and `basis_vector_def` take the
 arguments of `unit<…>`, `kind<…>`, `origin<…>` and `basis_vector<…>`:
 
@@ -280,13 +280,17 @@ namespace ins::units { inline constexpr auto e1 = basis_vector<"e₁", geometric
 
 Entries compare by content: a base dimension by its name, a kind by its name,
 dimension, recipe, kind boundary and parent chain; a unit by its symbols,
-dimension, magnitude, kind and origin; a basis vector also by its rule (`geometric<S>`). A
-one-line entry is also one type per content. A named definition, the
-catalog's or one of yours with `defined_by` (below), is one type per object:
-two with equal content compare equal and convert, but are different types. A
-unit holds at most 6 named units, a
-recipe at most 6 kinds, and an exponent stays within ±127; past that is a
-compile error.
+dimension, magnitude, kind and origin; a basis vector also by its rule (`geometric<S>`).
+A unit's type is its text (`unit_t<unit_key{"ftm"}>`), so two units with one
+text are one type, and a unit of your own needs a symbol of its own: one the
+catalog reads is an error where the unit is declared, and two of your own
+with one symbol and different definitions leave the symbol unread. A kind and
+an origin are one type per content when declared in one line; as a named
+definition, the catalog's or one of yours with `defined_by` (below), one type
+per object: two with equal content compare equal and convert, but are
+different types. A unit holds at most 6 named units, a recipe at most 6
+kinds; a unit's text, and so a unit type, holds an exponent up to ±9 per
+symbol and 12 in all; past that is a compile error.
 
 ## inside's algorithms on quantities
 

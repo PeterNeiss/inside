@@ -182,7 +182,7 @@ namespace ins
     inline constexpr policy_flag key_policy = key_spec<K>.Policy;
     // A key with a unit names a quantity (units/detail/quantity.hpp), one without an inside.
     template <key K>
-    concept unit_key = !key_spec<K>.Unit.empty() && key_spec<K>.Origin.empty();
+    concept quantity_id_key = !key_spec<K>.Unit.empty() && key_spec<K>.Origin.empty();
     // A key with an origin names a point (units/detail/point.hpp).
     template <key K>
     concept origin_key = !key_spec<K>.Origin.empty();

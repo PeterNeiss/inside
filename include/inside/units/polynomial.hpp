@@ -174,17 +174,19 @@ namespace ins
 
   // substitute(p, x, a): p with the variable x replaced by a: a number or a quantity gives p's value there, a
   // polynomial the composition p∘a. Horner's rule, exact; x's powers in p are 0 or more.
-  template <multivector_like P, unit_value X, multivector_like A>
-  [[nodiscard]] constexpr auto substitute(const P& p, unit_t<X>, const A& a)
+  template <multivector_like P, unit_key XK, multivector_like A>
+  [[nodiscard]] constexpr auto substitute(const P& p, unit_t<XK>, const A& a)
   {
+    static constexpr unit_value X{unit_t<XK>::value};
     static_assert(detail::min_power<X, P>() >= 0, "units: substitute - p has a negative power of the variable");
     return detail::horner<X, 0, detail::max_power<X, P>()>(p, a);
   }
 
   // derivative(p, x): c·xᵏ to k·c·xᵏ⁻¹, exact.
-  template <multivector_like P, unit_value X>
-  [[nodiscard]] constexpr auto derivative(const P& p, unit_t<X>)
+  template <multivector_like P, unit_key XK>
+  [[nodiscard]] constexpr auto derivative(const P& p, unit_t<XK>)
   {
+    static constexpr unit_value X{unit_t<XK>::value};
     return detail::each_part(
       p,
       []<class Q>(const Q& q)
@@ -198,9 +200,10 @@ namespace ins
   }
 
   // antiderivative(p, x): the one with constant term 0, c·xᵏ to c/(k+1)·xᵏ⁺¹, exact.
-  template <multivector_like P, unit_value X>
-  [[nodiscard]] constexpr auto antiderivative(const P& p, unit_t<X>)
+  template <multivector_like P, unit_key XK>
+  [[nodiscard]] constexpr auto antiderivative(const P& p, unit_t<XK>)
   {
+    static constexpr unit_value X{unit_t<XK>::value};
     return detail::each_part(
       p,
       []<class Q>(const Q& q)

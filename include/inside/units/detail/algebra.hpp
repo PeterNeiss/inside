@@ -963,11 +963,72 @@ namespace ins
     }
   };
 
-  template <unit_value U>
+  struct unit_key;
+  namespace detail
+  {
+    // A unit's text as its key, as written: no reading (units/detail/unit_key.hpp writes and reads the text).
+    consteval unit_key written_unit_key(std::string_view text);
+    // Any spelling of a unit, read and written back as its canonical text.
+    consteval unit_key canonical_unit_key(std::string_view text);
+  } // namespace detail
+
+  // unit_key: the template argument of a unit's type, the unit's canonical text (units/detail/unit_key.hpp): its
+  // symbols with powers, ASCII where a unit has an ASCII symbol, a scale in brackets, 1 for the unit one (km/h,
+  // kg*m^2/s^2, [1/381*ft], [-1*e1*e2], 1). So a unit's type reads as it is written,
+  // ins::unit_t<ins::unit_key{"km/h"}>, and every spelling of a unit is one type: unit_t<"km / h"> is unit_t<"km/h">.
+  struct unit_key
+  {
+    char Text[256]{};
+
+    template <std::size_t N>
+    consteval unit_key(const char (&text)[N]) : unit_key{detail::canonical_unit_key({text, N - 1})} {}
+
+    [[nodiscard]] constexpr std::string_view view() const { return Text; }
+    friend constexpr bool operator==(const unit_key&, const unit_key&) = default;
+
+  private:
+    consteval unit_key() = default;
+    friend consteval unit_key detail::written_unit_key(std::string_view text);
+  };
+
+  namespace detail
+  {
+    // The unit a key's text names, read where it is first asked.
+    template <unit_key Key>
+    consteval unit_value unit_value_of();
+    // The key of the unit U, checked to read back to U where it is formed.
+    template <unit_value U>
+    consteval unit_key checked_unit_key();
+
+    consteval unit_key written_unit_key(std::string_view text)
+    {
+      if (text.size() >= sizeof(unit_key::Text))
+        constexpr_error<"units: a unit's text is at most 255 characters">();
+      unit_key k;
+      for (std::size_t i = 0; i < text.size(); ++i)
+        k.Text[i] = text[i];
+      return k;
+    }
+  } // namespace detail
+
+  // A unit's tag. Its type is its canonical text: si::kilo(si::metre) / si::hour is unit_t<unit_key{"km/h"}>, as is
+  // unit_t<"km/h">, and value is the unit the text names, read where it is first asked.
+  // A named unit's tag (si::metre, unit<"ftm", …>, defined_by<d>, si::kilo(fathom)) holds its definition and its
+  // prefix too: a text finds a unit of your own by its tag (units/detail/unit_grammar.hpp: collect_tags).
+  // (Named is a flag, not a test of Def: GCC 16 with ASan rejects a null test on a definition's address.)
+  template <unit_key Key>
   struct unit_t
   {
-    static constexpr unit_value value = U;
+    const unit_def* Def{};
+    std::int8_t     Prefix{0};
+    bool            Named{false};
+
+    static constexpr unit_value value = detail::unit_value_of<Key>();
   };
+
+  // The tag of the unit U (a quantity's Q::unit): q.numerical_value_in(unit_type<Q::unit>{}).
+  template <unit_value U>
+  using unit_type = unit_t<detail::checked_unit_key<U>()>;
 
   namespace detail
   {
@@ -1006,9 +1067,9 @@ namespace ins
         SpaceBefore{o.space_before}, Origin{o.origin} {}
     // A unit defined by others: unit_def{"N", kg * m / s², isq::force}.
     // Its kind is the given one, else .kind, else its one factor's (min: 60 s).
-    template <unit_value U>
+    template <unit_key U>
     constexpr unit_def(std::string_view sym, unit_t<U>, unit_options o = {});
-    template <unit_value U, const kind_def* K>
+    template <unit_key U, const kind_def* K>
     constexpr unit_def(std::string_view sym, unit_t<U>, kind_t<K>, unit_options o = {});
     // A unit defined by the constant quantity it equals: unit_def{"ftm", 1.8288_q * si::metre}
     // (defined in units/detail/define.hpp).
@@ -1273,13 +1334,13 @@ namespace ins
     }
   } // namespace detail
 
-  template <unit_value U>
+  template <unit_key U>
   constexpr unit_def::unit_def(std::string_view sym, unit_t<U>, unit_options o)
     : Utf8{detail::unit_symbol_of(sym)},
       Ascii{detail::checked_ascii(o.ascii)},
-      Dim{dimension_of(U)},
-      Mag{magnitude_of(U)},
-      Kind{detail::has(o.kind) ? o.kind : detail::inherited_kind(U)},
+      Dim{dimension_of(unit_t<U>::value)},
+      Mag{magnitude_of(unit_t<U>::value)},
+      Kind{detail::has(o.kind) ? o.kind : detail::inherited_kind(unit_t<U>::value)},
       SpaceBefore{o.space_before},
       Origin{o.origin}
   {
@@ -1294,7 +1355,7 @@ namespace ins
       ins::detail::constexpr_error<"units: a named unit of a product that vanishes (a null vector "
                                    "squared, or two inner basis vectors)">();
   }
-  template <unit_value U, const kind_def* K>
+  template <unit_key U, const kind_def* K>
   constexpr unit_def::unit_def(std::string_view sym, unit_t<U>, kind_t<K>, unit_options o)
     : unit_def{sym, unit_t<U>{}, unit_options{o.ascii, K, o.origin, o.space_before}} {}
 
@@ -1310,10 +1371,14 @@ namespace ins
         return n;
     }
 
+    // A named unit's key: its ASCII symbol, unread (its tag is being declared, so no text can find it yet). A
+    // symbol the catalog reads as another unit is an error (units/detail/unit_key.hpp).
+    template <const unit_def* D>
+    consteval unit_key named_unit_key();
     template <const auto& N>
       requires std::same_as<std::remove_cvref_t<decltype(N)>, unit_def>
             || std::same_as<std::remove_cvref_t<decltype(N)>, basis_vector_def>
-    inline constexpr unit_t<unit_value{detail::def_of(N)}> unit_tag{};
+    inline constexpr unit_t<named_unit_key<&detail::def_of(N)>()> unit_tag{&detail::def_of(N), 0, true};
     template <const kind_def& S>
     inline constexpr kind_t<&S> kind_tag{};
     template <const origin_def& O>
@@ -1321,74 +1386,84 @@ namespace ins
   } // namespace detail
 
   // The dimensionless unit 1.
-  inline constexpr unit_t<unit_value{}> one{};
+  inline constexpr unit_t<detail::written_unit_key("1")> one{};
 
-  template <unit_value A, unit_value B>
+  // Units are equal when their texts are: a text names one unit, and a unit has one text.
+  template <unit_key A, unit_key B>
   consteval bool operator==(unit_t<A>, unit_t<B>)
   {
     return A == B;
   }
-  template <unit_value A, unit_value B>
+  template <unit_key A, unit_key B>
   consteval auto operator*(unit_t<A>, unit_t<B>)
   {
-    return unit_t<detail::unit_mul(A, B, 1)>{};
+    return unit_type<detail::unit_mul(unit_t<A>::value, unit_t<B>::value, 1)>{};
   }
-  template <unit_value A, unit_value B>
+  template <unit_key A, unit_key B>
   consteval auto operator/(unit_t<A>, unit_t<B>)
   {
-    return unit_t<detail::unit_mul(A, B, -1)>{};
+    return unit_type<detail::unit_mul(unit_t<A>::value, unit_t<B>::value, -1)>{};
   }
-  template <magnitude M, unit_value B>
+  template <magnitude M, unit_key B>
   consteval auto operator*(mag_t<M>, unit_t<B>)
   {
-    return unit_t<detail::unit_scaled(B, M)>{};
+    return unit_type<detail::unit_scaled(unit_t<B>::value, M)>{};
   }
-  template <magnitude M, unit_value B>
+  template <magnitude M, unit_key B>
   consteval auto operator/(mag_t<M>, unit_t<B>)
   {
-    return unit_t<detail::unit_scaled(detail::unit_pow(B, -1), M)>{};
+    return unit_type<detail::unit_scaled(detail::unit_pow(unit_t<B>::value, -1), M)>{};
   }
-  template <unit_value B, magnitude M>
+  template <unit_key B, magnitude M>
   consteval auto operator*(unit_t<B>, mag_t<M>)
   {
-    return unit_t<detail::unit_scaled(B, M)>{};
+    return unit_type<detail::unit_scaled(unit_t<B>::value, M)>{};
   }
-  template <unit_value B, magnitude M>
+  template <unit_key B, magnitude M>
   consteval auto operator/(unit_t<B>, mag_t<M>)
   {
-    return unit_t<detail::unit_scaled(B, magnitude{} / M)>{};
+    return unit_type<detail::unit_scaled(unit_t<B>::value, magnitude{} / M)>{};
   }
-  template <int N, unit_value A>
+  template <int N, unit_key A>
   consteval auto pow(unit_t<A>)
   {
-    return unit_t<detail::unit_pow(A, N)>{};
+    return unit_type<detail::unit_pow(unit_t<A>::value, N)>{};
   }
-  template <unit_value A>
+  template <unit_key A>
   consteval auto square(unit_t<A>)
   {
-    return unit_t<detail::unit_pow(A, 2)>{};
+    return unit_type<detail::unit_pow(unit_t<A>::value, 2)>{};
   }
-  template <unit_value A>
+  template <unit_key A>
   consteval auto cubic(unit_t<A>)
   {
-    return unit_t<detail::unit_pow(A, 3)>{};
+    return unit_type<detail::unit_pow(unit_t<A>::value, 3)>{};
   }
-  template <unit_value A>
+  template <unit_key A>
   consteval auto inverse(unit_t<A>)
   {
-    return unit_t<detail::unit_pow(A, -1)>{};
+    return unit_type<detail::unit_pow(unit_t<A>::value, -1)>{};
   }
 
-  // A decimal prefix: si::kilo(si::metre). Only on a named unit, once.
+  namespace detail
+  {
+    // A prefixed unit's key: the prefix's ASCII symbol before the unit's (units/detail/unit_key.hpp).
+    template <unit_key Key, int P>
+    consteval unit_key prefixed_unit_key();
+  } // namespace detail
+
+  // A decimal prefix: si::kilo(si::metre). Only on a named unit's tag, once; the result is a named tag too, so
+  // a tag of it names the prefixed unit (inline constexpr auto kftm = si::kilo(ftm)).
   template <int P>
   struct prefix_t
   {
-    template <unit_value U>
-    consteval auto operator()(unit_t<U>) const
+    template <unit_key U>
+    consteval auto operator()(unit_t<U> u) const
     {
-      static_assert(detail::is_single_named(U) && U.Atoms[0].Prefix == 0,
-                    "units: a prefix applies to a named unit without a prefix (kilo(metre), not kilo(m/s))");
-      return unit_t<detail::unit_prefixed(U, P)>{};
+      if (!u.Named || u.Prefix != 0)
+        ins::detail::constexpr_error<"units: a prefix applies to a named unit's tag without a prefix "
+                                     "(kilo(metre), not kilo(m/s))">();
+      return unit_t<detail::prefixed_unit_key<U, P>()>{u.Def, P, true};
     }
   };
 
@@ -1412,8 +1487,10 @@ namespace ins
     constexpr reference(kind_ref k, bool any_of_kind, recipe derived, unit_value u)
       : Kind{k}, U{u}, KindOf{any_of_kind}, Derived{derived} {}
     // A unit tag as a reference: id<quantity_key<si::metre, …>>.
-    template <unit_value V>
-    constexpr reference(unit_t<V>) : reference{ins::kind_of(V), detail::has(ins::kind_of(V)), recipe{}, V} {}
+    template <unit_key K>
+    constexpr reference(unit_t<K>)
+      : reference{ins::kind_of(unit_t<K>::value), detail::has(ins::kind_of(unit_t<K>::value)), recipe{},
+                  unit_t<K>::value} {}
 
     [[nodiscard]] constexpr unit_value unit() const { return U; }
     [[nodiscard]] constexpr kind_ref   kind() const { return Kind; }
@@ -1452,12 +1529,12 @@ namespace ins
   {
     template <class T>
     inline constexpr bool is_unit_tag_v = false;
-    template <unit_value U>
+    template <unit_key U>
     inline constexpr bool is_unit_tag_v<unit_t<U>> = true;
 
     template <class T>
     inline constexpr bool is_reference_tag_v = false;
-    template <unit_value U>
+    template <unit_key U>
     inline constexpr bool is_reference_tag_v<unit_t<U>> = true;
     template <reference R>
     inline constexpr bool is_reference_tag_v<reference_t<R>> = true;
@@ -1466,10 +1543,10 @@ namespace ins
   } // namespace detail
 
   // The reference of a tag: a unit_t is the unit with its kind.
-  template <unit_value U>
+  template <unit_key U>
   consteval reference reference_of(unit_t<U>)
   {
-    return reference_of(U);
+    return reference_of(unit_t<U>::value);
   }
   template <reference R>
   consteval reference reference_of(reference_t<R>)

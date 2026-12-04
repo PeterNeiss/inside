@@ -193,10 +193,10 @@ namespace ins
     }
     return s;
   }
-  template <unit_value U>
+  template <unit_key U>
   inline std::string unit_symbol(unit_t<U>, text_encoding enc = text_encoding::utf8)
   {
-    return unit_symbol(U, enc);
+    return unit_symbol(unit_t<U>::value, enc);
   }
 
   // "5 km", "90°", "3" (unit one).

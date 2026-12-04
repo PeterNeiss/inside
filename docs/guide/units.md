@@ -146,11 +146,12 @@ A kind of your own is `kind<"depth", isq::length>`, an origin
 `origin<"ice_point", si::absolute_zero + 273.15_q * si::kelvin>`, both in
 `ins::units` too.
 
-A quantity's type prints as its text either way (`id<"[0..100] [ftm]">`).
-Where a unit itself shows (a unit tag's type, a diagnostic that spells a
-reference), a one-line unit is spelled by its whole definition; name the
-definition and take its unit with `defined_by`, as the catalog does, and it
-shows by name ([named definitions](../advanced/units-model.md#named-definitions-short-symbols)):
+A quantity's type prints as its text either way (`id<"[0..100] [ftm]">`),
+and so does a unit's (`unit_t<unit_key{"ftm"}>`, `unit_t<unit_key{"km/h"}>`;
+`i * i` is `unit_t<unit_key{"[-1]"}>`). Where a reference shows as a value (a
+diagnostic that spells one), a one-line unit is spelled by its whole
+definition; name the definition and take its unit with `defined_by`, as the
+catalog does, and it shows by name ([named definitions](../advanced/units-model.md#named-definitions-short-symbols)):
 
 ```cpp
 namespace ins::units

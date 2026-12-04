@@ -121,11 +121,12 @@ namespace ins
 
   // m's quantities read in unit u, over the same storage:
   // an element is q.in(u) (exact, the raw unchanged), and a store converts back exactly.
-  template <unit_value U, class T, class E, class L>
-    requires quantity_like<std::remove_cv_t<T>> && requires(const std::remove_cv_t<T>& q) { q.template in<U>(); }
+  template <unit_key U, class T, class E, class L>
+    requires quantity_like<std::remove_cv_t<T>>
+          && requires(const std::remove_cv_t<T>& q) { q.template in<unit_t<U>::value>(); }
   [[nodiscard]] constexpr auto view_in(const std::mdspan<T, E, L, std::default_accessor<T>>& m, unit_t<U>)
   {
-    using A = detail::in_unit_accessor<T, U>;
+    using A = detail::in_unit_accessor<T, unit_t<U>::value>;
     return std::mdspan<typename A::element_type, E, L, A>{m.data_handle(), m.mapping(), A{}};
   }
 } // namespace ins

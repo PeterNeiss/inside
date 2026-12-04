@@ -345,9 +345,9 @@ namespace ins::units
     inline constexpr unit_def arcsecond_def{"″", detail::mag<1_g / 60_g> * si::arcminute,
                                             {.ascii = "arcsec", .space_before = false}};
     inline constexpr auto     arcsecond = defined_by<arcsecond_def>;
-    inline constexpr unit_def are_def{"a", square(si::deca(si::metre))};
+    inline constexpr unit_def are_def{"a", detail::mag<100> * square(si::metre)};
     inline constexpr auto     are = defined_by<are_def>;
-    inline constexpr unit_def litre_def{"L", cubic(si::deci(si::metre))};
+    inline constexpr unit_def litre_def{"L", detail::mag<1_g / 1000_g> * cubic(si::metre)};
     inline constexpr auto     litre = defined_by<litre_def>;
     inline constexpr unit_def tonne_def{"t", detail::mag<1000> * si::kilogram};
     inline constexpr auto     tonne = defined_by<tonne_def>;

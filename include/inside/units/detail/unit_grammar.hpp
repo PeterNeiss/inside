@@ -86,10 +86,21 @@ namespace ins::detail
     }
   };
 
+  // A unit tag's fields, read from the tag (a variable) by reflection.
+  struct tag_fields
+  {
+    const unit_def* Def{};
+    std::int8_t     Prefix{0};
+    bool            Named{false};
+  };
+  template <const auto& Tag>
+  inline constexpr tag_fields tag_fields_of{Tag.Def, Tag.Prefix, Tag.Named};
+
   // The units, kinds and origins of the tags only (si::metre, isq::height, si::ice_point, defined_by<cent_def>, a
   // one-line unit<"ftm", …>), not of the definition objects: a type named while a definition object is initialized
-  // (unit_def cent_def{"ct", 0.01_q * euro}) would read that object before its value exists. A tag's value is in
-  // its type, and a tag exists only once its definition does. Every catalog definition has its tag.
+  // (unit_def cent_def{"ct", 0.01_q * euro}) would read that object before its value exists. A named unit's tag
+  // holds its definition (a kind's and an origin's type does), and a tag exists only once its definition does; a
+  // product's tag (km/h) names no unit of its own. Every catalog definition has its tag.
   // Basis vectors and polynomial variables are units too here.
   // (but_catalog: leave the catalog's namespaces out, its tables read them; nested: whether to read the
   // namespaces within ns too.)
@@ -101,7 +112,7 @@ namespace ins::detail
         if (nested && searched_namespace(m) && !(but_catalog && catalog_namespace(m)))
           collect_tags(m, out, but_catalog);
       }
-      else if (std::meta::is_variable(m))
+      else if (std::meta::is_variable(m) && std::meta::has_parent(m)) // (not a specialization, which GCC lists)
       {
         const std::meta::info t{std::meta::remove_cvref(std::meta::type_of(m))};
         if (!std::meta::has_template_arguments(t))
@@ -109,17 +120,16 @@ namespace ins::detail
         const std::meta::info of{std::meta::template_of(t)};
         if (of == ^^unit_t)
         {
-          const unit_value u{std::meta::extract<unit_value>(std::meta::template_arguments_of(t)[0])};
-          for (std::int8_t i = 0; i < u.size(); ++i)
-          {
-            // (A unit's kind and origin come with it: base_unit's kind has no tag of its own.)
-            const unit_def& d{*u.Atoms[i].U};
-            out.add(u.Atoms[i]);
-            if (has(d.Kind))
-              out.add(d.Kind);
-            if (has(d.Origin))
-              out.add(d.Origin);
-          }
+          // A named unit's tag: its definition and prefix, from the tag object (a unit's type is its text).
+          const tag_fields f{std::meta::extract<tag_fields>(std::meta::substitute(^^tag_fields_of, {m}))};
+          if (!f.Named)
+            continue;
+          // (A unit's kind and origin come with it: base_unit's kind has no tag of its own.)
+          out.add(unit_atom{f.Def, f.Prefix, 1});
+          if (has(f.Def->Kind))
+            out.add(f.Def->Kind);
+          if (has(f.Def->Origin))
+            out.add(f.Def->Origin);
         }
         else if (of == ^^kind_t)
           out.add(std::meta::extract<const kind_def*>(std::meta::template_arguments_of(t)[0]));

@@ -93,7 +93,7 @@ template <class Q>
 std::string field(std::string_view name, const Q& q)
 {
   return "\"" + std::string{name} + "[" + unit_symbol(Q::unit)
-         + "]\": " + to_string(q.numerical_value_in(unit_t<Q::unit>{}));
+         + "]\": " + to_string(q.numerical_value_in(unit_type<Q::unit>{}));
 }
 std::string write_order(const order& o)
 {

@@ -111,8 +111,41 @@ leaves it out), and kind and origin references are plain pointers.
   `using namespace units;`, so `si::metre` and `ins::si::metre` are
   unchanged. Diagnostics and symbols spell the catalog's definitions
   `ins::units::si::metre_def`.
+- A unit's type is its text: `si::kilo(si::metre) / si::hour` is
+  `unit_t<unit_key{"km/h"}>`, and `unit_t<"km/h">` names it. `unit_t<U>` of a
+  `unit_value` is gone: `unit_type<U>` is the type of the unit value `U`
+  (`q.numerical_value_in(unit_type<Q::unit>{})`), and a template that takes a
+  unit tag deduces `template <unit_key K> void f(unit_t<K>)` and reads
+  `unit_t<K>::value`. A named unit's tag holds its definition (`.Def`,
+  `.Prefix`, `.Named`), so a tag is no longer an empty object.
+- So a unit needs a text wherever it is used, not only in a quantity's type:
+  a unit of your own whose symbol the catalog reads (`base_unit<"km", …>`) is
+  an error where it is declared, and a prefixed unit that neither the catalog
+  nor a tag of yours names (`si::yocto(si::gram)`: yg) is an error where its
+  value is needed; name it with a tag in `ins::units`
+  (`inline constexpr auto yg = si::yocto(si::gram);`). A prefix without a
+  symbol (10⁴) makes no unit. A unit's text holds an exponent up to ±9 per
+  symbol and 12 in all, as a quantity's always did (`pow<127>(si::degree)` no
+  longer forms a unit). The catalog's are and litre are defined by their
+  magnitudes (same units).
 
 ### Changed
+
+- Unit types print and mangle as their text (`tools/symbol_lengths.sh`, GCC 16,
+  characters, main → now):
+
+  | Unit | Mangled | Printed |
+  |---|---|---|
+  | `si::metre` | 154 → 60 | 140 → 31 |
+  | `si::kilo(si::metre) / si::hour` | 189 → 77 | 186 → 34 |
+  | a named unit of your own (`defined_by<fathom_def>`) | 144 → 72 | 129 → 33 |
+  | `i * i` (i = e₁e₂) | 117 → 74 | 97 → 34 |
+
+  A unit's value is read from its text where it is first used, and a formed
+  unit's text is checked to read it back: compile time (instructions) against
+  the previous change, `units.hpp` +22 % (12.90 → 15.78 G; +11 % against
+  main), 200 quantity expressions +5 %, `units.test.cpp` +2 %. Run time
+  unchanged.
 
 - A text looks each name up once, not once per text: the catalog's tables,
   then the tags in `ins::units` (instead of every namespace of the program);

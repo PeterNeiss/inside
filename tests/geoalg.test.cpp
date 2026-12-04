@@ -124,6 +124,8 @@ TEST(GeoalgTest, basis_vectors_square_and_anticommute) {
     static_assert(magnitude_of((g1 * g1).value) == magnitude{grid_number{-1}});
     static_assert(magnitude_of((p0 * p0).value) == magnitude{grid_number{0}});
     static_assert(magnitude_of((y * x).value) == magnitude{grid_number{-1}});
+    static_assert(std::is_same_v<decltype(y * x), unit_t<"[-1*x*y]">>); // a unit's type is its text, sign included
+    static_assert(std::is_same_v<decltype(xy * xy), unit_t<"[-1]">>);
     static_assert(dimension_of((y * x).value) == dimension_of((x * y).value));
     static_assert(magnitude_of((xy * xy).value) == magnitude{grid_number{-1}});
     // A named blade keeps the sign of its spelling.
