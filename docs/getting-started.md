@@ -5,11 +5,12 @@ takes about ten minutes; the [guides](README.md#guides) take each idea further.
 
 ## Your first program
 
-The library needs GCC 16 in C++26 mode with static reflection. With the
-[single header](../single_include/inside/inside.hpp) on the include path:
+The library needs GCC 16 in C++26 mode with static reflection. It is
+header-only: put [`include/`](../include) on the include path.
 
 ```cpp
 #include <inside/inside.hpp>
+#include <inside/inside/io.hpp> // printing
 #include <iostream>
 using namespace ins;
 
@@ -21,12 +22,14 @@ int main() {
 ```
 
 ```bash
-g++-16 -std=c++26 -freflection -I single_include first.cpp && ./a.out
+g++-16 -std=c++26 -freflection -I include first.cpp && ./a.out
 ```
 
 With CMake, link the `inside::inside` target instead ([README](../README.md#getting-it)).
-The single header holds everything; with the separate headers, printing needs
-`<inside/inside/io.hpp>`.
+Each feature is a header of its own, so a program includes only what it uses:
+the number, its text, the math, the units
+([headers](README.md#headers)). `<inside/fwd.hpp>` names the types without
+defining them, for headers that only pass them along.
 
 ## A number with a grid
 

@@ -111,8 +111,8 @@ not represented, so a result is only as good as the constant behind it.
 
 `si::dalton` uses the same 2022 value as `atomic_mass_constant`.
 
-## In the single header
+## Headers
 
-The math constants come with `math.hpp`, also freestanding. The physical
-constants sit inside the units guard: `INSIDE_NO_UNITS` drops them
-([the single header](single-header.md)).
+The math constants come with `math.hpp` (or `math/constants.hpp` alone), also
+freestanding. The physical constants are `units/constants.hpp`, which brings
+the units and their catalog.

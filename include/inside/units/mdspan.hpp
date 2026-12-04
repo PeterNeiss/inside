@@ -5,7 +5,7 @@
 #include <inside/inside/detail/config.hpp>
 
 #include <inside/inside/mdspan.hpp>
-#include <inside/units.hpp>
+#include <inside/units/core.hpp>
 
 #include <cstddef>
 #include <mdspan>

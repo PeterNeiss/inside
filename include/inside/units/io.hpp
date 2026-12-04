@@ -8,7 +8,7 @@
 #include <inside/inside/detail/config.hpp>
 
 #include <inside/inside/io.hpp>
-#include <inside/units.hpp>
+#include <inside/units/core.hpp>
 #include <inside/units/detail/unit_text.hpp>
 
 #include <algorithm>

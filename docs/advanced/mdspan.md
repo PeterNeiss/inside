@@ -164,5 +164,5 @@ auto mm = ins::view_in(std::mdspan{legs.data(), std::extents<std::size_t, 2>{}},
 ## The header
 
 Both headers are opt-in and need a hosted standard library (`<mdspan>`,
-`<ranges>`). In the [single header](single-header.md) they sit behind
-`INSIDE_NO_MDSPAN`.
+`<ranges>`). `units/mdspan.hpp` brings the units machinery
+(`units/core.hpp`); include `units.hpp` for the catalog's units.

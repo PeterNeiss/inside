@@ -353,7 +353,10 @@ catalog); units of your own need only `units/core.hpp`. `units/math.hpp` adds
 the functions that need the math engine, `units/io.hpp` the text,
 `units/random.hpp` `uniform<Q>(rng)`, and `units/geoalg.hpp` multivectors and
 the products of geometric algebra. They are separate headers so that
-`units.hpp` alone compiles fast.
+`units.hpp` alone compiles fast. `units/io.hpp`, `units/mdspan.hpp`,
+`units/random.hpp` and `units/geoalg.hpp` bring the machinery
+(`units/core.hpp`), not the catalog: a translation unit that names `si::metre`
+includes `units.hpp`.
 
 `units.hpp` needs no text support; `units/io.hpp` includes `inside/io.hpp`,
 `<ostream>` and `<string>`, so printing needs a hosted standard library

@@ -22,7 +22,7 @@ list(
     FILTER INSIDE_TEST_SOURCES
     EXCLUDE
     REGEX
-        "/(accuracy|bench|certify|fuzz|perf_codegen|perf_workload|single_header(_[a-z]+)?_smoke)\\.test\\.cpp$"
+        "/(accuracy|bench|certify|fuzz|perf_codegen|perf_workload|(freestanding|nofp)_smoke|fwd_only)\\.test\\.cpp$"
 )
 foreach(test_src ${INSIDE_TEST_SOURCES})
     get_filename_component(test_name ${test_src} NAME)
@@ -111,28 +111,8 @@ add_custom_target(
 add_subdirectory(certify)
 
 #---------------------------------------------------------------------------
-# Single header
+# Header smoke tests
 #---------------------------------------------------------------------------
-set(single_include_dir "${PROJECT_SOURCE_DIR}/single_include")
-
-# Drift guard: regenerate into the build tree and byte-compare against the
-# committed header. Fails if include/ changed without regenerating. Pure host
-# CMake, so it is safe under cross-compilation (no target binary is run).
-add_test(
-    NAME inside.tests.amalgamate_up_to_date
-    COMMAND
-        ${CMAKE_COMMAND} -D
-        INSIDE_AMALGAMATE_INCLUDE_DIR=${PROJECT_SOURCE_DIR}/include -D
-        INSIDE_AMALGAMATE_OUTPUT=${CMAKE_CURRENT_BINARY_DIR}/_amalgamate_check.hpp
-        -D INSIDE_AMALGAMATE_VERSION=${PROJECT_VERSION} -D
-        INSIDE_AMALGAMATE_COMPARE=${INSIDE_SINGLE_HEADER} -P
-        ${PROJECT_SOURCE_DIR}/tools/amalgamate.cmake
-)
-set_tests_properties(
-    inside.tests.amalgamate_up_to_date
-    PROPERTIES LABELS "tooling"
-)
-
 # The library is C++26 with reflection only: no pre-C++26 or other-compiler
 # code comes back (a merge from main brings it).
 add_test(
@@ -143,87 +123,48 @@ add_test(
 )
 set_tests_properties(inside.tests.no_compat_code PROPERTIES LABELS "tooling")
 
-# Self-containment smoke: a TU that sees ONLY single_include/ proves the single
-# header stands alone.
-add_executable(inside.tests.single_header_smoke single_header_smoke.test.cpp)
-target_include_directories(
-    inside.tests.single_header_smoke
-    PRIVATE "${single_include_dir}"
+# Freestanding-leaning smoke: every public header but the text ones, with
+# exceptions off, installing a custom ins::error_handler in place of the
+# default. Proves the library compiles with neither <string> nor the C++
+# exception ABI on its own surface.
+add_executable(inside.tests.freestanding_smoke freestanding_smoke.test.cpp)
+target_link_libraries(
+    inside.tests.freestanding_smoke
+    PRIVATE inside::inside inside.warnings
 )
-target_compile_features(inside.tests.single_header_smoke PRIVATE cxx_std_26)
-target_link_libraries(inside.tests.single_header_smoke PRIVATE inside.warnings)
+target_compile_options(inside.tests.freestanding_smoke PRIVATE -fno-exceptions)
+add_test(
+    NAME inside.tests.freestanding_smoke
+    COMMAND inside.tests.freestanding_smoke
+)
 
-# Freestanding-leaning smoke: the single header with the io/string block dropped
-# (INSIDE_NO_STRING) and exceptions off, installing a custom
-# ins::error_handler in place of the default throw. Proves the core
-# compiles with neither <string> nor the C++ exception ABI on its own surface.
-add_executable(
-    inside.tests.single_header_freestanding_smoke
-    single_header_freestanding_smoke.test.cpp
-)
+# FP-free smoke: every public header but the text ones and random.hpp, with
+# INSIDE_MATH_NO_FP and a poison <cmath> shim placed FIRST on the include path,
+# so the build hard-errors if any <cmath> is pulled in. Proves the headers
+# honor the FP-free guard (the math engine runs on its integer path). The proof
+# relies on -I ordering for angle-bracket includes. Compile-only (an object
+# library).
+add_library(inside.tests.nofp_smoke OBJECT nofp_smoke.test.cpp)
+# The poison dir must precede include/ AND the system dirs. BEFORE keeps it
+# ahead of the library's include directory; angle-bracket search already places
+# -I dirs ahead of the system headers, so <cmath> resolves to the poison shim.
 target_include_directories(
-    inside.tests.single_header_freestanding_smoke
-    PRIVATE "${single_include_dir}"
-)
-target_compile_features(
-    inside.tests.single_header_freestanding_smoke
-    PRIVATE cxx_std_26
-)
-target_compile_definitions(
-    inside.tests.single_header_freestanding_smoke
-    PRIVATE INSIDE_NO_STRING
-)
-target_compile_options(
-    inside.tests.single_header_freestanding_smoke
-    PRIVATE -fno-exceptions
+    inside.tests.nofp_smoke
+    BEFORE
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/nofp_poison"
 )
 target_link_libraries(
-    inside.tests.single_header_freestanding_smoke
-    PRIVATE inside.warnings
+    inside.tests.nofp_smoke
+    PRIVATE inside::inside inside.warnings
 )
+target_compile_definitions(inside.tests.nofp_smoke PRIVATE INSIDE_MATH_NO_FP)
 
-foreach(
-    smoke
-    inside.tests.single_header_smoke
-    inside.tests.single_header_freestanding_smoke
-)
-    if(INSIDE_MATH_NO_FP)
-        target_compile_definitions(${smoke} PRIVATE INSIDE_MATH_NO_FP)
-    endif()
-    # The one flag a single-header user needs: static reflection.
-    target_compile_options(${smoke} PRIVATE -freflection)
-    add_test(NAME ${smoke} COMMAND ${smoke})
-endforeach()
-
-# FP-free smoke: compiles the single header with INSIDE_MATH_NO_FP and a
-# poison <cmath> shim placed FIRST on the include path, so the build hard-errors
-# if any <cmath> is pulled in. Proves the single header honors the FP-free guard
-# (the math engine runs on its integer path). The proof relies on -I ordering
-# for angle-bracket includes. Compile-only (an object library).
-add_library(
-    inside.tests.single_header_nofp_smoke
-    OBJECT
-    single_header_nofp_smoke.test.cpp
-)
-# The poison dir must precede single_include AND the system dirs. BEFORE
-# keeps it ahead of single_include; angle-bracket search already places -I
-# dirs ahead of the system headers, so <cmath> resolves to the poison shim.
-target_include_directories(
-    inside.tests.single_header_nofp_smoke
-    BEFORE
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/nofp_poison" "${single_include_dir}"
-)
-target_compile_features(
-    inside.tests.single_header_nofp_smoke
-    PRIVATE cxx_std_26
-)
-target_compile_definitions(
-    inside.tests.single_header_nofp_smoke
-    PRIVATE INSIDE_MATH_NO_FP INSIDE_NO_STRING
-)
-target_compile_options(
-    inside.tests.single_header_nofp_smoke
-    PRIVATE -freflection
+# <inside/fwd.hpp> alone names the types: compile-only, and an #error if it
+# pulled in a definition header.
+add_library(inside.tests.fwd_only OBJECT fwd_only.test.cpp)
+target_link_libraries(
+    inside.tests.fwd_only
+    PRIVATE inside::inside inside.warnings
 )
 
 #---------------------------------------------------------------------------

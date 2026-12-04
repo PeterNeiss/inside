@@ -145,8 +145,28 @@ leaves it out), and kind and origin references are plain pointers.
   points). A unit without an origin of its own compares by value. `u == v`
   was the identity of their texts; a test for the same unit is
   `std::same_as<decltype(u), decltype(v)>`.
+- The single header `single_include/inside/inside.hpp` is gone, with its
+  generator, the `inside.amalgamate` target and the macros that only it read
+  (`INSIDE_NO_STRING`, `INSIDE_NO_UNITS`, `INSIDE_NO_MDSPAN`). Put `include/`
+  on the include path (or link `inside::inside`) and include the headers of
+  the features you use; a header you leave out costs nothing, which is what
+  those macros did. The last single header is the v0.11.0 tag's, which is
+  also where the Compiler Explorer links point.
+- `units/io.hpp`, `units/mdspan.hpp` (and the quantity reader behind
+  `units/io.hpp`) bring the units machinery, `units/core.hpp`, not the
+  catalog: a translation unit that names `si::metre` or reads `"5 km"`
+  includes `units.hpp` (`units/io.hpp` parses in 1.2 s instead of 2.2 s,
+  `units/mdspan.hpp` in 0.85 s instead of 1.95 s).
 
 ### Changed
+
+- `<inside/fwd.hpp>`: forward declarations, as `<iosfwd>` is for the
+  streams. A header that only names the types (`const id<"[0..100] clamp">&`,
+  `id<"[0..300] [km/h]">*`, `template <unit_key U> f(unit_t<U>)`) includes it
+  instead of the definitions; it holds `key`, `grid`, the policies, `error`,
+  `id`, the unit and reference keys and the tag types `unit_t`,
+  `reference_t`, `kind_t` and `origin_t`, declared (0.45 s, about the
+  standard library it needs, against 1.7 s for `units.hpp`).
 
 - A dimensionless quantity that is a plain number (a percentage, a quantity
   of unit `one`, `i * i` of an algebra; not an angle) meets numbers. It
