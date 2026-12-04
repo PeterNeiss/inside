@@ -123,7 +123,7 @@ namespace q::detail
 
     // Arithmetic, wrapping modulo 2^bits.
     // + − × stay written out: through limb::add_n, sub_n and a truncated addmul_1 product
-    // the math tier's rows lose an instruction each (the ins/op bench).
+    // the math tier's rows lose an instruction each (the instr/op bench).
     friend constexpr wide_int operator+(wide_int a, const wide_int& b) noexcept
     {
       L c{0};
@@ -218,7 +218,7 @@ namespace q::detail
           return false;
       return true;
     }
-    // A loop, not lexicographical_compare_three_way on reverse iterators, which moves the ins/op bench both ways.
+    // A loop, not lexicographical_compare_three_way on reverse iterators, which moves the instr/op bench both ways.
     // Always inline: a 128-bit range check would otherwise stay a call by reference in a large unit
     // (a frame and a stack protector).
     [[gnu::always_inline]] friend constexpr std::strong_ordering

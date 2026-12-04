@@ -137,7 +137,7 @@ baseline, given as two include dirs (a baseline:
 | Script | Measures |
 |---|---|
 | `irgate.sh <a> <b>` | the cachegrind instruction count of the perf workload's 13 keys, before and after (needs valgrind) |
-| `gate.sh <label> <inc>`, `insdiff.py <a.md> <b.md>` | the benchmark table for one include dir; the rows whose ins/op moved |
+| `gate.sh <label> <inc>`, `instrdiff.py <a.md> <b.md>` | the benchmark table for one include dir; the rows whose instr/op moved |
 | `kern.sh <inc> <kernels.cpp>` | per `k_*` function: hot-path instructions, divisions, stack canary, calls |
 | `dyn.sh <inc> <driver.cpp>` | instructions per iteration of a loop, with `perf stat` |
 | `matrix.sh <commit>` | a commit's Debug and `LIBQ_MATH_NO_FP` builds and tests, in a separate worktree |

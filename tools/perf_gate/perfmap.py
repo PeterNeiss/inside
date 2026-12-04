@@ -14,8 +14,8 @@ A kernel pair is k_<n> (the library) and t_<n> (its ideal twin: plain
 integer or double code with the same checks and rounding, twins.hpp, or a
 reference such as std::to_chars). Each pair is measured statically (the
 optimized asm: instructions on the hot path, divisions, calls, stack
-protector, stack traffic) and dynamically (nanobench: ns, instructions and
-cycles per call, minus the cost of an empty noinline call).
+protector, stack traffic) and dynamically (tests/bench_harness.hpp: ns,
+instructions and cycles per call, minus the cost of an empty noinline call).
 """
 import concurrent.futures as cf
 import csv
@@ -29,9 +29,8 @@ import sys
 
 R = pathlib.Path(__file__).resolve().parents[2]
 OUT = R / "build" / "perf-gate" / "map"
-NB = os.environ.get("NANOBENCH_INCLUDE", str(R / "build/perf26/_deps/nanobench-src/src/include"))
 CXX = ["g++-16", "-std=c++26", "-freflection", "-O3", "-DNDEBUG", "-mfma", f"-I{R}/include", f"-I{R}",
-       "-isystem", NB, "-fno-asynchronous-unwind-tables"]
+       f"-I{R}/tests", "-fno-asynchronous-unwind-tables"]
 JOBS = int(os.environ.get("JOBS", "6"))
 BATCH = int(os.environ.get("BATCH", "40"))
 
@@ -691,9 +690,9 @@ MATH1 = [  # name, input grid, glibc, CORE-MATH
     ("cbrt", "{{-8, 8}, per<16384>}", "std::cbrt", "cr_cbrt"),
     ("exp", "{{-10, 10}, per<16384>}", "std::exp", "cr_exp"),
     ("exp2", "{{-4, 4}, per<16384>}", "std::exp2", "cr_exp2"),
-    ("log", "{{"1/256"_q, 256}, per<256>}", "std::log", "cr_log"),
-    ("log2", "{{"1/256"_q, 256}, per<16384>}", "std::log2", "cr_log2"),
-    ("log10", "{{"1/256"_q, 256}, per<256>}", "std::log10", "cr_log10"),
+    ("log", '{{"1/256"_q, 256}, per<256>}', "std::log", "cr_log"),
+    ("log2", '{{"1/256"_q, 256}, per<16384>}', "std::log2", "cr_log2"),
+    ("log10", '{{"1/256"_q, 256}, per<256>}', "std::log10", "cr_log10"),
     ("sin", "{{-8, 8}, per<16384>}", "std::sin", "cr_sin"),
     ("cos", "{{-8, 8}, per<16384>}", "std::cos", "cr_cos"),
     ("tan", "{{-0.75_q, 0.75_q}, per<16384>}", "std::tan", "cr_tan"),
@@ -970,8 +969,7 @@ def gen_batch(pairs, base):
                    f"      run(\"k_{n}\", [&](int j) {{ return k_{n}({', '.join(rc)}); }});\n"
                    f"      run(\"t_{n}\", [&](int j) {{ return t_{n}({', '.join(ic)}); }}); }}")
     src.append(r'''
-#define ANKERL_NANOBENCH_IMPLEMENT
-#include <nanobench.h>
+#include "bench_harness.hpp"
 #include <cstdlib>
 #include <cstring>
 static int g_only = -1;
@@ -979,13 +977,12 @@ static bool want(int n) { return g_only < 0 || g_only == n; }
 K int k_empty(int x) { return x; }
 template <class F>
 static void run(const char* name, F f) {
-    ankerl::nanobench::Bench b;
-    b.warmup(1000).minEpochIterations(20000).epochs(9).output(nullptr);
+    bench::table b{nullptr, name, 20000};
+    b.warmup(1000).epochs(9);
     unsigned j = 0;
-    b.run(name, [&] { ankerl::nanobench::doNotOptimizeAway(f(static_cast<int>(++j & 1023))); });
-    const auto& r = b.results().front();
-    using M = ankerl::nanobench::Result::Measure;
-    std::printf("%s %.4f %.3f %.3f\n", name, r.median(M::elapsed) * 1e9, r.median(M::instructions), r.median(M::cpucycles));
+    b.run(name, [&] { bench::do_not_optimize(f(static_cast<int>(++j & 1023))); });
+    const auto& r = b.result();
+    std::printf("%s %.4f %.3f %.3f\n", name, r.ns_per_op, r.instr_per_op, r.cyc_per_op);
 }
 int main(int argc, char** argv) {
     if (argc > 1) g_only = std::atoi(argv[1]);
@@ -1010,7 +1007,7 @@ def parse_asm(text):
             k = re.match(r"^([kt]_\d+|k_empty)(\.cold)?$", name)
             if k:
                 cur, cold = k.group(1), bool(k.group(2))
-                funcs.setdefault(cur, {"ins": 0, "div": 0, "fdiv": 0, "call": 0, "canary": 0, "stack": 0, "cold": 0,
+                funcs.setdefault(cur, {"instr": 0, "div": 0, "fdiv": 0, "call": 0, "canary": 0, "stack": 0, "cold": 0,
                                        "callees": []})
             else:
                 cur = None  # another function
@@ -1033,7 +1030,7 @@ def parse_asm(text):
         if cold:
             f["cold"] += 1
             continue
-        f["ins"] += 1
+        f["instr"] += 1
         op = s.split()[0]
         if re.match(r"^i?div[bwlq]?$", op):
             f["div"] += 1
@@ -1152,8 +1149,8 @@ def run(pattern=None):
     for b in bins:  # alone, pinned: no parallel runs
         r = subprocess.run(["taskset", "-c", "3", str(b)], capture_output=True, text=True)
         for line in r.stdout.splitlines():
-            name, ns, ins, cyc = line.split()
-            dyn[name if name != "empty" else f"empty/{b.name}"] = (float(ns), float(ins), float(cyc))
+            name, ns, instr, cyc = line.split()
+            dyn[name if name != "empty" else f"empty/{b.name}"] = (float(ns), float(instr), float(cyc))
     (OUT / "dynamic.json").write_text(json.dumps(dyn))
     print("measured", len(dyn), "kernels", flush=True)
     # Merge into the results of earlier runs, by id: a run of a pattern
@@ -1335,7 +1332,7 @@ def report():
         dyn[f"k_{n}"], dyn[f"t_{n}"] = rec["k_dyn"], rec["t_dyn"]
     empties = results.get("__empty__", [])
     e_ns = min(v[0] for v in empties) if empties else 0.0
-    e_ins = min(v[1] for v in empties) if empties else 0.0
+    e_instr = min(v[1] for v in empties) if empties else 0.0
     e_cyc = min(v[2] for v in empties) if empties else 0.0
     rows = []
     for p in pairs:
@@ -1346,7 +1343,7 @@ def report():
         kd, td = dyn[k], dyn[t]
         net = lambda v, e: max(v - e, 0.25)
         ratio_c = net(kd[2], e_cyc) / net(td[2], e_cyc)
-        ratio_i = net(kd[1], e_ins) / net(td[1], e_ins)
+        ratio_i = net(kd[1], e_instr) / net(td[1], e_instr)
         flags = []
         if ks.get("div", 0) > ts.get("div", 0):
             flags.append(f"div+{ks['div'] - ts.get('div', 0)}")
@@ -1364,11 +1361,11 @@ def report():
         parts = ident.split("/")
         rows.append({"family": fam, "id": ident, "op": parts[0], "shape": parts[1] if len(parts) > 1 else "",
                      "policy": parts[2] if len(parts) > 2 else "",
-                     "real_ns": round(kd[0], 3), "real_ins": round(kd[1] - e_ins, 1), "real_cyc": round(kd[2] - e_cyc, 2),
-                     "ideal_ns": round(td[0], 3), "ideal_ins": round(td[1] - e_ins, 1), "ideal_cyc": round(td[2] - e_cyc, 2),
-                     "ratio_cyc": round(ratio_c, 2), "ratio_ins": round(ratio_i, 2),
-                     "static_ins": ks.get("ins", 0), "static_div": ks.get("div", 0), "static_call": ks.get("call", 0),
-                     "twin_static_ins": ts.get("ins", 0), "twin_div": ts.get("div", 0),
+                     "real_ns": round(kd[0], 3), "real_instr": round(kd[1] - e_instr, 1), "real_cyc": round(kd[2] - e_cyc, 2),
+                     "ideal_ns": round(td[0], 3), "ideal_instr": round(td[1] - e_instr, 1), "ideal_cyc": round(td[2] - e_cyc, 2),
+                     "ratio_cyc": round(ratio_c, 2), "ratio_instr": round(ratio_i, 2),
+                     "static_instr": ks.get("instr", 0), "static_div": ks.get("div", 0), "static_call": ks.get("call", 0),
+                     "twin_static_instr": ts.get("instr", 0), "twin_div": ts.get("div", 0),
                      "flags": " ".join(flags), "class": cls, "ideal": p["ideal"], "note": p["note"],
                      "callees": " ; ".join(ks.get("callees", []))})
     for r in rows:
@@ -1380,7 +1377,7 @@ def report():
     fams = {}
     for r in rows:
         fams.setdefault(r["family"], []).append(r)
-    print(f"{len(rows)} rows; empty call {e_ns:.2f} ns, {e_ins:.1f} ins, {e_cyc:.2f} cyc subtracted")
+    print(f"{len(rows)} rows; empty call {e_ns:.2f} ns, {e_instr:.1f} instr, {e_cyc:.2f} cyc subtracted")
     print(f"{'family':44} {'rows':>5} {'at ideal':>8} {'gaps':>5} {'worst':>7}  worst row")
     for fam, rs in fams.items():
         worst = max(rs, key=lambda r: r["ratio_cyc"])
@@ -1394,12 +1391,12 @@ def show(pattern=".", sort=None):
     rows = [r for r in rows if re.search(pattern, r["id"])]
     if sort:
         rows.sort(key=lambda r: -float(r[sort]))
-    print(f"{'id':52} {'ns':>7} {'ins':>6} {'cyc':>6} | {'ideal ns':>8} {'ins':>6} {'cyc':>6} | {'cyc×':>5} {'ins×':>5}  "
+    print(f"{'id':52} {'ns':>7} {'instr':>6} {'cyc':>6} | {'ideal ns':>8} {'instr':>6} {'cyc':>6} | {'cyc×':>5} {'instr×':>6}  "
           f"{'div':>3} {'call':>4}  flags")
     for r in rows:
-        print(f"{r['id'][:52]:52} {float(r['real_ns']):7.2f} {float(r['real_ins']):6.1f} {float(r['real_cyc']):6.1f} | "
-              f"{float(r['ideal_ns']):8.2f} {float(r['ideal_ins']):6.1f} {float(r['ideal_cyc']):6.1f} | "
-              f"{float(r['ratio_cyc']):5.2f} {float(r['ratio_ins']):5.2f}  {r['static_div']:>3} {r['static_call']:>4}  "
+        print(f"{r['id'][:52]:52} {float(r['real_ns']):7.2f} {float(r['real_instr']):6.1f} {float(r['real_cyc']):6.1f} | "
+              f"{float(r['ideal_ns']):8.2f} {float(r['ideal_instr']):6.1f} {float(r['ideal_cyc']):6.1f} | "
+              f"{float(r['ratio_cyc']):5.2f} {float(r['ratio_instr']):6.2f}  {r['static_div']:>3} {r['static_call']:>4}  "
               f"{r['flags']}")
 
 

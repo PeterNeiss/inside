@@ -193,22 +193,13 @@ endif()
 # Tooling (opt-in): benchmarks, the docs reports, the perf workload
 #---------------------------------------------------------------------------
 if(LIBQ_BUILD_TOOLS)
-    include(FetchContent)
-    FetchContent_Declare(
-        nanobench
-        GIT_REPOSITORY https://github.com/martinus/nanobench.git
-        GIT_TAG v4.3.11
-        SYSTEM
-    )
-    FetchContent_MakeAvailable(nanobench)
-
     add_executable(libq.bench bench.test.cpp)
     target_link_libraries(
         libq.bench
-        PRIVATE libq::libq libq.warnings nanobench
+        PRIVATE libq::libq libq.warnings
     )
 
-    # Regenerates the committed performance tables: every nanobench group
+    # Regenerates the committed performance tables: every group
     # prints native first, so the relative column is the num-vs-native ratio.
     # One run pinned to one core with taskset, as the report's header says.
     set(LIBQ_BENCH_CPU
@@ -220,7 +211,6 @@ if(LIBQ_BUILD_TOOLS)
     add_custom_target(
         libq.perf_report
         COMMAND
-            ${CMAKE_COMMAND} -E env NANOBENCH_SUPPRESS_WARNINGS=1
             ${LIBQ_TASKSET} -c ${LIBQ_BENCH_CPU}
             $<TARGET_FILE:libq.bench>
             ${PROJECT_SOURCE_DIR}/docs/performance.md
