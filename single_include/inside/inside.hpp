@@ -33105,9 +33105,9 @@ namespace ins
     constexpr Out pi_trig(const QR& q)
     {
       constexpr ins::reference R{QR::reference};
-      using V = typename QR::rep;
       ins::math::detail::entry::require_rounding<Out>();
 #ifndef INSIDE_MATH_NO_FP
+      using V = typename QR::rep;
       if constexpr (pi_trig_fp<Out, Cos, R, V>)
         if !consteval
         {
@@ -33342,7 +33342,6 @@ namespace ins
   [[nodiscard]] constexpr auto value_cast(const QR& q)
   {
     constexpr ins::reference R{QR::reference};
-    using V = typename QR::rep;
     constexpr ins::unit_value u{decltype(U)::value};
     constexpr magnitude       f{detail::conversion_factor<R.unit(), u>};
     static_assert(dimension_of(u) == dimension_of(R.unit()), "units: value_cast - the unit has another dimension");
@@ -33354,7 +33353,8 @@ namespace ins
     // j·A is a double exactly, c within 3·2^-53 of its value and the product within 2^-53 more,
     // so y is within 2^-50·|y|.
     namespace engine = ins::math::detail::engine;
-    using S = detail::pi_scaled<f.Ratio, V>;
+    using V          = typename QR::rep;
+    using S          = detail::pi_scaled<f.Ratio, V>;
     if constexpr (S::ints && engine::fp_output<Out>)
       if !consteval
       {
