@@ -30,15 +30,16 @@ that pair:
 
 It also prints a **SHA-256 hash of all the results**. Two machines that print
 the same hash for a pair computed the same bits for every input. Run the tool
-on another compiler, another OS, an ARM board or an `LIBQ_MATH_NO_FP`
+on another GCC build, another OS, an ARM board or a `LIBQ_MATH_NO_FP`
 build, and compare. That is a determinism check you can run yourself, on the
 grids you ship.
 
 The library's own certified pairs, with their hashes, are in
 [certified.md](../certified.md): pairs picked to cover every function, and every
-pair the [examples](../../examples) use. Every CI configuration (optimized,
-debug, sanitized, the FP-free build) recomputes the pairs up to 2²⁰ inputs and
-must match; the weekly run recomputes all of them. A weekly test also scans
+pair the [examples](../../examples) use. CI's optimized configurations
+(including the FP-free build) recompute the pairs up to 2²⁰ inputs, its debug
+ones (sanitized, `-Werror`) those up to 4096, and they must match; the weekly
+run recomputes all of them. A weekly test also scans
 the examples' unoptimized build and fails if one of their pairs has no row
 (`find_grids`, with `-DLIBQ_SLOW_TESTS=ON`).
 
@@ -174,12 +175,12 @@ same way.
 - **What the scanner cannot see.**
   - Calls inlined away by an optimized build, and calls evaluated only at
     compile time, leave no symbol. Build unoptimized, or add the pair by hand.
-  - `math::sin` and `cos` of an angle in degrees or turns run the
-    integer path alone and are reported, but not certified: the tool cannot
-    rebuild their unit types.
+  - `math::sin` and `cos` of an angle in degrees or turns are reported,
+    but not certified: the tool cannot rebuild their unit types.
   - Inputs on continuous grids have no finite set of inputs, and are
     reported as not certifiable. So is a pair with a grid number past the
     64-bit rational, which the certify program cannot spell.
-- **Inverse trigonometry into degrees.** `value_cast` of a radian result
-  rounds a second time ([the math engine](math-engine.md#what-is-guaranteed)). A certified
-  `asin` pair covers the radian result, not the conversion.
+- **Inverse trigonometry into degrees.** `asin`, `acos`, `atan` and `atan2`
+  with a named result in degrees or turns round once; `value_cast` of a radian
+  result rounds a second time ([the math engine](math-engine.md#what-is-guaranteed)).
+  A certified `asin` pair covers the radian result, not such a conversion.

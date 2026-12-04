@@ -1,6 +1,6 @@
 # Roadmap
 
-What is deliberately *not* implemented, as of November 2026, and what would
+What is deliberately *not* implemented, as of December 2026, and what would
 unblock each item. Nothing here is a promise of
 a date; the [changelog](../CHANGELOG.md) records what has shipped.
 

@@ -40,6 +40,7 @@ ctest --test-dir build
 | `LIBQ_MATH_NO_FP` | `OFF` | build without hardware floating point: the math engine's integer path computes every result |
 | `LIBQ_FMA` | `ON` | add `-mfma` on x86-64 to everything that links `libq::libq` |
 | `LIBQ_INSTALL` | `ON` at top level | install the headers and the files `find_package(libq)` needs |
+| `LIBQ_BENCH_CPU` | `3` | the core `libq.perf_report` pins the benchmark to (`taskset -c`; with `LIBQ_BUILD_TOOLS=ON`) |
 
 `LIBQ_FMA` needs a Haswell/Piledriver (2013) or later CPU; turn it
 off for older ones. The results do not depend on it, only the speed of the
@@ -51,13 +52,15 @@ math functions.
 
 | Label | Runs |
 |---|---|
-| `example` | the 44 programs in `examples/` |
+| `example` | the 46 programs in `examples/` |
+| `proposal` | the programs the papers in `docs/proposal/` quote, and that the papers quote them verbatim |
 | `compile-fail` | `tests/fail/`: ill-formed uses that must keep their diagnostics; each case names the expected message on its first line (`// EXPECT: …`) |
-| `fuzz` | the property fuzzer (in an optimized build only: `Release`, `RelWithDebInfo`, `MinSizeRel`) and the differential oracle (`tests/differential`), which recomputes arithmetic, stores and conversions exactly in Python |
+| `fuzz` | the property fuzzer (in an optimized build only: `Release`, `RelWithDebInfo`, `MinSizeRel`) |
+| `differential` | the differential oracle (`tests/differential`, when Python 3 is found), which recomputes arithmetic, stores and conversions exactly in Python |
 | `accuracy` | the math accuracy sweep |
 | `certify` | the certified math pairs of `docs/certified.md` |
 | `tooling` | no pre-C++26 compatibility code or old name came back |
-| `perf` | the perf workload (with `LIBQ_BUILD_TOOLS=ON`) |
+| `perf` | the code generation guard (`tests/perf_codegen.test.cpp`, x86-64): the hot paths stay call-free |
 
 ## Before a pull request
 
@@ -104,7 +107,7 @@ smoke tests that should see it.
 `tools/` holds what no test runs: the minimax generator, the
 perf comparison scripts below, `symbol_lengths.sh` (how long the names of
 num and quantity types are, mangled and printed) and
-`units_compile_time.sh`.
+`units_compile_time.sh` (how long the units take to compile).
 
 ## Generated files
 
@@ -136,11 +139,12 @@ baseline, given as two include dirs (a baseline:
 
 | Script | Measures |
 |---|---|
-| `irgate.sh <a> <b>` | the cachegrind instruction count of the perf workload's 13 keys, before and after (needs valgrind) |
+| `irgate.sh <a> <b>` | the cachegrind instruction count of the perf workload's 14 keys, before and after (needs valgrind) |
 | `gate.sh <label> <inc>`, `instrdiff.py <a.md> <b.md>` | the benchmark table for one include dir; the rows whose instr/op moved |
 | `kern.sh <inc> <kernels.cpp>` | per `k_*` function: hot-path instructions, divisions, stack canary, calls |
 | `dyn.sh <inc> <driver.cpp>` | instructions per iteration of a loop, with `perf stat` |
 | `matrix.sh <commit>` | a commit's Debug and `LIBQ_MATH_NO_FP` builds and tests, in a separate worktree |
+| `perfmap.py inventory \| run [regex] \| report` | every public run-time operation on every grid shape and policy, against an ideal twin (`twins.hpp`): static asm counts and run time; `inventory.cpp` lists the public surface. Links CORE-MATH (`build/core-math-lib/libcoremath.a`) and GMP (`-lgmp`) as references |
 
 ## Documentation
 

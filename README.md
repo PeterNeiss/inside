@@ -94,6 +94,7 @@ the ideas. Then:
 
 - **Guides**, for everyday use:
   [grids](docs/guide/grids.md) ·
+  [types as text](docs/guide/id.md) ·
   [policies](docs/guide/policies.md) ·
   [arithmetic](docs/guide/arithmetic.md) ·
   [conversions and text](docs/guide/conversions.md) ·

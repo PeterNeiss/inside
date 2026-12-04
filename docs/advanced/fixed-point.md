@@ -19,7 +19,7 @@ An unsigned Q8.8 register (8 integer bits, 8 fractional bits, every one of the
 65536 bit patterns) is:
 
 ```cpp
-using uq8_8 = id<"[0..65535/256] 1/256 round_half_away">;   // == q::uq8_8
+using uq8_8 = id<"[0..65535/256] 1/256 round_half_away">;   // == q::formats::uq8_8
 ```
 
 `<q/id/formats.hpp>` has the common ones, in `q::formats` ([Grids](../guide/grids.md#predefined-formats)):
@@ -28,7 +28,7 @@ using uq8_8 = id<"[0..65535/256] 1/256 round_half_away">;   // == q::uq8_8
 |---|---|---|
 | `uq4_4`, `uq8_8`, `uq16_16` | unsigned Q4.4, Q8.8, Q16.16, `round_half_away` | `uint8_t`, `uint16_t`, `uint32_t` |
 | `unorm8`, `unorm16`, `unorm32` | [0, 1] in steps of 1/(2ᴺ − 1), so 1.0 is exact, `round_half_away` | `uint8_t`, `uint16_t`, `uint32_t` |
-| `uint8` … `uint64`, `int8` … `int64` | the full integer ranges (`int64` from −(2⁶³ − 1)) | the same width |
+| `uint8` … `uint64`, `int8` … `int64` | the full integer ranges | the same width |
 
 Any other format is one line: a signed Q1.14 sample is
 `id<"[-1..1] 1/16384 round_half_away">`, a 0.5 °C step
@@ -85,7 +85,7 @@ functions, each against a native baseline with hardware counters (built by the
 `libq.perf_report` target). On the reference machine Q8.8 accumulation
 runs faster than the hand-written native code; construction and division
 match it; an add, a subtraction or a product costs a few instructions more
-(about 70–85% of native speed). A checked store adds a compare and branch; `unsafe`
+(about 65–90% of native speed). A checked store adds a compare and branch; `unsafe`
 or `sum` removes it from a proven-safe inner loop.
 
 ## Q formats with units

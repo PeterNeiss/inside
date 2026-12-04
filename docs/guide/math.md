@@ -186,7 +186,7 @@ constants are quantities in `q::constants`
 
 ## Speed
 
-Onto the grid deduced from the input, the functions run between about 3×
+Onto the grid deduced from the input, the functions run between about 2×
 slower and 3× faster than `<cmath>`; an input of at most 256 points is a
 table lookup. Onto grids as fine as a `double`, correct rounding costs a few
 times `<cmath>`. The [performance page](../performance.md) has the numbers.

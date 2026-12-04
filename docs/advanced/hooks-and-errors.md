@@ -115,7 +115,7 @@ Errors are reported as a `q::error`. The library does not use
 | `overflow` | the value does not fit its destination: a num's range, a native type (`to<T>()`) |
 | `rounding_error` | the value is between two notches, and the policy does not round |
 | `division_by_zero` | the divisor is 0, or a fraction's denominator is (`parse("1/0")`) |
-| `domain_error` | the argument is outside the function's mathematical domain: `sqrt` of a negative, `pow` of a negative base |
+| `domain_error` | the argument is outside the function's domain where the grids cannot rule it out: `log` or `sqrt` of a multivector with no real result, two `std::mdspan` with run-time extents that differ (`dot`, `transform_into`) |
 | `not_finite` | a NaN or an infinity came in from a `double` |
 | `invalid_format` | text that is not a number (`parse`, `operator>>`) |
 | `missing_unit` | a quantity's text without its unit: `"12.5"` for metres |

@@ -1,7 +1,7 @@
 # Determinism and reproducibility
 
 libq is built for results you can reproduce: the same inputs give the same
-bits, across compilers, optimisation levels and machines. That matters for
+bits, across builds, optimisation levels and machines. That matters for
 fuzzing corpora, record and replay, deterministic simulation, lockstep
 networking and regression baselines. This page says exactly what is guaranteed,
 and under which build conditions. It is also the home of the floating-point
@@ -178,8 +178,9 @@ real programs, such as 2⁻¹⁴ coordinates, 1/4096 ratios and decibel steps.
   [certified.md](../certified.md): the pairs up to 2²⁰ inputs in an optimized
   build, the small ones in a debug build. Each configuration (optimized,
   debug, the FP-free build) has to reproduce the same hashes. The weekly run
-  recomputes every pair, up to 2³² inputs. A debug build also scans the
-  examples' symbols and fails if one of their pairs has no row.
+  recomputes every pair, up to 2³² inputs, and its slow debug build
+  (`-DLIBQ_SLOW_TESTS=ON`) scans the examples' symbols and fails if one of
+  their pairs has no row.
 - The FP-free smoke test puts a poisoned `<cmath>`
   (`tests/nofp_poison`) first on the include path, so a
   `LIBQ_MATH_NO_FP` build that pulls in floating-point math fails to
