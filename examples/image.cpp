@@ -115,7 +115,7 @@ int main()
   std::cout << "heat: " << heat[0, 0] << " to " << heat[3, 5] << ", mean " << (heat_total / 24_q) << "\n";
 
   // The hottest cell, by comparing quantities;
-  // the indices of the extents 4 × 6 are id<"[0..3]">, <{0, 5}>.
+  // the indices of the extents 4 × 6 are id<"[0..3]"> and id<"[0..5]">.
   extent_index_t<kelvin_view::extents_type, 0> hot_r;
   extent_index_t<kelvin_view::extents_type, 1> hot_c;
   for (auto [r, c] : indices(heat))

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // One length type from the Planck length (1.616255·10^-35 m) to the observable universe (8.8·10^26 m),
-// on a 10^-41 m grid of about 2^226 points; the _g literal spells its grid numbers exactly.
+// on a 10^-41 m grid of about 2^226 points; its type's text spells its grid numbers exactly.
 
 #include <format>
 #include <iostream>

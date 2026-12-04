@@ -32,7 +32,6 @@ int main()
   static_assert(i * i == j * j);
   static_assert(j * j == k * k);
   static_assert(i * i == k * k);
- // static_assert(i * i == j * j == k * k = i * j * k == -1_q);
   static_assert(i * j * k == -1);
   static_assert(i * j == k && j * i == -k);
   static_assert(j * k == i && k * i == j);
