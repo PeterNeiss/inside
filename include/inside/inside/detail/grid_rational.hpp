@@ -8,6 +8,8 @@
 #include <inside/inside/detail/number_text.hpp> // the literal grammar (_g)
 #include <inside/inside/detail/big_rational.hpp>
 
+#include <utility> // std::unreachable
+
 // The grid-number vocabulary.
 // A grid's limits and notch (what interval and grid are made of) are grid_numbers of any size:
 // inline while they fit the 64-bit rational, else an interned big_rational
@@ -113,7 +115,18 @@ namespace ins
     [[nodiscard]] constexpr detail::big_rational big() const
     {
       if (Den == 0)
-        return Num == 0 ? detail::big_rational{} : *Big;
+      {
+        if (Num == 0)
+          return detail::big_rational{};
+        // Interned: run time makes no value past 64 bits, it only copies a constant's, so Big is set
+        // (the optimizer sees a run-time value's Big as null and would warn of its dereference).
+        if !consteval
+        {
+          if (Big == nullptr)
+            std::unreachable();
+        }
+        return *Big;
+      }
       detail::big_rational r;
       r.Num = detail::big_int::of_limb(Num, Den < 0);
       r.Den = detail::big_int{detail::abs_den(Den)};

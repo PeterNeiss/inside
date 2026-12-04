@@ -273,6 +273,9 @@ leaves it out), and kind and origin references are plain pointers.
 - `min` and `max` of two points kept the lattice through both on the one
   value left (`min(id<"[5]">{}, id<"[100]">{})` was `id<"[5..5] 95">`),
   which a quantity could not hold: the result is the point `id<"[5]">`.
+- An optimized build with `-Wnull-dereference` warned in a comparison of grid
+  numbers (an interval's `<=>`): the optimizer saw the interned value's
+  pointer as null on a path only a compile-time value reaches.
 
 ## 0.11.0 — 2026-11-21
 
