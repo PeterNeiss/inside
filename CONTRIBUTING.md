@@ -59,7 +59,7 @@ math functions.
 | `differential` | the differential oracle (`tests/differential`, when Python 3 is found), which recomputes arithmetic, stores and conversions exactly in Python |
 | `accuracy` | the math accuracy sweep |
 | `certify` | the certified math pairs of `docs/certified.md` |
-| `tooling` | no pre-C++26 compatibility code or old name came back |
+| `tooling` | no pre-C++26 compatibility code or old name came back; with `LIBQ_BUILD_TOOLS=ON`, the developer tools in `tools/` still work against the headers (`tools_check`) |
 | `perf` | the code generation guard (`tests/perf_codegen.test.cpp`, x86-64): the hot paths stay call-free |
 
 ## Before a pull request
@@ -104,7 +104,8 @@ smoke tests that should see it.
 
 ## Developer tools
 
-`tools/` holds what no test runs: the minimax generator, the
+`tools/` holds the developer tools (with `LIBQ_BUILD_TOOLS=ON` the
+`tools_check` test keeps them working against the headers): the minimax generator, the
 perf comparison scripts below, `symbol_lengths.sh` (how long the names of
 num and quantity types are, mangled and printed) and
 `units_compile_time.sh` (how long the units take to compile).

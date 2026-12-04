@@ -230,4 +230,21 @@ if(LIBQ_BUILD_TOOLS)
         libq.perf_workload
         PRIVATE libq::libq libq.warnings
     )
+
+    # The developer tools still work against the headers (tools_check.cmake).
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME libq.tests.tools_check
+            COMMAND
+                ${CMAKE_COMMAND} -D LIBQ_ROOT=${PROJECT_SOURCE_DIR} -D
+                CXX=${CMAKE_CXX_COMPILER} -D PYTHON=${Python3_EXECUTABLE} -D
+                OUT=${CMAKE_CURRENT_BINARY_DIR}/tools_check -P
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools_check.cmake
+        )
+        set_tests_properties(
+            libq.tests.tools_check
+            PROPERTIES LABELS "tooling" TIMEOUT 900
+        )
+    endif()
 endif()
