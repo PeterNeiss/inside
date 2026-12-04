@@ -17,6 +17,7 @@ target_sources(
                 id/detail/big_rational.hpp
                 id/detail/call_policy.hpp
                 id/detail/config.hpp
+                id/detail/constant.hpp
                 id/detail/core.hpp
                 id/detail/diag_text.hpp
                 id/detail/division.hpp
@@ -72,6 +73,7 @@ target_sources(
                 units/detail/quantity.hpp
                 units/detail/unit_grammar.hpp
                 units/detail/unit_key.hpp
+                units/detail/unit_text.hpp
                 units/geoalg.hpp
                 units/io.hpp
                 units/mdspan.hpp

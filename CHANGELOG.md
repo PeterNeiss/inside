@@ -41,6 +41,12 @@ github.com/PeterNeiss/libq.
   variable) is ambiguous with the namespace where both are visible: rename it.
   A local variable `q` is fine.
 
+### Fixed
+
+- An installed library compiles: the header file set left out
+  `id/detail/constant.hpp` and `units/detail/unit_text.hpp`, so
+  `#include <q/id.hpp>` failed after `cmake --install` (0.12.0 too).
+
 ## 0.12.0 — 2026-12-04
 
 An inside type can be spelled as text, and prints the same way:
