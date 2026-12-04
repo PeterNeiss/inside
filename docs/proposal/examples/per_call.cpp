@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: a policy for one call, and actions that see what a policy did.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

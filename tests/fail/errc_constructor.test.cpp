@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Fallible construction is try_make (std::expected); the former
 // `inside(value, error&)` constructor names the replacement.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     error            ec{};

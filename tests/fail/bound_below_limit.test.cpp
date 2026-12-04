@@ -1,10 +1,10 @@
 // EXPECT: the bound is below a limit's denominator
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Each limit is a value of the grid, so the bound covers its denominator.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     id<key{grid{interval{0, "1/3"_q}, max_denominator{2}}}> x{0};
     (void)x;
 }

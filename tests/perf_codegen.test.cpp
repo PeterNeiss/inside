@@ -16,11 +16,11 @@
 // Both functions are extern "C" so the symbol names survive un-mangled and the
 // disassembly is easy to slice. x86-64 GNU/Clang only (see CMakeLists guard).
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
 #include <cstddef>
 
-using namespace ins;
+using namespace q;
 
 // A plain integer grid: native integer storage, integer-aligned. `x + y` widens
 // the grid type but stays on the integer fast path.
@@ -86,18 +86,18 @@ extern "C" long ins_perf_range_sum() {
 // Units: a conversion rescales the grid and keeps the raw, so km → mm on an
 // index raw is no instruction at all; a sum in the common unit is one
 // multiply-add of raws.
-using km_t = ins::id<"[0..100] 1/1000 [km]">;
-using m_t  = ins::id<"[0..1000] [m]">;
+using km_t = q::id<"[0..100] 1/1000 [km]">;
+using m_t  = q::id<"[0..1000] [m]">;
 
 extern "C" long ins_perf_unit_in(long a) {
     const km_t d{id<"[0..100] 1/1000">::from_raw(static_cast<km_t::rep::raw_type>(a), unsafe),
-                 ins::si::kilo(ins::si::metre)};
-    return static_cast<long>(d.numerical_value_in(ins::si::milli(ins::si::metre)).raw());
+                 q::si::kilo(q::si::metre)};
+    return static_cast<long>(d.numerical_value_in(q::si::milli(q::si::metre)).raw());
 }
 
 extern "C" long ins_perf_unit_sum(long a, long b) {
     const km_t x{id<"[0..100] 1/1000">::from_raw(static_cast<km_t::rep::raw_type>(a), unsafe),
-                 ins::si::kilo(ins::si::metre)};
-    const m_t  y{id<"[0..1000]">::from_raw(static_cast<m_t::rep::raw_type>(b), unsafe), ins::si::metre};
-    return static_cast<long>((x + y).numerical_value_in(ins::si::metre).raw());
+                 q::si::kilo(q::si::metre)};
+    const m_t  y{id<"[0..1000]">::from_raw(static_cast<m_t::rep::raw_type>(b), unsafe), q::si::metre};
+    return static_cast<long>((x + y).numerical_value_in(q::si::metre).raw());
 }

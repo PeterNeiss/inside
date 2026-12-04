@@ -17,9 +17,9 @@ toc-depth: 2
 We propose the functions of `<cmath>` for `inside`, the bounded number with an
 exact rational step proposed in [*`inside`: numbers whose range and step size
 are part of the
-type*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/inside.md)
+type*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/inside.md)
 (*the number paper* below), and for the quantities of [*Quantities on
-`inside`*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/quantity.md)
+`inside`*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/quantity.md)
 (*the quantity paper*).
 
 Each function returns the *correctly rounded* point of its output grid: the
@@ -33,7 +33,7 @@ reduced exactly, so `cos` of 120° is exactly −1/2.
 
 This paper depends on the number paper; its section on quantities depends on
 the quantity paper. The reference implementation is
-[inside v0.10.0](https://github.com/PeterNeiss/inside/tree/v0.10.0).
+[inside v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0).
 
 # Revision history {- .unlisted}
 
@@ -83,8 +83,8 @@ auto wave(angle a) {
 
 # A tour
 
-The listings use the reference implementation's namespace `ins`, which
-holds the number and the quantities, and `ins::math`. Each one is a region
+The listings use the reference implementation's namespace `q`, which
+holds the number and the quantities, and `q::math`. Each one is a region
 of a program that compiles and checks its own results.
 
 **A function rounds once, onto the grid it returns.**
@@ -385,7 +385,7 @@ alone, with no difference and no result left undecided at the precision cap.
 A SHA-256 of each pair's results is committed (`docs/certified.md`), CI
 reproduces every pair up to 2²⁰ inputs in every configuration and all of them
 weekly, and the tool certifies any other pair the same way. A build without
-floating point (`INSIDE_MATH_NO_FP`, one of the CI configurations)
+floating point (`LIBQ_MATH_NO_FP`, one of the CI configurations)
 computes every result on the integer path, and the results do not change.
 
 Onto the grid deduced from the input, the functions run from about 2× slower to

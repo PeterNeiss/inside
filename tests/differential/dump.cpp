@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// inside.differential: prints random cases of every family for
+// libq.differential: prints random cases of every family for
 // check.py, which runs it.
-//   inside.differential <seed> <n>      n cases per grid and family
+//   libq.differential <seed> <n>      n cases per grid and family
 
 #include "dump.hpp"
 

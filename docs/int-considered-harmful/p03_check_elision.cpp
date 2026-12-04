@@ -28,9 +28,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 template<typename T>
 [[gnu::always_inline]] inline void sink(T&& v)

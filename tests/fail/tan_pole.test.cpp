@@ -3,9 +3,9 @@
 // tan checks its domain on the input grid: an interval holding a pole (an odd
 // multiple of pi/2) is rejected at compile time; on one branch the result is a
 // plain inside.
-#include <inside/math.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     using angle = id<"[0..2] 1/1024 round_half_away">;

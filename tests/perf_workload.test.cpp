@@ -25,7 +25,7 @@
 //   math_rotor        — exp of a bivector of G(3,0) onto a rotor, each part
 //                       onto a 2^-20 grid (units/geoalg.hpp, the double tier)
 //
-// The work is intentionally small and scaled by INSIDE_PERF_SCALE so cachegrind
+// The work is intentionally small and scaled by LIBQ_PERF_SCALE so cachegrind
 // (~20-50x slowdown) stays well inside the CI time budget. Bump the scale for a
 // deeper local run; baselines are captured at scale 1.
 //
@@ -33,22 +33,22 @@
 // and the input sequence is a fixed integer recurrence (no RNG) so the
 // instruction count is byte-for-byte reproducible.
 
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/math.hpp>
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 
-#ifndef INSIDE_PERF_SCALE
-    #define INSIDE_PERF_SCALE 1
+#ifndef LIBQ_PERF_SCALE
+    #define LIBQ_PERF_SCALE 1
 #endif
 
-using namespace ins;
-using ins::detail::rational; // the library's own 64-bit fraction: a workload of its paths
+using namespace q;
+using q::detail::rational; // the library's own 64-bit fraction: a workload of its paths
 
 namespace {
 using I = id<"[-1000000..1000000]">;        // integer fast path
@@ -56,7 +56,7 @@ using Q = id<"[-1000..1000] 1/16">;         // Q-format (fixed-point) fast path
 
 volatile std::int64_t g_sink = 0; // defeat dead-code elimination
 
-constexpr long iters = 200000L * INSIDE_PERF_SCALE; // ~1e6 ops at scale 1
+constexpr long iters = 200000L * LIBQ_PERF_SCALE; // ~1e6 ops at scale 1
 
 // a cheap LCG step keeps the operands varied but fully deterministic
 inline std::int64_t lcg(std::int64_t& x) { return x = x * 6364136223846793005LL + 1442695040888963407LL; }
@@ -180,7 +180,7 @@ std::int64_t run_rational_compare() {
 }
 
 // Math: a fixed sweep over the input grid, one call per step.
-constexpr long math_iters = 10000L * INSIDE_PERF_SCALE;
+constexpr long math_iters = 10000L * LIBQ_PERF_SCALE;
 
 template <typename In, typename F>
 std::int64_t run_math(F f) {
@@ -224,18 +224,18 @@ std::int64_t run_math_decimal() {
 
 } // namespace
 
-// G(3,0): the bivectors e₁e₂, e₁e₃, e₂e₃ square to -1 (in ins::units, where a unit's text finds them).
-namespace ins::units {
-inline constexpr auto e1 = ins::basis_vector<"e1", ins::geometric<+1>>;
-inline constexpr auto e2 = ins::basis_vector<"e2", ins::geometric<+1>>;
-inline constexpr auto e3 = ins::basis_vector<"e3", ins::geometric<+1>>;
-} // namespace ins::units
+// G(3,0): the bivectors e₁e₂, e₁e₃, e₂e₃ square to -1 (in q::units, where a unit's text finds them).
+namespace q::units {
+inline constexpr auto e1 = q::basis_vector<"e1", q::geometric<+1>>;
+inline constexpr auto e2 = q::basis_vector<"e2", q::geometric<+1>>;
+inline constexpr auto e3 = q::basis_vector<"e3", q::geometric<+1>>;
+} // namespace q::units
 
 namespace {
 using bivector =
-    ins::multivector<ins::id<"[-4..4] 1/512 [e1*e2] round_half_away">, ins::id<"[-4..4] 1/512 [e1*e3] round_half_away">, ins::id<"[-4..4] 1/512 [e2*e3] round_half_away">>;
-using rotor = ins::
-    multivector<out20, ins::id<ins::quantity_key<e1 * e2, out20>>, ins::id<ins::quantity_key<e1 * e3, out20>>, ins::id<ins::quantity_key<e2 * e3, out20>>>;
+    q::multivector<q::id<"[-4..4] 1/512 [e1*e2] round_half_away">, q::id<"[-4..4] 1/512 [e1*e3] round_half_away">, q::id<"[-4..4] 1/512 [e2*e3] round_half_away">>;
+using rotor = q::
+    multivector<out20, q::id<q::quantity_key<e1 * e2, out20>>, q::id<q::quantity_key<e1 * e3, out20>>, q::id<q::quantity_key<e2 * e3, out20>>>;
 
 std::int64_t run_math_rotor() {
     std::int64_t   acc = 0, x = 1;
@@ -295,7 +295,7 @@ int main(int argc, char** argv) {
     g_sink = acc;
     std::printf("perf_workload key=%s scale=%d sink=%lld\n",
                 key,
-                static_cast<int>(INSIDE_PERF_SCALE),
+                static_cast<int>(LIBQ_PERF_SCALE),
                 static_cast<long long>(g_sink));
     return 0;
 }

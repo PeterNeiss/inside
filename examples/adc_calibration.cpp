@@ -5,17 +5,17 @@
 #include <concepts>
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   // dimensions
   inline constexpr auto cts = base_unit<"cts", "count">;
-} // namespace ins::units
+} // namespace q::units
 
 namespace
 {
@@ -32,7 +32,7 @@ namespace
 
 int main()
 {
-  using namespace ins::si;
+  using namespace q::si;
 
   const adc_counts    raw        {2048, cts};
   const offset_counts offset     {12  , cts};

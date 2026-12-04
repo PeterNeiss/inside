@@ -1,9 +1,9 @@
 // EXPECT: may fall outside this grid
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // An inside whose grid is wider than the target's does not store implicitly.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     const id<"[0..200]"> wide{75};

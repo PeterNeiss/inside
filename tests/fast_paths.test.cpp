@@ -5,9 +5,9 @@
 // operation (which takes the fast path) and once by the exact wide store or
 // exact arithmetic (detail::assign_exact, exact_of), over every value of a
 // small grid or a sweep past its limits, under every policy.
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
 
 #include <gtest/gtest.h>
 
@@ -24,8 +24,8 @@
 #include <vector>
 
 namespace fast_path_tests {
-using namespace ins;
-namespace bd = ins::detail;
+using namespace q;
+namespace bd = q::detail;
 
 // The exact store of v into L under flags F: the value, or the error.
 template <class L, policy_flag F, class V>

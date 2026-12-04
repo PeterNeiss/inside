@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Quantities and points read from text with their units: parse, parse_exact, >> into an expected.
 
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
 #include "units_text_other.hpp"
 
@@ -13,8 +13,8 @@
 #include <string>
 #include <string_view>
 
-namespace ins::units::units_text_tests {
-using namespace ins;
+namespace q::units::units_text_tests {
+using namespace q;
 
 namespace {
 using metres   = id<"[0..100'000] 1/1000 [m]">;
@@ -214,4 +214,4 @@ TEST(UnitsTextTest, each_call_sees_the_units_declared_before_it) {
     EXPECT_EQ(units_text_other::parse_dollars("150 ¢").error(), error::unknown_unit);
     EXPECT_EQ(to_string(*units_text_other::parse_dollars("1.5 USD")), "1.50 USD");
 }
-} // namespace ins::units::units_text_tests
+} // namespace q::units::units_text_tests

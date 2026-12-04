@@ -1,11 +1,11 @@
 // EXPECT: each I is an index type
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // extents_of takes index types: insides on non-negative integers.
-#include <inside/inside.hpp>
-#include <inside/inside/mdspan.hpp>
+#include <q/id.hpp>
+#include <q/id/mdspan.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     extents_of<id<"[-1..5]">> e;
     (void)e;
 }

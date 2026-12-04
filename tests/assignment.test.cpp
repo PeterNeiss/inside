@@ -3,15 +3,15 @@
 // rationals, other insides), try_make, the casts and predicates, wrap
 // arithmetic, rounding of negative values, and the compound assignments.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -31,9 +31,9 @@
 
 // inside_assign
 namespace inside_assign_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // conversion between bounds with compatible grids
 TEST(InsideAssignTest, conversion_between_bounds_with_compatible_grids) {
@@ -378,8 +378,8 @@ TEST(InsideAssignTest, non_integer_mapping_inside_to_inside_clamp_domain_fail) {
 
 // wrap on fractional / notch grids (insidable rhs)
 TEST(InsideAssignTest, wrap_on_fractional_notch_grids_insidable_rhs) {
-    using namespace ins;
-    using namespace ins::formats;
+    using namespace q;
+    using namespace q::formats;
     // {0,1} notch 1/4 — integer interval but fractional notch. Wrap period is
     // (Upper - Lower) + Notch = 1.25; slots {0, .25, .5, .75, 1.0}.
     using dst = id<"[0..1] 1/4 wrap|round_half_away">;
@@ -457,9 +457,9 @@ TEST(InsideAssignTest, mixed_sign_integers_compare_by_value) {
 // (The former `inside(value, error&)` constructor is gone; assigning with an error
 // code stays `b.on_error(ec) = value`.)
 namespace try_make_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // out of range → overflow
 TEST(TryMakeTest, out_of_range_is_overflow) {
@@ -513,9 +513,9 @@ TEST(TryMakeTest, errors_are_values_at_compile_time) {
 
 // casts
 namespace casts_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // numeric_limits handles signed and wrapping bounds
 TEST(CastsTest, numeric_limits_handles_signed_and_wrapping_bounds) {
@@ -717,9 +717,9 @@ TEST(CastsTest, clamp_cast_with_rounding_accept_an_inside_source) {
 // The oracle is an independent __int128 modular wrap, so values are checked, not
 // pinned to magic constants.
 namespace wrap_overflow_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 // Reference: reduce v into [lo, hi] by wrapping (range = hi - lo + 1).
@@ -822,9 +822,9 @@ TEST(WrapOverflowTest, wrap_still_correct_on_a_small_symmetric_grid) {
 //   * round_toward_zero truncated toward -inf instead of toward zero.
 // The fix rounds in value space, so assignment and division now agree.
 namespace round_negative_ties_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // round_half_away assignment is half-away-from-zero on negatives
 TEST(RoundNegativeTiesTest, round_half_away_assignment_is_half_away_from_zero_on_negatives) {
@@ -909,9 +909,9 @@ TEST(RoundNegativeTiesTest, cross_grid_conversion_rounds_every_mode_in_value_spa
 
 // compound_assign
 namespace compound_assign_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // Raw int/float/double are no longer arithmetic-mutation operands: `b += 1`,
 // `b *= 2.0` are ill-formed (guidance static_assert in arithmetic.hpp). As with
@@ -1148,9 +1148,9 @@ TEST(CompoundAssignTest, compound_non_fast_storages_still_route_through_plus_rhs
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // Integer raw mapping into a full-width int64 target: the old map_raw added
 // trunc(Offset) (up to 2^63) before raw_lo<L>, overflowing on the way.
@@ -1528,10 +1528,10 @@ TEST(AssignmentTest, double_on_a_wide_rounding_grid_takes_the_exact_path) {
 }
 
 TEST(AssignmentTest, dyadic_source_into_integer_grid_reads_the_value) {
-    using RealWide = ins::id<"[-8..8] 1/4">;
-    using Int10    = ins::id<"[0..10]">;
-    using namespace ins;
-    using namespace ins::formats;
+    using RealWide = q::id<"[-8..8] 1/4">;
+    using Int10    = q::id<"[0..10]">;
+    using namespace q;
+    using namespace q::formats;
     const RealWide half = RealWide{2.5};
     EXPECT_EQ(detail::to_value(Int10{half, clamp | round_half_away}), 3);
     Int10 i{0};
@@ -1544,9 +1544,9 @@ TEST(AssignmentTest, dyadic_source_into_integer_grid_reads_the_value) {
 }
 
 TEST(AssignmentTest, try_make_reports_on_checked_dyadic_target) {
-    using RealWide = ins::id<"[-8..8] 1/4">;
-    using namespace ins;
-    using namespace ins::formats;
+    using RealWide = q::id<"[-8..8] 1/4">;
+    using namespace q;
+    using namespace q::formats;
     using Checked = id<"[0..4] 1/4">;
     EXPECT_EQ(Checked::try_make(RealWide{7.5}).error(), error::overflow);
 }
@@ -1714,7 +1714,7 @@ TEST(AssignmentTest, store_rounds_the_exact_value_not_its_double) {
 }
 
 //---------------------------------------------------------------------------
-// inside::operator/= and operator%= (inside/detail/core.hpp) with an inside rhs
+// inside::operator/= and operator%= (id/detail/core.hpp) with an inside rhs
 //---------------------------------------------------------------------------
 // compound /= and %= with a rounding inside rhs (run time)
 TEST(AssignmentTest, compound_and_policy_handle_with_a_rounding_inside) {
@@ -1861,8 +1861,8 @@ TEST(AssignmentTest, rounding_on_an_unanchored_grid_past_the_64_bit_lower_index)
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A non-negative rational is past an all-negative grid.
@@ -1934,8 +1934,8 @@ TEST(AssignmentArmTest, wrap_of_an_exact_value_off_the_grid) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // round_half_even onto a bound: a tie goes to the even numerator (1/4 → 0),
@@ -1948,8 +1948,8 @@ TEST(AssignmentArmTest, half_even_tie_onto_a_bound) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A fraction raw past 64 bits rounds an exact value off its bound onto it

@@ -15,7 +15,7 @@ build rules that the other pages link to.
 | units: conversions, mixed-unit sums, points | **always** | none: a conversion is an exact grid rescale |
 | conversions to and from `double` and `float` | **yes** | IEEE-754, round to nearest; fast-math and x87 excess precision are rejected at compile time |
 | conversions to and from `long double` | **per format** | one rounding to the platform's `long double` (x87 80-bit, IEEE quad, or `double`) |
-| `ins::math`, `units/math.hpp`, `value_cast` across π | **yes** | the same build rules as `double`, for the floating-point tiers (none under `INSIDE_MATH_NO_FP`); see [the math engine](#the-math-engine) for what *correctly rounded* covers |
+| `q::math`, `units/math.hpp`, `value_cast` across π | **yes** | the same build rules as `double`, for the floating-point tiers (none under `LIBQ_MATH_NO_FP`); see [the math engine](#the-math-engine) for what *correctly rounded* covers |
 | compile-time constants and coefficient tables | **always** | `constexpr` series; the minimax coefficients are committed hex literals |
 | text: `to_string`, `parse`, `<<`, `>>`, `std::format` | **always** | none: integer digits, no locale |
 | `uniform<B>(rng)` | **always** | the same generator and seed |
@@ -39,12 +39,12 @@ differently:
 - The widths are fixed: the 64-bit paths work in `std::int64_t` and `std::uint64_t`,
   and wide raws are arrays of 64-bit limbs.
 - A continuous inside stores a fraction of two 64-bit integers
-  (`inside/detail/rational.hpp`), the library's own type. Its 64-bit steps on
-  such raws are overflow-detecting (`inside/detail/numbers.hpp`) and fall back to
+  (`id/detail/rational.hpp`), the library's own type. Its 64-bit steps on
+  such raws are overflow-detecting (`id/detail/numbers.hpp`) and fall back to
   exact wide integers, or a grid bound proves they fit, so no step wraps.
 - A `double` is read straight from its IEEE-754 bits: a finite
   `double` is exactly significand · 2^exponent, with no `<cmath>` and no FPU
-  rounding (`inside/detail/float_bits.hpp`).
+  rounding (`id/detail/float_bits.hpp`).
 
 Quantities add nothing that could differ: a unit conversion multiplies the
 grid by an exact rational at compile time, and a mixed-unit sum adds two exact
@@ -75,7 +75,7 @@ nearest even (the default), binary64, and no rewrites that change values:
 
 ## The math engine
 
-`ins::math` and the units math return the **correctly rounded point
+`q::math` and the units math return the **correctly rounded point
 of the output grid**, under the output's rounding mode
 ([the math engine](math-engine.md#how-it-works)), for every result the engine decides (the
 exception is [below](#when-is-a-result-decided)). Such a result depends only
@@ -88,17 +88,17 @@ uses no `<cmath>`, no run-time tables and no generated code.
 The floating-point tiers rely on the build rules above, plus:
 
 - an explicit `std::fma` and a 1.5× margin on every bound, so FMA contraction
-  cannot change a result (`-mfma` is safe; `INSIDE_FMA`, default `ON`,
+  cannot change a result (`-mfma` is safe; `LIBQ_FMA`, default `ON`,
   adds it on x86-64);
 - error-free sums fenced with `__builtin_assoc_barrier`, so
   `-ffp-contract=fast` cannot fuse them.
 
-`INSIDE_MATH_NO_FP` removes both tiers, with the same results as far as
+`LIBQ_MATH_NO_FP` removes both tiers, with the same results as far as
 the tiers' bounds hold. The `double` tier's and the lean double-double
 kernels' bounds are proved; the full double-double kernels' are measured,
 with a margin of about 2⁹ over the worst error seen
 ([internals.md](../internals.md#10-the-math-engine), which lists each place where
-the engine chose correctness over speed). `inside.certify`, below, checks
+the engine chose correctness over speed). `libq.certify`, below, checks
 the tiers against the integer path on every input of its pairs.
 
 ### When is a result decided?
@@ -167,13 +167,13 @@ real programs, such as 2⁻¹⁴ coordinates, 1/4096 ratios and decibel steps.
 ## How it is checked
 
 - CI runs the exact-value pins on x86-64 Linux with GCC 16, in Debug,
-  Release and sanitizer builds. It also runs an `INSIDE_MATH_NO_FP=ON`
+  Release and sanitizer builds. It also runs an `LIBQ_MATH_NO_FP=ON`
   cell, where the integer path computes every result alone.
 - The differential oracle (`tests/differential`) recomputes
   arithmetic, rounding stores, `to<float>`/`to<double>` and π conversions
   exactly in Python. ctest runs a fixed seed, and a scheduled CI run takes a
   random seed and twenty times the cases.
-- `inside.certify` sweeps every input of its math pairs, as
+- `libq.certify` sweeps every input of its math pairs, as
   [above](#when-is-a-result-decided), and checks every result hash against
   [certified.md](../certified.md): the pairs up to 2²⁰ inputs in an optimized
   build, the small ones in a debug build. Each configuration (optimized,
@@ -182,7 +182,7 @@ real programs, such as 2⁻¹⁴ coordinates, 1/4096 ratios and decibel steps.
   examples' symbols and fails if one of their pairs has no row.
 - The FP-free smoke test puts a poisoned `<cmath>`
   (`tests/nofp_poison`) first on the include path, so a
-  `INSIDE_MATH_NO_FP` build that pulls in floating-point math fails to
+  `LIBQ_MATH_NO_FP` build that pulls in floating-point math fails to
   compile.
 
 ## Value stability across releases
@@ -216,7 +216,7 @@ time one.
 ## Checklist
 
 - Transcendentals need the same rules for their floating-point tiers (or
-  `INSIDE_MATH_NO_FP`). Their results are then the same in every build,
+  `LIBQ_MATH_NO_FP`). Their results are then the same in every build,
   and correctly rounded wherever the engine decides them, which `certify`
   checks for a type pair.
 - For conversions with `double`: round to nearest even, IEEE-754 binary64,
@@ -227,8 +227,8 @@ time one.
   `long double` format, and `std::hash` values only within one standard
   library.
 - Toolchain: GCC 16 in C++26 mode with `-freflection`.
-- To keep floating point out entirely, build with `-DINSIDE_MATH_NO_FP=ON`
-  ([freestanding.md](freestanding.md#math-without-cmath-inside_math_no_fp)).
+- To keep floating point out entirely, build with `-DLIBQ_MATH_NO_FP=ON`
+  ([freestanding.md](freestanding.md#math-without-cmath-libq_math_no_fp)).
 
 ## Where to go next
 

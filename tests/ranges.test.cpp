@@ -2,18 +2,18 @@
 // Ranges and loops: values<T>, inside_range, cursor, the standard
 // algorithms, index()/from_step, and uniform<B>.
 
-#include <inside/inside.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/inside/range.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/random.hpp>
+#include <q/id/range.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <algorithm>
 #include <expected>
@@ -27,9 +27,9 @@ using ins::test::exact;
 
 // range
 namespace range_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 using small_grid = inside_range<id<"[0..4]">>;        // 5 slots: 0,1,2,3,4
@@ -347,9 +347,9 @@ TEST(RangeTest, inside_range_mid_start_random_access_and_reverse) {
 // cursor<T, Step>: a loop variable that steps through T's grid and one step
 // past its Upper, so the classic loop needs no value T cannot hold.
 namespace cursor_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 using time_t_ = id<"[-4..4] 1/1024 round_half_away">;
@@ -426,10 +426,10 @@ TEST(CursorTest, default_starts_at_lower) {
 
 TEST(CursorTest, steps_and_ends) {
     cur t;
-    EXPECT_DEATH(--t, "ins: value does not fit"); // nothing before Lower: a precondition
+    EXPECT_DEATH(--t, "libq: value does not fit"); // nothing before Lower: a precondition
     cur u = 4_q;
-    ++u;                                          // the end
-    EXPECT_DEATH(++u, "ins: value does not fit"); // nothing past the end: a precondition
+    ++u;                                           // the end
+    EXPECT_DEATH(++u, "libq: value does not fit"); // nothing past the end: a precondition
     // the values convert back to T exactly
     for (cur v; v != end(v); ++v) {
         const time_t_ x = *v; // (a cursor's value: without the end)
@@ -513,22 +513,22 @@ TEST(CursorTest, is_an_iterator) {
     }());
 
     cur e = end(t);
-    EXPECT_DEATH((void)*e, "ins: value does not fit"); // the end has no value: a precondition
+    EXPECT_DEATH((void)*e, "libq: value does not fit"); // the end has no value: a precondition
 }
 } // namespace cursor_tests
 
 // algo
 namespace algo_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace rng = std::ranges;
 
 namespace {
-using cell = ins::id<"[0..100] 0.5">;
+using cell = q::id<"[0..100] 0.5">;
 // (an accumulator of std algorithms stores each prefix back: clamp names it)
-using accum = ins::id<"[0..1000] 0.5 clamp">;
+using accum = q::id<"[0..1000] 0.5 clamp">;
 } // namespace
 
 // algo: ranges algorithms over vector<inside>
@@ -630,34 +630,34 @@ TEST(AlgoTest, algo_classic_stl_algorithms) {
     ASSERT_EQ(*mm.second, 99);
 
     // iota: ++ moves one notch (1/2 on this grid); ++ names its range handling
-    using step_cell = ins::id<"[0..100] 0.5 clamp">;
+    using step_cell = q::id<"[0..100] 0.5 clamp">;
     std::vector<step_cell> iota_v(5);
     std::iota(iota_v.begin(), iota_v.end(), step_cell{10});
     ASSERT_EQ(iota_v.front(), 10);
     ASSERT_EQ(iota_v.back(), 12);
 }
 
-// ins::min / max / midpoint over bounds
+// q::min / max / midpoint over bounds
 TEST(AlgoTest, ins_min_max_midpoint_over_bounds) {
     using pct = id<"[0..100]">;
     pct a{30}, b{70};
-    ASSERT_EQ((ins::min(a, b)), 30);
-    ASSERT_EQ((ins::max(a, b)), 70);
+    ASSERT_EQ((q::min(a, b)), 30);
+    ASSERT_EQ((q::max(a, b)), 70);
     // midpoint is exact: (30+70)/2 = 50, lands on a refined grid.
-    ASSERT_EQ((rational{ins::midpoint(a, b)}), 50);
+    ASSERT_EQ((rational{q::midpoint(a, b)}), 50);
 
     // Exact midpoint of integer endpoints whose average is fractional.
     pct c{0}, d{1};
-    ASSERT_EQ((rational{ins::midpoint(c, d)}), (rational{1, 2})); // no rounding, no overflow
+    ASSERT_EQ((rational{q::midpoint(c, d)}), (rational{1, 2})); // no rounding, no overflow
 
-    // ADL: unqualified call resolves to ins::min for inside arguments.
+    // ADL: unqualified call resolves to q::min for inside arguments.
     ASSERT_EQ((min(a, b)), 30);
 
     // Fractional grid.
     using s = id<"[-1..1] 1/16384 round_half_away">;
     s x{rational{1, 4}}, y{rational{3, 4}};
-    ASSERT_EQ((rational{ins::midpoint(x, y)}), (rational{1, 2}));
-    ASSERT_EQ((ins::max(x, y)), (rational{3, 4}));
+    ASSERT_EQ((rational{q::midpoint(x, y)}), (rational{1, 2}));
+    ASSERT_EQ((q::max(x, y)), (rational{3, 4}));
 }
 } // namespace algo_tests
 
@@ -667,8 +667,8 @@ TEST(AlgoTest, ins_min_max_midpoint_over_bounds) {
 // numerator/denominator insides, on grids past 2^64 points and within them.
 // The inputs pass through a volatile, so every computation runs at run time.
 namespace runtime_insides_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 using detail::big_int;
 
@@ -798,9 +798,9 @@ TEST(IndexTest, numerator_and_denominator_are_insides) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 template <class B>
 std::set<rational> sample(int n) {
@@ -901,7 +901,7 @@ TEST(RangeTest, uniform_covers_every_slot_and_stays_on_the_grid) {
 TEST(RangeTest, uniform_draws_are_pinned_across_standard_libraries) {
     using idx = id<"[-5..5]">;
     std::mt19937_64 mt{42};
-#if INSIDE_HAS_INT128
+#if LIBQ_HAS_INT128
     {
         std::mt19937_64     copy{42};
         const std::uint64_t w = copy();
@@ -930,8 +930,8 @@ TEST(RangeTest, uniform_draws_are_pinned_across_standard_libraries) {
 // Past 2^63 values (uint64, int64, a grid past 64 bits) values<T> is a
 // bidirectional view without a size: its position is a wide integer.
 namespace big_range_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 TEST(RangeTest, values_past_2_to_the_63) {
     using WS = id<"[-1180591620717411303424..1180591620717411303424]">; // 2^71 + 1 values

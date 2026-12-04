@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: on a quantity the unit follows the function, and π is reduced exactly.
-#include <inside/units/math.hpp>
+#include <q/units/math.hpp>
 
 #include <type_traits>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

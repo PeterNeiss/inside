@@ -5,11 +5,11 @@
 
 #include <iostream>
 
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 // ADC counts: a base dimension, its quantity and its unit.
 inline constexpr auto cts = base_unit<"cts", "count">;

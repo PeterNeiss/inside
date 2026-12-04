@@ -11,24 +11,24 @@ if(NOT Python3_Interpreter_FOUND OR CMAKE_CROSSCOMPILING)
 endif()
 
 add_test(
-    NAME inside.tests.certify_hash
+    NAME libq.tests.certify_hash
     COMMAND
         ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/check_hash.py --
-        $<TARGET_FILE:inside.certify> --no-progress --pair atanh --dump
+        $<TARGET_FILE:libq.certify> --no-progress --pair atanh --dump
 )
-set_tests_properties(inside.tests.certify_hash PROPERTIES LABELS "certify")
+set_tests_properties(libq.tests.certify_hash PROPERTIES LABELS "certify")
 
 # Only where the examples are built unoptimized, and slow (about 20 s):
-# with INSIDE_SLOW_TESTS (the weekly CI run).
+# with LIBQ_SLOW_TESTS (the weekly CI run).
 string(TOUPPER "${CMAKE_BUILD_TYPE}" build_type)
 if(
-    INSIDE_SLOW_TESTS
-    AND INSIDE_BUILD_EXAMPLES
+    LIBQ_SLOW_TESTS
+    AND LIBQ_BUILD_EXAMPLES
     AND CMAKE_NM
     AND (build_type STREQUAL "" OR build_type STREQUAL "DEBUG")
 )
     add_test(
-        NAME inside.tests.find_grids
+        NAME libq.tests.find_grids
         COMMAND
             ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/find_grids.py
             ${PROJECT_BINARY_DIR}/examples --nm ${CMAKE_NM} --min-pairs 10
@@ -38,7 +38,7 @@ if(
             --check ${PROJECT_SOURCE_DIR}/docs/certified.md --require-all
     )
     set_tests_properties(
-        inside.tests.find_grids
+        libq.tests.find_grids
         PROPERTIES LABELS "certify" TIMEOUT 600
     )
 endif()

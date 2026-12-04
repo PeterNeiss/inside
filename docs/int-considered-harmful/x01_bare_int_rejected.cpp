@@ -6,9 +6,9 @@
 // This is the diagnostic that replaces the silent unit mix-up in
 // h09_units.cpp.
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {

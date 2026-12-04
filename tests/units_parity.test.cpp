@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Parity between inside and quantity: every public function of ins
+// Parity between inside and quantity: every public function of q
 // declared outside the units headers (the number's; quantities share the
 // namespace), and every public member function of an inside, either has a
 // quantity form (checked below with a requires-expression) or is listed with
 // the reason it has none. Reflection lists the functions, so a new inside
 // function without either fails this test.
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/mdspan.hpp>
-#include <inside/units/random.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/id/random.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/mdspan.hpp>
+#include <q/units/random.hpp>
 
 #include "support.hpp"
 
@@ -28,7 +28,7 @@
 #include <unordered_set>
 #include <vector>
 
-using namespace ins;
+using namespace q;
 
 namespace {
 using num     = id<"[0..100]">;
@@ -143,9 +143,9 @@ std::vector<std::string> function_names() {
 } // namespace
 
 TEST(UnitsParityTest, every_inside_function_has_a_quantity_form_or_a_reason) {
-    for (const auto& n : function_names<^^ins, false>())
+    for (const auto& n : function_names<^^q, false>())
         EXPECT_TRUE(listed(with_quantity_form, n) || excepted(n))
-            << "ins::" << n << " has no quantity form: add one (and list it here) or list why not";
+            << "q::" << n << " has no quantity form: add one (and list it here) or list why not";
 }
 
 TEST(UnitsParityTest, every_inside_member_has_a_quantity_member_or_a_reason) {
@@ -290,7 +290,7 @@ TEST(UnitsParityTest, per_call_arithmetic) {
     EXPECT_EQ(ec, error::division_by_zero);
     (void)z;
 
-    static_assert(!add_with<metres, km, decltype(ins::detail::on_clamp([](auto&, auto) {}))>);
+    static_assert(!add_with<metres, km, decltype(q::detail::on_clamp([](auto&, auto) {}))>);
 }
 
 // cursor<Q, Step>, values<Q> and end(t) on a quantity: the number's grid,

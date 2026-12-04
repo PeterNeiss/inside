@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A rational's arithmetic is compile time only: an overflow of its 64-bit
 // fields is a compile error, not an error at run time.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     constexpr auto             mx = std::numeric_limits<std::int64_t>::max();

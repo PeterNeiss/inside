@@ -9,10 +9,10 @@
 #include <string>
 #include <string_view>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 // The test key: two 512-bit primes, made with Python's random module from seed 1024 (not a secret, not for use).
 constexpr auto P =
@@ -116,7 +116,7 @@ int main()
     return 1;
 
   // 2. Encrypt and decrypt, m^e and c^d mod n; the encryption also runs at compile time (17 squarings).
-  constexpr std::string_view text = "inside: RSA-1024 on C++26 big grids";
+  constexpr std::string_view text = "libq: RSA-1024 on C++26 big grids";
   const auto packed{pack(text)};
   if (!packed)
     return 1;
@@ -128,7 +128,7 @@ int main()
   const residue back{powmod<residue, modulus>(c, d)};
   std::cout << "ciphertext = " << digits(c) << "\n";
   std::cout << "decrypted  = \"" << unpack(back) << "\"\n";
-  if (digits(c) != "538545052492...964655171101 (308 digits)" || unpack(back) != text)
+  if (digits(c) != "934252356935...995028394495 (308 digits)" || unpack(back) != text)
     return 1;
 
   // 3. Decrypt again by the Chinese remainder theorem: two 512-bit exponentiations instead of one 1024-bit one.

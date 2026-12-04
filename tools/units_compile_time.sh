@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 # Compile time of units.hpp: the best of three wall times for four TUs,
-#   base     inside.hpp (what units.hpp builds on; its text is units_io.hpp)
+#   base     id.hpp (what units.hpp builds on; its text is units_io.hpp)
 #   include  units.hpp, nothing used
 #   plain    the same N expressions' inside arithmetic without units (the
 #            grids each one instantiates): the part units.hpp does not add
@@ -18,18 +18,18 @@ read -r -a FLAGS <<< "${5:-}"
 DIR="$(mktemp -d)"
 trap 'rm -rf "$DIR"' EXIT
 
-printf '#include <inside/inside.hpp>\nint main() {}\n' > "$DIR/base.cpp"
-printf '#include <inside/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
+printf '#include <q/id.hpp>\nint main() {}\n' > "$DIR/base.cpp"
+printf '#include <q/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
 {
-  echo '#include <inside/units.hpp>'
-  echo 'using namespace ins;'
+  echo '#include <q/units.hpp>'
+  echo 'using namespace q;'
   echo '// The kernels keep the old spellings: names of the ids they mean.'
-  echo 'template <ins::grid G, ins::policy_flag P = ins::checked>'
-  echo 'using inside = ins::id<ins::key{G, P}>;'
-  echo 'template <ins::reference R, class Rep>'
-  echo 'using quantity = ins::id<ins::quantity_key<R, Rep>>;'
-  echo 'template <ins::reference R, ins::origin_ref O, class Rep>'
-  echo 'using quantity_point = ins::id<ins::point_key<R, O, Rep>>;'
+  echo 'template <q::grid G, q::policy_flag P = q::checked>'
+  echo 'using inside = q::id<q::key{G, P}>;'
+  echo 'template <q::reference R, class Rep>'
+  echo 'using quantity = q::id<q::quantity_key<R, Rep>>;'
+  echo 'template <q::reference R, q::origin_ref O, class Rep>'
+  echo 'using quantity_point = q::id<q::point_key<R, O, Rep>>;'
   echo 'int sink(const auto& q) { return static_cast<int>(sizeof(q)); }'
   echo 'int main() {'
   echo '    int s = 0;'
@@ -47,11 +47,11 @@ printf '#include <inside/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
 } > "$DIR/exprs.cpp"
 
 {
-  echo '#include <inside/inside.hpp>'
-  echo 'using namespace ins;'
+  echo '#include <q/id.hpp>'
+  echo 'using namespace q;'
   echo '// The kernels keep the old spelling: the name of the id it means.'
-  echo 'template <ins::grid G, ins::policy_flag P = ins::checked>'
-  echo 'using inside = ins::id<ins::key{G, P}>;'
+  echo 'template <q::grid G, q::policy_flag P = q::checked>'
+  echo 'using inside = q::id<q::key{G, P}>;'
   echo 'int sink(const auto& q) { return static_cast<int>(sizeof(q)); }'
   echo 'int main() {'
   echo '    int s = 0;'

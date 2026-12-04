@@ -31,17 +31,17 @@ ctest --test-dir build
 
 | Option | Default | Effect |
 |---|---|---|
-| `INSIDE_BUILD_TESTS` | `ON` at top level | the tests |
-| `INSIDE_BUILD_EXAMPLES` | `ON` at top level | the examples, each also a test |
-| `INSIDE_BUILD_TOOLS` | `OFF` | the benchmarks, the perf workload and the targets that regenerate `docs/performance.md` and `docs/accuracy.md` |
-| `INSIDE_CERTIFY_FULL` | `OFF` | the certify test checks every pair of `docs/certified.md` (up to 2³² inputs, minutes), not only those up to 2²⁰ |
-| `INSIDE_SLOW_TESTS` | `OFF` | the slow tests that need a Debug build (`find_grids`, which reads the examples' math instantiations) |
-| `INSIDE_WARNINGS_AS_ERRORS` | `OFF` | `-Werror` for the tests and examples |
-| `INSIDE_MATH_NO_FP` | `OFF` | build without hardware floating point: the math engine's integer path computes every result |
-| `INSIDE_FMA` | `ON` | add `-mfma` on x86-64 to everything that links `inside::inside` |
-| `INSIDE_INSTALL` | `ON` at top level | install the headers and the files `find_package(inside)` needs |
+| `LIBQ_BUILD_TESTS` | `ON` at top level | the tests |
+| `LIBQ_BUILD_EXAMPLES` | `ON` at top level | the examples, each also a test |
+| `LIBQ_BUILD_TOOLS` | `OFF` | the benchmarks, the perf workload and the targets that regenerate `docs/performance.md` and `docs/accuracy.md` |
+| `LIBQ_CERTIFY_FULL` | `OFF` | the certify test checks every pair of `docs/certified.md` (up to 2³² inputs, minutes), not only those up to 2²⁰ |
+| `LIBQ_SLOW_TESTS` | `OFF` | the slow tests that need a Debug build (`find_grids`, which reads the examples' math instantiations) |
+| `LIBQ_WARNINGS_AS_ERRORS` | `OFF` | `-Werror` for the tests and examples |
+| `LIBQ_MATH_NO_FP` | `OFF` | build without hardware floating point: the math engine's integer path computes every result |
+| `LIBQ_FMA` | `ON` | add `-mfma` on x86-64 to everything that links `libq::libq` |
+| `LIBQ_INSTALL` | `ON` at top level | install the headers and the files `find_package(libq)` needs |
 
-`INSIDE_FMA` needs a Haswell/Piledriver (2013) or later CPU; turn it
+`LIBQ_FMA` needs a Haswell/Piledriver (2013) or later CPU; turn it
 off for older ones. The results do not depend on it, only the speed of the
 math functions.
 
@@ -57,7 +57,7 @@ math functions.
 | `accuracy` | the math accuracy sweep |
 | `certify` | the certified math pairs of `docs/certified.md` |
 | `tooling` | no pre-C++26 compatibility code or old name came back |
-| `perf` | the perf workload (with `INSIDE_BUILD_TOOLS=ON`) |
+| `perf` | the perf workload (with `LIBQ_BUILD_TOOLS=ON`) |
 
 ## Before a pull request
 
@@ -75,9 +75,9 @@ runs:
 - Comments break at clause and sentence boundaries.
 
 1. **Run the configurations CI runs** (`.github/workflows/ci.yml`): Debug
-   with sanitizers (`gcc-debug`), Release, `-DINSIDE_MATH_NO_FP=ON`, and
-   Debug with `-DINSIDE_WARNINGS_AS_ERRORS=ON`. A weekly CI run adds the
-   slow tests (`-DINSIDE_SLOW_TESTS=ON`), `-DINSIDE_CERTIFY_FULL=ON` and
+   with sanitizers (`gcc-debug`), Release, `-DLIBQ_MATH_NO_FP=ON`, and
+   Debug with `-DLIBQ_WARNINGS_AS_ERRORS=ON`. A weekly CI run adds the
+   slow tests (`-DLIBQ_SLOW_TESTS=ON`), `-DLIBQ_CERTIFY_FULL=ON` and
    TSan.
 2. **Update the docs and the changelog.** A user-visible change gets an entry
    under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), and the pages that
@@ -92,11 +92,11 @@ what the headers promise together:
 - `freestanding_smoke`: every header but the text ones, with exceptions off
   and a custom `error_handler`.
 - `nofp_smoke`: every header but the text and random ones under
-  `INSIDE_MATH_NO_FP`, with a poisoned `<cmath>` first on the include path,
+  `LIBQ_MATH_NO_FP`, with a poisoned `<cmath>` first on the include path,
   so no floating-point header comes in.
-- `fwd_only`: `<inside/fwd.hpp>` alone names the types and defines none.
+- `fwd_only`: `<q/fwd.hpp>` alone names the types and defines none.
 
-A new public header goes into `include/inside/CMakeLists.txt` and into the
+A new public header goes into `include/q/CMakeLists.txt` and into the
 smoke tests that should see it.
 
 ## Developer tools
@@ -110,10 +110,10 @@ perf comparison scripts below, `symbol_lengths.sh` (how long the names of
 
 | File | Made by | Regenerate |
 |---|---|---|
-| `docs/performance.md` | `inside.bench` | `cmake --build <dir> --target inside.perf_report` (`INSIDE_BUILD_TOOLS=ON`, a Release build) |
-| `docs/accuracy.md` | `inside.accuracy` | `cmake --build <dir> --target inside.accuracy_report` (`INSIDE_BUILD_TOOLS=ON`) |
-| `docs/certified.md` | `inside.certify` | `cmake --build <dir> --target inside.certify_report` (an optimized build) |
-| `include/inside/math/detail/minimax.hpp` | Sollya 8.0 | `python3 tools/minimax/gen.py` (about a minute) |
+| `docs/performance.md` | `libq.bench` | `cmake --build <dir> --target libq.perf_report` (`LIBQ_BUILD_TOOLS=ON`, a Release build) |
+| `docs/accuracy.md` | `libq.accuracy` | `cmake --build <dir> --target libq.accuracy_report` (`LIBQ_BUILD_TOOLS=ON`) |
+| `docs/certified.md` | `libq.certify` | `cmake --build <dir> --target libq.certify_report` (an optimized build) |
+| `include/q/math/detail/minimax.hpp` | Sollya 8.0 | `python3 tools/minimax/gen.py` (about a minute) |
 
 The certify test compares every result hash with `docs/certified.md`, so a
 change to a math result shows up there;
@@ -123,7 +123,7 @@ change to a math result shows up there;
 
 `tests/check_perf.py` runs the perf workload under cachegrind
 and compares its instruction count with `tests/perf_baseline.json`
-(needs valgrind and `INSIDE_BUILD_TOOLS=ON`). Instruction counts do not
+(needs valgrind and `LIBQ_BUILD_TOOLS=ON`). Instruction counts do not
 depend on the machine's load; compare before and after on the same build, or
 refresh the baseline with `--update`.
 
@@ -140,7 +140,7 @@ baseline, given as two include dirs (a baseline:
 | `gate.sh <label> <inc>`, `insdiff.py <a.md> <b.md>` | the benchmark table for one include dir; the rows whose ins/op moved |
 | `kern.sh <inc> <kernels.cpp>` | per `k_*` function: hot-path instructions, divisions, stack canary, calls |
 | `dyn.sh <inc> <driver.cpp>` | instructions per iteration of a loop, with `perf stat` |
-| `matrix.sh <commit>` | a commit's Debug and `INSIDE_MATH_NO_FP` builds and tests, in a separate worktree |
+| `matrix.sh <commit>` | a commit's Debug and `LIBQ_MATH_NO_FP` builds and tests, in a separate worktree |
 
 ## Documentation
 

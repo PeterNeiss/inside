@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// inside.fuzz: deterministic property-based fuzz harness.
+// libq.fuzz: deterministic property-based fuzz harness.
 //
-//   ./inside.fuzz             # random seed (printed at startup)
-//   ./inside.fuzz <seed>      # reproduce a previous run
-//   ./inside.fuzz <seed> N    # N iterations per property (default 10000)
+//   ./libq.fuzz             # random seed (printed at startup)
+//   ./libq.fuzz <seed>      # reproduce a previous run
+//   ./libq.fuzz <seed> N    # N iterations per property (default 10000)
 //
 // On any failure, prints the seed and the failing property + iteration.
 // Run with the same seed to reproduce.
 //---------------------------------------------------------------------------
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/math.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/range.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/math.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/range.hpp>
 
 #include "exact.hpp"
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <algorithm>
 #include <cmath>
@@ -32,8 +32,8 @@ using ins::test::exact;
 #include <string>
 #include <string_view>
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
 // State
@@ -559,7 +559,7 @@ void prop_compound_div_mod_zero(fuzz_state& s, long iters) {
 
 template <insidable B>
 void prop_compound_inside_overshoot(fuzz_state& s, long iters) {
-    // Targets inside::operator+= (inside/detail/core.hpp): the fast path's branch where the result
+    // Targets inside::operator+= (id/detail/core.hpp): the fast path's branch where the result
     // overshoots and the policy lacks clamp/wrap. The catalogue's
     // grids already use the default `checked` policy, so the report path throws
     // overflow. Pick start values where adding `delta` lands outside the
@@ -628,7 +628,7 @@ void prop_non_notch_assign(fuzz_state& s, long iters) {
             // smaller-|·| candidate for round_toward_zero and the larger-|·| candidate for
             // round_half_away. For mid >= 0 these are on_notch / next_notch; for mid < 0
             // they swap — which is what the negative-Lower grids exercise.
-            const bool on_smaller  = ins::detail::abs(on_notch) <= ins::detail::abs(next_notch);
+            const bool on_smaller  = q::detail::abs(on_notch) <= q::detail::abs(next_notch);
             rational   toward_zero = on_smaller ? on_notch : next_notch; // round_toward_zero, or none
             rational   away_zero   = on_smaller ? next_notch : on_notch; // round_half_away
             const bool tz_in       = toward_zero >= lo && toward_zero <= hi;
@@ -758,7 +758,7 @@ void prop_expected_throws(fuzz_state& s) {
 
 template <insidable B>
 void prop_compound_add_same_inside(fuzz_state& s, long iters) {
-    // Targets the fallback path of inside::operator+=(insidable R) (inside/detail/core.hpp)
+    // Targets the fallback path of inside::operator+=(insidable R) (id/detail/core.hpp)
     // when the fast path's encoding constraints don't hold (typically fractional
     // grids whose Lower != 0 on at least one side, or notches that mismatch).
     // For grids whose value ranges allow it, b += b should still produce 2*b
@@ -1015,7 +1015,7 @@ void prop_cmath_exact(fuzz_state& s, long iters) {
         M        x  = M::from_raw(random_in_range_raw<M>(s.rng), unsafe);
         M        y  = M::from_raw(random_in_range_raw<M>(s.rng), unsafe);
         rational xr = x, yr = y;
-        FUZZ_REQUIRE(s, rational{math::abs(x)} == ins::detail::abs(xr));
+        FUZZ_REQUIRE(s, rational{math::abs(x)} == q::detail::abs(xr));
         FUZZ_REQUIRE(s, rational{math::floor(x)} == rational{floor(xr)});
         FUZZ_REQUIRE(s, rational{math::trunc(x)} == rational{trunc(xr)});
         FUZZ_REQUIRE(s, rational{math::round(x)} == rational{round(xr)});
@@ -1355,7 +1355,7 @@ void run_props(fuzz_state& s, long iters, const char* name) {
 // cores run through the driver agree raw for raw.
 //---------------------------------------------------------------------------
 void prop_math_tiers(fuzz_state& s, long iters) {
-    namespace engine              = ins::math::detail::engine;
+    namespace engine              = q::math::detail::engine;
     using A                       = id<"[-8..8] 1/16384 round_half_away">;          // angle / general
     using P                       = id<"[0..4] 1/16384 round_half_away">;           // sqrt domain
     using O                       = id<"[-8..8] 1/1048576 round_half_away">;
@@ -1400,7 +1400,7 @@ int main(int argc, char** argv) {
     }
     s.rng.seed(s.seed);
 
-    std::cout << "inside.fuzz: seed=" << s.seed << " iters=" << iters << "\n";
+    std::cout << "libq.fuzz: seed=" << s.seed << " iters=" << iters << "\n";
 
     run_props<id<"[0..100]">>(s, iters, "u100");
     run_props<id<"[-100..100]">>(s, iters, "s100");

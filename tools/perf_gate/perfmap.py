@@ -773,19 +773,19 @@ GENERATORS = list(FAMILIES)
 # ---------------------------------------------------------------------------
 # Code generation
 # ---------------------------------------------------------------------------
-PRELUDE = r'''#include <inside/inside.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/math.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/mdspan.hpp>
-#include <inside/units/random.hpp>
-#include <inside/math/integer.hpp>
+PRELUDE = r'''#include <q/id.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/id/random.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/math.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
+#include <q/units/mdspan.hpp>
+#include <q/units/random.hpp>
+#include <q/math/integer.hpp>
 #include "tools/perf_gate/twins.hpp"
 #include <array>
 #include <charconv>
@@ -812,17 +812,17 @@ double cr_cbrt(double); double cr_pow(double, double); double cr_hypot(double, d
 #include <random>
 #include <utility>
 #include <vector>
-using namespace ins;
+using namespace q;
 // The kernels keep the old spellings: names of the ids they mean.
-template <ins::grid G, ins::policy_flag P = ins::checked>
-using inside = ins::id<ins::key{G, P}>;
-template <ins::reference R, class Rep>
-using quantity = ins::id<ins::quantity_key<R, Rep>>;
-template <ins::reference R, ins::origin_ref O, class Rep>
-using quantity_point = ins::id<ins::point_key<R, O, Rep>>;
-namespace bd = ins::detail;
-namespace iu = ins;
-namespace math = ins::math;
+template <q::grid G, q::policy_flag P = q::checked>
+using inside = q::id<q::key{G, P}>;
+template <q::reference R, class Rep>
+using quantity = q::id<q::quantity_key<R, Rep>>;
+template <q::reference R, q::origin_ref O, class Rep>
+using quantity_point = q::id<q::point_key<R, O, Rep>>;
+namespace bd = q::detail;
+namespace iu = q;
+namespace math = q::math;
 #define K extern "C" [[gnu::noinline]]
 // The raw a twin gets: an integer raw as long long, a fraction as twin::fraction.
 template <class X>
@@ -1060,7 +1060,7 @@ def shorten(name):
             out.append(ch)
     s = "".join(out)
     s = re.sub(r"\(.*$", "", s)
-    s = s.replace("ins::", "").replace("detail::", "d::")
+    s = s.replace("q::", "").replace("detail::", "d::")
     return s.strip()
 
 
@@ -1179,10 +1179,10 @@ def run(pattern=None):
 # ---------------------------------------------------------------------------
 # Inventory and coverage
 # ---------------------------------------------------------------------------
-MEMBER_FILES = {"inside::member": "include/inside/inside/detail/core.hpp",
-                "quantity::member": "include/inside/units/detail/quantity.hpp",
-                "point::member": "include/inside/units/detail/point.hpp",
-                "multivector::member": "include/inside/units/geoalg.hpp"}
+MEMBER_FILES = {"inside::member": "include/q/id/detail/core.hpp",
+                "quantity::member": "include/q/units/detail/quantity.hpp",
+                "point::member": "include/q/units/detail/point.hpp",
+                "multivector::member": "include/q/units/geoalg.hpp"}
 CLASS_OF = {"inside::member": "inside", "quantity::member": "quantity", "point::member": "quantity_point",
             "multivector::member": "multivector"}
 

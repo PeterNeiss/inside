@@ -3,10 +3,10 @@
 // result whichever code path (storage kind, assignment source, fast path,
 // engine) handles it.
 
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/predicates.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/predicates.hpp>
 
 #include <gtest/gtest.h>
 
@@ -17,11 +17,11 @@
 #include <limits>
 #include <vector>
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 
 namespace {
-constexpr rational q(std::int64_t n, std::int64_t d = 1) { return rational{n, d}; }
+constexpr rational frac(std::int64_t n, std::int64_t d = 1) { return rational{n, d}; }
 } // namespace
 
 //---------------------------------------------------------------------------
@@ -29,19 +29,19 @@ constexpr rational q(std::int64_t n, std::int64_t d = 1) { return rational{n, d}
 //---------------------------------------------------------------------------
 TEST(ConsistencyTest, ties_round_half_away_from_zero) {
     using F = id<"[-4..4] 1/2 round_half_away">;
-    EXPECT_EQ(rational{F{q(-1, 4)}}, rational{-0.5});
-    EXPECT_EQ(rational{F{q(1, 4)}}, rational{0.5});
+    EXPECT_EQ(rational{F{frac(-1, 4)}}, rational{-0.5});
+    EXPECT_EQ(rational{F{frac(1, 4)}}, rational{0.5});
 }
 
 TEST(ConsistencyTest, store_honours_rounding_mode) {
     using Fl = id<"[-4..4] 1/2 round_floor">;
     using Ce = id<"[-4..4] 1/2 round_ceil">;
     using He = id<"[-4..4] 1/2 round_half_even">;
-    EXPECT_EQ(rational{Fl{q(2, 5)}}, rational{0.0});
-    EXPECT_EQ(rational{Fl{q(-1, 10)}}, rational{-0.5});
-    EXPECT_EQ(rational{Ce{q(1, 10)}}, rational{0.5});
-    EXPECT_EQ(rational{He{q(3, 4)}}, rational{1.0}); // 1.5 notches → 2 (even)
-    EXPECT_EQ(rational{He{q(1, 4)}}, rational{0.0}); // 0.5 notches → 0 (even)
+    EXPECT_EQ(rational{Fl{frac(2, 5)}}, rational{0.0});
+    EXPECT_EQ(rational{Fl{frac(-1, 10)}}, rational{-0.5});
+    EXPECT_EQ(rational{Ce{frac(1, 10)}}, rational{0.5});
+    EXPECT_EQ(rational{He{frac(3, 4)}}, rational{1.0}); // 1.5 notches → 2 (even)
+    EXPECT_EQ(rational{He{frac(1, 4)}}, rational{0.0}); // 0.5 notches → 0 (even)
 }
 
 // A math result exactly on a tie rounds like the assignment path.
@@ -49,9 +49,9 @@ TEST(ConsistencyTest, math_tie_rule_matches_assignment) {
     using O   = id<"[-10..10] round_half_away">;
     using In  = id<"[-1..1] 1/64 round_half_away">;
     using Pos = id<"[0..1] 1/64 round_half_away">;
-    EXPECT_EQ(rational{math::sqrt<O>(Pos{q(1, 4)})}, rational{O{q(1, 2)}});  // √(1/4) = 1/2 → 1
-    EXPECT_EQ(rational{math::cbrt<O>(In{q(-1, 8)})}, rational{O{q(-1, 2)}}); // ∛(−1/8) = −1/2 → −1
-    EXPECT_EQ(rational{math::cbrt<O>(In{q(-1, 8)})}, q(-1));
+    EXPECT_EQ(rational{math::sqrt<O>(Pos{frac(1, 4)})}, rational{O{frac(1, 2)}});  // √(1/4) = 1/2 → 1
+    EXPECT_EQ(rational{math::cbrt<O>(In{frac(-1, 8)})}, rational{O{frac(-1, 2)}}); // ∛(−1/8) = −1/2 → −1
+    EXPECT_EQ(rational{math::cbrt<O>(In{frac(-1, 8)})}, frac(-1));
 }
 
 //---------------------------------------------------------------------------
@@ -61,10 +61,10 @@ TEST(ConsistencyTest, math_tie_rule_matches_assignment) {
 TEST(ConsistencyTest, integer_source_off_notch_rounds_like_rational_source) {
     using N2  = id<"[0..10] 2 round_half_away">;
     using N2f = id<"[0..10] 2 round_floor">;
-    EXPECT_EQ(rational{N2{3}}, rational{N2{q(3)}});
-    EXPECT_EQ(rational{N2{3}}, q(4)); // 1.5 notches → 2 (half away)
-    EXPECT_EQ(rational{N2f{3}}, q(2));
-    EXPECT_EQ(rational{N2{-0}}, q(0));
+    EXPECT_EQ(rational{N2{3}}, rational{N2{frac(3)}});
+    EXPECT_EQ(rational{N2{3}}, frac(4)); // 1.5 notches → 2 (half away)
+    EXPECT_EQ(rational{N2f{3}}, frac(2));
+    EXPECT_EQ(rational{N2{-0}}, frac(0));
 
     using Strict = id<"[0..10] 2">; // checked, no rounding mode
     EXPECT_EQ(Strict::try_make(3).error(), error::rounding_error);
@@ -73,11 +73,11 @@ TEST(ConsistencyTest, integer_source_off_notch_rounds_like_rational_source) {
 
 TEST(ConsistencyTest, integer_source_rounds_on_every_path) {
     using F = id<"[0..10] 2 round_half_away">;
-    EXPECT_EQ(rational{F{3}}, q(4));
-    EXPECT_EQ(rational{*F::try_make(3)}, q(4));
+    EXPECT_EQ(rational{F{3}}, frac(4));
+    EXPECT_EQ(rational{*F::try_make(3)}, frac(4));
     F b        = F{0.0};
     b.with<>() = 3;
-    EXPECT_EQ(rational{b}, q(4));
+    EXPECT_EQ(rational{b}, frac(4));
 }
 
 //---------------------------------------------------------------------------
@@ -85,14 +85,14 @@ TEST(ConsistencyTest, integer_source_rounds_on_every_path) {
 //---------------------------------------------------------------------------
 TEST(ConsistencyTest, integer_wrap_uses_span_plus_notch) {
     using H = id<"[0..10] 1/2">; // span 10, notch 1/2 → modulus 10.5
-    EXPECT_EQ(rational{(H{12, wrap})}, rational{(H{q(12), wrap})});
-    EXPECT_EQ(rational{(H{12, wrap})}, q(3, 2));
+    EXPECT_EQ(rational{(H{12, wrap})}, rational{(H{frac(12), wrap})});
+    EXPECT_EQ(rational{(H{12, wrap})}, frac(3, 2));
     using N2 = id<"[0..10] 2 wrap">; // modulus 12
-    EXPECT_EQ(rational{N2{22}}, rational{N2{q(22)}});
-    EXPECT_EQ(rational{N2{22}}, q(10));
+    EXPECT_EQ(rational{N2{22}}, rational{N2{frac(22)}});
+    EXPECT_EQ(rational{N2{22}}, frac(10));
     using U = id<"[0..10] wrap">; // unit notch: modulus 11
-    EXPECT_EQ(rational{U{12}}, q(1));
-    EXPECT_EQ(rational{U{-1}}, q(10));
+    EXPECT_EQ(rational{U{12}}, frac(1));
+    EXPECT_EQ(rational{U{-1}}, frac(10));
 }
 
 //---------------------------------------------------------------------------
@@ -101,10 +101,10 @@ TEST(ConsistencyTest, integer_wrap_uses_span_plus_notch) {
 //---------------------------------------------------------------------------
 TEST(ConsistencyTest, wrap_then_round_stays_on_the_grid) {
     using W = id<"[0..8] wrap|round_half_away">;
-    EXPECT_EQ(rational{W{q(17, 2)}}, q(0));  // 8.5 → 9 ≡ 0
-    EXPECT_EQ(rational{W{q(-3, 10)}}, q(0)); // -0.3 → 0
-    EXPECT_EQ(rational{W{q(-7, 10)}}, q(8)); // -0.7 → -1 ≡ 8
-    EXPECT_EQ(rational{W{q(39, 4)}}, q(1));  // 9.75 → 10 ≡ 1
+    EXPECT_EQ(rational{W{frac(17, 2)}}, frac(0));  // 8.5 → 9 ≡ 0
+    EXPECT_EQ(rational{W{frac(-3, 10)}}, frac(0)); // -0.3 → 0
+    EXPECT_EQ(rational{W{frac(-7, 10)}}, frac(8)); // -0.7 → -1 ≡ 8
+    EXPECT_EQ(rational{W{frac(39, 4)}}, frac(1));  // 9.75 → 10 ≡ 1
     using F = id<"[0..8] 1 round_half_away|wrap">;
     EXPECT_EQ(rational{F{8.5}}, rational{0.0});
     EXPECT_EQ(rational{F{-0.3}}, rational{0.0});
@@ -117,15 +117,15 @@ TEST(ConsistencyTest, inside_source_wrap_rounds_first) {
     using L = id<"[0..10] wrap|round_half_away">;
     using R = id<"[0..20] 1/2">;
     L a{0};
-    a = R{q(25, 2)};
-    EXPECT_EQ(rational{a}, rational{L{q(25, 2)}});
-    EXPECT_EQ(rational{a}, q(2)); // 12.5 → 13 ≡ 2
+    a = R{frac(25, 2)};
+    EXPECT_EQ(rational{a}, rational{L{frac(25, 2)}});
+    EXPECT_EQ(rational{a}, frac(2)); // 12.5 → 13 ≡ 2
 }
 
 // the unsafe constructor keeps the target's storage layout.
 TEST(ConsistencyTest, unexact_cast_keeps_the_storage_layout) {
     using D = id<"[5..100]">;
-    EXPECT_EQ(rational{(D{7, unsafe})}, q(7));
+    EXPECT_EQ(rational{(D{7, unsafe})}, frac(7));
     using F = id<"[0..4] 1/2">;
     EXPECT_EQ(rational{(F{1.5, unsafe})}, rational{1.5});
 }
@@ -135,17 +135,17 @@ TEST(ConsistencyTest, results_deduce_their_storage) {
     using D  = id<"[0..10]">;
     using H  = id<"[0..1] 1/2">;
     using IX = id<"[1..10]">;
-    EXPECT_EQ(rational{D{3} * H{q(1, 2)}}, q(3, 2));
+    EXPECT_EQ(rational{D{3} * H{frac(1, 2)}}, frac(3, 2));
     auto dd = D{6} / D{3};
-    EXPECT_EQ(rational{*dd}, q(2));
+    EXPECT_EQ(rational{*dd}, frac(2));
     auto ii = IX{6} / IX{3};
-    EXPECT_EQ(rational{ii}, q(2)); // zero-free divisor, quotient fits: a plain value
+    EXPECT_EQ(rational{ii}, frac(2)); // zero-free divisor, quotient fits: a plain value
 }
 
 // A math auto-output deduces its own storage from its grid.
 TEST(ConsistencyTest, math_output_deduces_its_storage) {
     using B8 = id<"[-128..127] round_half_away">;
-    EXPECT_EQ(rational{math::abs(B8{-128})}, q(128));
+    EXPECT_EQ(rational{math::abs(B8{-128})}, frac(128));
 }
 
 // A dyadic inside compared with an inside whose values are not exact in
@@ -153,25 +153,25 @@ TEST(ConsistencyTest, math_output_deduces_its_storage) {
 TEST(ConsistencyTest, dyadic_vs_exact_comparison_is_exact) {
     using F = id<"[0..2] 1/2">;
     using C = id<key{grid{{0, 2}, max_denominator{std::int64_t{1} << 53}}}>; // continuous, rational raw
-    const C c{(q(1) + q(1, std::int64_t{1} << 53))};                         // 1 + 2^-53: rounds to 1.0
+    const C c{(frac(1) + frac(1, std::int64_t{1} << 53))};                   // 1 + 2^-53: rounds to 1.0
     const F one{1};
     EXPECT_FALSE(one == c);
     EXPECT_TRUE(one < c);
     EXPECT_TRUE(c > one);
-    EXPECT_TRUE(one == C{q(1)}); // equal values still compare equal
+    EXPECT_TRUE(one == C{frac(1)}); // equal values still compare equal
 }
 
 // fmod: exact result on the gcd notch, sized by both operands, any divisor sign.
 TEST(ConsistencyTest, fmod_output_grid_is_exact_and_large_enough) {
     using X  = id<"[-10..10] round_half_away">;
     using Yn = id<"[-10..-1] round_half_away">; // negative divisor
-    EXPECT_EQ(rational{math::fmod(X{7}, Yn{-8})}, q(7));
+    EXPECT_EQ(rational{math::fmod(X{7}, Yn{-8})}, frac(7));
     using Yh = id<"[1..4] 1/2 round_half_away">;
-    EXPECT_EQ(rational{math::fmod(X{-3}, Yh{q(5, 2)})}, q(-1, 2)); // exact, sign of x
-    EXPECT_EQ(rational{math::fmod(X{3}, Yh{q(5, 2)})}, q(1, 2));
+    EXPECT_EQ(rational{math::fmod(X{-3}, Yh{frac(5, 2)})}, frac(-1, 2)); // exact, sign of x
+    EXPECT_EQ(rational{math::fmod(X{3}, Yh{frac(5, 2)})}, frac(1, 2));
     using X2 = id<"[0..10] 2 round_half_away">; // notch 2 vs divisor notch 1
     using Y3 = id<"[1..3] round_half_away">;
-    EXPECT_EQ(rational{math::fmod(X2{8}, Y3{3})}, q(2));
+    EXPECT_EQ(rational{math::fmod(X2{8}, Y3{3})}, frac(2));
 }
 
 // fmod with a divisor grid that spans 0 reports a zero divisor like `/`.
@@ -180,15 +180,15 @@ TEST(ConsistencyTest, fmod_zero_divisor_is_an_error_value) {
     auto r  = math::fmod(X{7}, X{0});
     ASSERT_FALSE(r.has_value());
     EXPECT_EQ(r.error(), error::division_by_zero);
-    EXPECT_EQ(rational{*math::fmod(X{7}, X{-3})}, q(1));
+    EXPECT_EQ(rational{*math::fmod(X{7}, X{-3})}, frac(1));
 }
 
 // Continuous (rational) arithmetic is total: the bounds size the result.
 // A result keeps the checked policy.
 TEST(ConsistencyTest, continuous_arithmetic_is_total) {
     using E = id<"[0..1] <1000>">;
-    static_assert(!detail::is_expected_v<decltype(E{q(1, 3)} + E{q(1, 7)})>);
-    EXPECT_EQ(rational{E{q(1, 3)} + E{q(1, 7)}}, q(10, 21));
+    static_assert(!detail::is_expected_v<decltype(E{frac(1, 3)} + E{frac(1, 7)})>);
+    EXPECT_EQ(rational{E{frac(1, 3)} + E{frac(1, 7)}}, frac(10, 21));
     using D = id<"[0..10]">;
     static_assert(has_flag(policy_of<decltype(D{1} + D{2})>, checked));
 }
@@ -200,13 +200,13 @@ TEST(ConsistencyTest, continuous_arithmetic_is_total) {
 TEST(ConsistencyTest, compound_ops_report_errors_through_the_policy) {
     using E = id<"[0..1] <1000>">;
     static_assert(!test::can_add<E, E>);
-    E     e{q(1, 1000)};
+    E     e{frac(1, 1000)};
     error ec{};
-    e.on_error(ec) += E{q(1, 999)}; // 1999/999000 is off the grid
+    e.on_error(ec) += E{frac(1, 999)}; // 1999/999000 is off the grid
     EXPECT_EQ(ec, error::rounding_error);
-    EXPECT_EQ(rational{e}, q(1, 1000)); // left unchanged
+    EXPECT_EQ(rational{e}, frac(1, 1000)); // left unchanged
     ec = error{};
-    e.on_error(ec) *= E{q(1, 999)};
+    e.on_error(ec) *= E{frac(1, 999)};
     EXPECT_EQ(ec, error::rounding_error);
 }
 
@@ -343,8 +343,8 @@ TEST(ConsistencyTest, no_arithmetic_with_a_rational) {
 // rounds to 9 and is out of range.
 TEST(ConsistencyTest, store_rounds_before_the_range_check) {
     using O = id<"[0..8] round_half_away">;
-    EXPECT_EQ(rational{O{q(33, 4)}}, q(8));
-    EXPECT_EQ(test::store_error<O>(test::at_run_time(q(17, 2))), error::overflow);
+    EXPECT_EQ(rational{O{frac(33, 4)}}, frac(8));
+    EXPECT_EQ(test::store_error<O>(test::at_run_time(frac(17, 2))), error::overflow);
 }
 
 // NaN / ±inf go through the policy like any other bad value: the error-code
@@ -360,8 +360,8 @@ TEST(ConsistencyTest, non_finite_input_goes_through_the_policy) {
     EXPECT_EQ(test::store_error<X>(test::at_run_time(nan)), error::not_finite);
 
     using C = id<"[0..10] round_half_away|clamp">;
-    EXPECT_EQ(rational{test::store<C>(test::at_run_time(inf))}, q(10));
-    EXPECT_EQ(rational{test::store<C>(test::at_run_time(-inf))}, q(0));
+    EXPECT_EQ(rational{test::store<C>(test::at_run_time(inf))}, frac(10));
+    EXPECT_EQ(rational{test::store<C>(test::at_run_time(-inf))}, frac(0));
     using F = id<"[0..10] 1/2">;
     EXPECT_EQ(F::try_make(nan).error(), error::not_finite);
     using FC = id<"[0..10] 1/2 clamp">;
@@ -376,7 +376,7 @@ TEST(ConsistencyTest, pow_past_the_output_range) {
     using small_clamp = id<"[0..1000] round_half_away|clamp">;
     // Past Out: its store reports overflow (the handler throws).
     EXPECT_EQ(test::reported([] { return math::pow<small>(B{4}, E{20}); }).error(), error::overflow); // 2^40
-    EXPECT_EQ(rational{math::pow<small_clamp>(B{4}, E{20})}, q(1000));
+    EXPECT_EQ(rational{math::pow<small_clamp>(B{4}, E{20})}, frac(1000));
     // The deduced output covers every corner: 4^20 fits it.
     EXPECT_EQ(rational{math::pow(B{4}, E{20})}, rational{std::uint64_t{1} << 40});
 }
@@ -385,7 +385,7 @@ TEST(ConsistencyTest, pow_past_the_output_range) {
 TEST(ConsistencyTest, trunc_predicate_on_thirds_grid) {
     using E = id<"[0..1] 1/3">;
     EXPECT_TRUE(conversion_rounds<E>(0.5));
-    EXPECT_FALSE(conversion_rounds<E>(q(1, 3)));
+    EXPECT_FALSE(conversion_rounds<E>(frac(1, 3)));
 }
 
 // numeric_limits reports the rounding mode stores use, and integer-ness of any
@@ -406,8 +406,8 @@ TEST(ConsistencyTest, numeric_limits_round_style_and_is_integer) {
 TEST(ConsistencyTest, two_input_math_is_symmetric_in_its_types) {
     using A = id<"[-1..1] 1/16 round_half_away">;
     using B = id<"[-2..2] 1/64 round_half_away">;
-    auto t  = math::atan2(A{q(1, 2)}, B{q(1, 2)}); // mixed input types
-    EXPECT_EQ(rational{t}, rational{math::atan2(B{q(1, 2)}, B{q(1, 2)})});
+    auto t  = math::atan2(A{frac(1, 2)}, B{frac(1, 2)}); // mixed input types
+    EXPECT_EQ(rational{t}, rational{math::atan2(B{frac(1, 2)}, B{frac(1, 2)})});
     static_assert(std::same_as<decltype(math::hypot(A{0}, B{0})), decltype(math::hypot(B{0}, A{0}))>);
 }
 
@@ -426,37 +426,37 @@ TEST(ConsistencyTest, compound_ops_reject_expected_rhs) {
     ASSERT_TRUE(q3.has_value());
     error ec{}; // (x + 3 may pass x's grid: a reported store)
     x.on_error(ec) += *q3;
-    EXPECT_EQ(rational{x}, q(5));
+    EXPECT_EQ(rational{x}, frac(5));
     EXPECT_FALSE(X::try_make(Y{6} / Y{0}).has_value()); // try_make passes the error on
 }
 
 TEST(ConsistencyTest, casts_take_inside_sources) {
     using Src = id<"[0..20] 1/2">;
     using Dst = id<"[0..10]">;
-    EXPECT_EQ(rational{*exact_cast<Dst>(Src{q(4)})}, q(4));
-    EXPECT_EQ(exact_cast<Dst>(Src{q(9, 2)}).error(), error::rounding_error); // off notch
-    EXPECT_EQ(exact_cast<Dst>(Src{q(12)}).error(), error::overflow);         // out of range
-    EXPECT_EQ((rational{Dst{Src{q(4)}, unsafe}}), q(4));
+    EXPECT_EQ(rational{*exact_cast<Dst>(Src{frac(4)})}, frac(4));
+    EXPECT_EQ(exact_cast<Dst>(Src{frac(9, 2)}).error(), error::rounding_error); // off notch
+    EXPECT_EQ(exact_cast<Dst>(Src{frac(12)}).error(), error::overflow);         // out of range
+    EXPECT_EQ((rational{Dst{Src{frac(4)}, unsafe}}), frac(4));
 }
 
 TEST(ConsistencyTest, midpoint_across_grids) {
     using A = id<"[0..10]">;
     using B = id<"[0..10] 1/2">;
-    EXPECT_EQ(rational{midpoint(A{3}, B{q(4)})}, q(7, 2));
+    EXPECT_EQ(rational{midpoint(A{3}, B{frac(4)})}, frac(7, 2));
 }
 
 // Round, then range-check: a value just outside the interval that the policy
 // rounds onto an endpoint is stored; one that rounds outside still reports.
 TEST(ConsistencyTest, rounding_runs_before_the_range_check) {
     using bin = id<"[0..9] round_floor">;
-    EXPECT_EQ(rational{bin{9.55}}, q(9));       // double source
-    EXPECT_EQ(rational{bin{q(191, 20)}}, q(9)); // rational source
+    EXPECT_EQ(rational{bin{9.55}}, frac(9));          // double source
+    EXPECT_EQ(rational{bin{frac(191, 20)}}, frac(9)); // rational source
     using ms = id<"[0..100] 1/10 round_half_away">;
-    EXPECT_EQ(rational{test::store<bin>(ms{95.5} / 10_q)}, q(9));     // inside source
-    EXPECT_EQ(bin::try_make(10.0).error(), error::overflow);          // floors to 10: outside
+    EXPECT_EQ(rational{test::store<bin>(ms{95.5} / 10_q)}, frac(9));     // inside source
+    EXPECT_EQ(bin::try_make(10.0).error(), error::overflow);             // floors to 10: outside
 
     using db = id<"[-24..12] 1/2 round_half_away">;
-    EXPECT_EQ(rational{db{-24.1}}, q(-24));
+    EXPECT_EQ(rational{db{-24.1}}, frac(-24));
     EXPECT_EQ(db::try_make(-24.3).error(), error::overflow); // rounds to -24.5
 
     // Without a rounding mode nothing rounds: out of range is an overflow.
@@ -468,7 +468,7 @@ TEST(ConsistencyTest, rounding_runs_before_the_range_check) {
     cl  c{0};
     int fired                                 = 0;
     c.on_clamp([&](auto&, auto) { ++fired; }) = 9.5;
-    EXPECT_EQ(rational{c}, q(9));
+    EXPECT_EQ(rational{c}, frac(9));
     EXPECT_EQ(fired, 0);
 }
 
@@ -513,13 +513,13 @@ TEST(ConsistencyTest, point_insides_store_nothing) {
     auto r    = val{17} % 5_q; // divisor excludes 0: plain
     static_assert(!is_expected_v<decltype(r)>);
     static_assert(grid_of<decltype(r)> == grid{0, 4});
-    EXPECT_EQ(rational{r}, q(2));
+    EXPECT_EQ(rational{r}, frac(2));
     auto d = test::rdiv(val{17}, 5_q);
     static_assert(!is_expected_v<decltype(d)>);
-    EXPECT_EQ(rational{d}, q(3));
-    EXPECT_EQ(rational{-5_q}, q(-5));
-    EXPECT_EQ((rational{"1/3"_q}), q(1, 3));
-    EXPECT_EQ((rational{val{17} * 0.5_q}), q(17, 2));
+    EXPECT_EQ(rational{d}, frac(3));
+    EXPECT_EQ(rational{-5_q}, frac(-5));
+    EXPECT_EQ((rational{"1/3"_q}), frac(1, 3));
+    EXPECT_EQ((rational{val{17} * 0.5_q}), frac(17, 2));
 }
 
 //---------------------------------------------------------------------------
@@ -581,8 +581,8 @@ TEST(ConsistencyTest, double_store_into_integer_storage_matches_rational) {
 TEST(ConsistencyTest, double_store_into_integer_storage_reports_off_grid) {
     using strict = id<"[-8..8] 1/16384">;
     EXPECT_EQ(strict::try_make(0.1).error(), error::rounding_error);
-    EXPECT_EQ(rational{strict::try_make(0.25).value()}, q(1, 4));
-    EXPECT_EQ(rational{strict::try_make(-8.0).value()}, q(-8));
+    EXPECT_EQ(rational{strict::try_make(0.25).value()}, frac(1, 4));
+    EXPECT_EQ(rational{strict::try_make(-8.0).value()}, frac(-8));
 }
 
 TEST(ConsistencyTest, integer_storage_decodes_to_the_nearest_double) {
@@ -597,9 +597,9 @@ TEST(ConsistencyTest, integer_storage_decodes_to_the_nearest_double) {
 TEST(ConsistencyTest, round_toward_zero_truncates_fine_negative_rationals) {
     using T                      = id<"[-8..8] 1/16384 round_toward_zero">;
     constexpr std::int64_t k2_61 = std::int64_t{1} << 61;
-    EXPECT_EQ((rational{T{rational{-55 * (std::int64_t{1} << 47) + 1, k2_61}}}), q(-54, 16384));
-    EXPECT_EQ((rational{T{rational{-55 * (std::int64_t{1} << 47) - 1, k2_61}}}), q(-55, 16384));
-    EXPECT_EQ((rational{T{rational{55 * (std::int64_t{1} << 47) + 1, k2_61}}}), q(55, 16384));
+    EXPECT_EQ((rational{T{rational{-55 * (std::int64_t{1} << 47) + 1, k2_61}}}), frac(-54, 16384));
+    EXPECT_EQ((rational{T{rational{-55 * (std::int64_t{1} << 47) - 1, k2_61}}}), frac(-55, 16384));
+    EXPECT_EQ((rational{T{rational{55 * (std::int64_t{1} << 47) + 1, k2_61}}}), frac(55, 16384));
 }
 
 //---------------------------------------------------------------------------
@@ -609,46 +609,46 @@ TEST(ConsistencyTest, round_toward_zero_truncates_fine_negative_rationals) {
 // values, which a continuous grid does not have whatever its limits.
 TEST(ConsistencyTest, continuous_division_is_exact) {
     using C = id<"[1..10] <10> round_half_away">;
-    EXPECT_EQ(rational{C{q(7, 2)} / C{q(3, 2)}}, q(7, 3));
+    EXPECT_EQ(rational{C{frac(7, 2)} / C{frac(3, 2)}}, frac(7, 3));
 }
 
 // Wrapping a continuous source folds its value, not its numerator.
 TEST(ConsistencyTest, continuous_source_wraps_by_value) {
     using W = id<"[0..3] wrap|round_half_away">;
     W w{0};
-    w = id<"[0..10] <2>">{q(11, 2)}; // 5.5 ≡ 1.5 (mod 4) → 2
-    EXPECT_EQ(rational{w}, q(2));
+    w = id<"[0..10] <2>">{frac(11, 2)}; // 5.5 ≡ 1.5 (mod 4) → 2
+    EXPECT_EQ(rational{w}, frac(2));
 }
 
 // hull with a point keeps the lattice: max/min with a constant stay integer.
 TEST(ConsistencyTest, hull_with_a_point_keeps_the_lattice) {
     const auto m = max(id<"[0..100]">{3}, 0_q);
     static_assert(integer_storage<std::remove_cvref_t<decltype(m)>>);
-    EXPECT_EQ(rational{m}, q(3));
+    EXPECT_EQ(rational{m}, frac(3));
     const auto two = max(5_q, 0.5_q); // one value left: the point grid
     static_assert(std::is_same_v<std::remove_cvref_t<decltype(two)>, id<"[5]">>);
-    EXPECT_EQ(rational{two}, q(5));
+    EXPECT_EQ(rational{two}, frac(5));
 }
 
 // Clamping an inside into a continuous target stores the exact endpoint.
 TEST(ConsistencyTest, clamp_into_continuous_stores_the_endpoint) {
-    id<"[1/2..21/2] <2> clamp"> c{q(1, 2)};
+    id<"[1/2..21/2] <2> clamp"> c{frac(1, 2)};
     c = id<"[0..20]">{15};
-    EXPECT_EQ(rational{c}, q(21, 2));
+    EXPECT_EQ(rational{c}, frac(21, 2));
     c = id<"[-5..0]">{-3};
-    EXPECT_EQ(rational{c}, q(1, 2));
+    EXPECT_EQ(rational{c}, frac(1, 2));
 }
 
 // Notched → continuous needs no rounding mode; continuous → notched is checked on store.
 TEST(ConsistencyTest, continuous_sides_are_assignable) {
     id<"[0..1] <10>"> c{0};
-    c = id<"[0..1] 1/10">{q(3, 10)};
-    EXPECT_EQ(rational{c}, q(3, 10));
+    c = id<"[0..1] 1/10">{frac(3, 10)};
+    EXPECT_EQ(rational{c}, frac(3, 10));
     id<"[0..10] 2"> e{0};
     using evens = id<"[0..10] 2">;
     using tenth = id<"[0..10] <10>">;
     e           = test::store<evens>(tenth{4});
-    EXPECT_EQ(rational{e}, q(4));
+    EXPECT_EQ(rational{e}, frac(4));
     EXPECT_EQ(test::store_error<evens>(tenth{3}), error::rounding_error);
 }
 
@@ -656,19 +656,19 @@ TEST(ConsistencyTest, hash_covers_every_storage) {
     EXPECT_EQ(std::hash<std::remove_cvref_t<decltype(5_q)>>{}(5_q),
               std::hash<std::remove_cvref_t<decltype(5_q)>>{}(5_q));
     using C = id<"[0..1] <10>">;
-    EXPECT_EQ(std::hash<C>{}(C{q(1, 3)}), std::hash<C>{}(C{q(1, 3)}));
+    EXPECT_EQ(std::hash<C>{}(C{frac(1, 3)}), std::hash<C>{}(C{frac(1, 3)}));
 }
 
 // Signed fixed-point division under round_toward_zero stays on the operands' notch, rounded
 // like the exact quotient (signed Q15: -1..1 in steps of 2^-15).
 TEST(ConsistencyTest, signed_qformat_division_stays_on_the_notch) {
     using q15 = id<"[-1..1] 1/32768 round_half_away">;
-    auto r    = div(q15{q(1, 2)}, q15{q(3, 4)}, round_half_away).value();
+    auto r    = div(q15{frac(1, 2)}, q15{frac(3, 4)}, round_half_away).value();
     static_assert(notch_of<decltype(r)> == rational{1, 32768});
     static_assert(!rational_storage<decltype(r)>);
-    EXPECT_EQ(rational{r}, q(21845, 32768)); // 2/3 · 2^15 = 21845.33 → 21845
-    EXPECT_EQ(rational{(test::rdiv(q15{q(-1, 2)}, q15{q(3, 4)})).value()}, q(-21845, 32768));
+    EXPECT_EQ(rational{r}, frac(21845, 32768)); // 2/3 · 2^15 = 21845.33 → 21845
+    EXPECT_EQ(rational{(test::rdiv(q15{frac(-1, 2)}, q15{frac(3, 4)})).value()}, frac(-21845, 32768));
     using fl = id<"[-1..1] 1/32768 round_floor">;
-    EXPECT_EQ(rational{(test::rdiv(fl{q(-1, 2)}, fl{q(3, 4)})).value()}, q(-21846, 32768));
-    EXPECT_EQ((test::rdiv(q15{q(1, 2)}, q15{0})).error(), error::division_by_zero);
+    EXPECT_EQ(rational{(test::rdiv(fl{frac(-1, 2)}, fl{frac(3, 4)})).value()}, frac(-21846, 32768));
+    EXPECT_EQ((test::rdiv(q15{frac(1, 2)}, q15{0})).error(), error::division_by_zero);
 }

@@ -27,15 +27,15 @@ clamp, the carry of a wrap. Named conversions, `std::numeric_limits`,
 
 This is the first of three papers, and it stands alone. Two companion papers
 build on it: [*Quantities on
-`inside`*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/quantity.md)
+`inside`*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/quantity.md)
 puts units on the number, and [*Correctly rounded math for `inside` and
-quantities*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/math.md)
+quantities*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/math.md)
 adds the functions of `<cmath>`.
 
 The reference implementation is
-[inside v0.10.0](https://github.com/PeterNeiss/inside/tree/v0.10.0). A
+[inside v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0). A
 long-form motivation with compiled exhibits is [*int considered
-harmful*](https://github.com/PeterNeiss/inside/blob/v0.5.0/docs/int-considered-harmful.pdf)
+harmful*](https://github.com/PeterNeiss/libq/blob/v0.5.0/docs/int-considered-harmful.pdf)
 (the *paper* below).
 
 # Revision history {- .unlisted}
@@ -109,7 +109,7 @@ auto third = div(100_q, 3_q, round_floor);  // 33: the rounding is named
 
 # A tour
 
-The listings use the reference implementation's namespace `ins`.
+The listings use the reference implementation's namespace `q`.
 Each one is a region of a program that compiles and checks its own results.
 
 **The range is part of the type, and arithmetic widens it.**
@@ -833,7 +833,7 @@ measurements, every operation against a native twin, are in the repository's
 `docs/performance.md`.
 
 The synopsis names a few types that the reference implementation keeps in
-`ins::detail`, under the same names unless noted:
+`q::detail`, under the same names unless noted:
 - `policy_constant` is `detail::flag`;
 - `call_policy`, `empty_ref` and `error_ref`;
 - `policy_ref` and `policy_buffer`;
@@ -948,7 +948,7 @@ references:
     author:
       - family: Neiss
         given: Peter
-    URL: https://github.com/PeterNeiss/inside/blob/v0.9.0/docs/int-considered-harmful.pdf
+    URL: https://github.com/PeterNeiss/libq/blob/v0.9.0/docs/int-considered-harmful.pdf
   - id: BRNO2026
     citation-label: Brno2026
     title: "Report from the Brno 2026 ISO C++ Committee meeting"

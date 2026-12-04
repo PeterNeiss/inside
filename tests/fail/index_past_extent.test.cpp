@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // index_for ties an index type to a static extent: an index that reaches
 // past it is rejected where a function asks for the proof.
-#include <inside/inside.hpp>
-#include <inside/inside/mdspan.hpp>
+#include <q/id.hpp>
+#include <q/id/mdspan.hpp>
 
 #include <array>
 
-using namespace ins;
+using namespace q;
 using image = std::mdspan<int, std::extents<std::size_t, 4, 5>>;
 
 template <index_for<image::extents_type, 0> R, index_for<image::extents_type, 1> C>

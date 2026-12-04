@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // SHA-256 (FIPS 180-4), for the certify tool's result hashes: small, no
 // dependencies, and the same digest as Python's hashlib.sha256.
-#ifndef INSIDE_CERTIFY_SHA256_HPP
-#define INSIDE_CERTIFY_SHA256_HPP
+#ifndef LIBQ_CERTIFY_SHA256_HPP
+#define LIBQ_CERTIFY_SHA256_HPP
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-namespace ins::certify {
+namespace q::certify {
 
 class sha256 {
   public:
@@ -98,6 +98,6 @@ class sha256 {
     std::uint64_t                 Length = 0;
 };
 
-} // namespace ins::certify
+} // namespace q::certify
 
 #endif

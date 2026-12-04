@@ -6,11 +6,11 @@
 #include <iostream>
 #include <unordered_set>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
 
-using namespace ins;
+using namespace q;
 
 using pool_id = id<"[0..999]">;
 

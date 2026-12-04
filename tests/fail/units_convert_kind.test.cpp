@@ -1,10 +1,10 @@
 // EXPECT: a quantity of another kind
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Becquerel and hertz are both 1/s, but activity is not frequency.
-#include <inside/units.hpp>
+#include <q/units.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     id<"[0..10] [Hz]"> q = 1_q * si::becquerel;
     (void)q;
 }

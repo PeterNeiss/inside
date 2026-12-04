@@ -9,10 +9,10 @@
 // The repo enforces exactly this in CI: tests/check_codegen.sh disassembles
 // the kernels and fails the build if any of them contains a `call`.
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
 
-using namespace ins;
+using namespace q;
 
 using val = inside<{0, 1000}>;
 

@@ -1,10 +1,10 @@
 // EXPECT: T has no notch
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // cursor<T, Step> checks its step against T at compile time.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     using bad = cursor<id<"[0..1] <10>">, 1>;
     bad b;
     (void)b;

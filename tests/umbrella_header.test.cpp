@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // std::common_type works with the umbrella header alone:
 // mixed-grid insides meet in the grid hull, so generic code compiles.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <type_traits>
 
-using namespace ins;
+using namespace q;
 
 TEST(CommonTypeTest, common_type_is_the_grid_hull_without_opt_in_headers) {
     using A = id<"[0..100]">;

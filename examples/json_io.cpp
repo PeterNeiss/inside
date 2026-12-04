@@ -10,19 +10,19 @@
 #include <string_view>
 #include <vector>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto USD  = base_unit<"USD" , "dollar">;
   inline constexpr auto cent = unit<"¢", 0.01_q * USD, {.ascii = "c"}>;
   inline constexpr auto item = base_unit<"item", "count">;
-} // namespace ins::units
+} // namespace q::units
 
 // A flat JSON object of numbers, key → the number's text:
 // no nesting, strings or escapes, just enough for parse.

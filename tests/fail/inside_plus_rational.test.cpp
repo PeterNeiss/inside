@@ -3,9 +3,9 @@
 // Through operator rational() an inside plus a rational would become rational
 // arithmetic, an expected<rational, error> without a grid; it is deleted, with
 // the spelling that keeps the grid (0.5_q, "1/3"_q).
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     id<"[0..10]"> x{3};

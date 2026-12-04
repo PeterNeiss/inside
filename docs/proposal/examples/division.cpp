@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour 5: division is exact, and fallible only when the divisor may be zero.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <expected>
 #include <type_traits>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

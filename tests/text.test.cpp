@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Text: to_string, std::format, operator<<, parse and from_chars.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include "support.hpp"
 
@@ -27,22 +27,22 @@
 
 // format
 namespace format_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // rational to_string: decimal forms
 TEST(FormatTest, rational_to_string_decimal_forms) {
-    ASSERT_EQ((ins::to_string(rational{1u, 2})), "0.5");
-    ASSERT_EQ((ins::to_string(rational{43u, 2})), "21.5");
-    ASSERT_EQ((ins::to_string(rational{1u, 4})), "0.25");
-    ASSERT_EQ((ins::to_string(rational{3u, 8})), "0.375");
-    ASSERT_EQ((ins::to_string(rational{1u, 10})), "0.1");
-    ASSERT_EQ((ins::to_string(rational{15u, 100})), "0.15");
+    ASSERT_EQ((q::to_string(rational{1u, 2})), "0.5");
+    ASSERT_EQ((q::to_string(rational{43u, 2})), "21.5");
+    ASSERT_EQ((q::to_string(rational{1u, 4})), "0.25");
+    ASSERT_EQ((q::to_string(rational{3u, 8})), "0.375");
+    ASSERT_EQ((q::to_string(rational{1u, 10})), "0.1");
+    ASSERT_EQ((q::to_string(rational{15u, 100})), "0.15");
 
     // negative
-    ASSERT_EQ((ins::to_string(rational{1, -2})), "-0.5");
-    ASSERT_EQ((ins::to_string(rational{43, -2})), "-21.5");
+    ASSERT_EQ((q::to_string(rational{1, -2})), "-0.5");
+    ASSERT_EQ((q::to_string(rational{43, -2})), "-21.5");
 }
 
 // rational to_string: no finite decimal prints N/D, the form parse reads
@@ -54,49 +54,49 @@ TEST(FormatTest, error_as_text) {
 }
 
 TEST(FormatTest, rational_to_string_fraction_forms) {
-    ASSERT_EQ((ins::to_string(rational{7u, 3})), "7/3");
-    ASSERT_EQ((ins::to_string(rational{22u, 7})), "22/7");
-    ASSERT_EQ((ins::to_string(rational{1u, 3})), "1/3");
-    ASSERT_EQ((ins::to_string(rational{2u, 7})), "2/7");
-    ASSERT_EQ((ins::to_string(rational{5u, 1})), "5");
-    ASSERT_EQ(ins::to_string(0_r), "0");
+    ASSERT_EQ((q::to_string(rational{7u, 3})), "7/3");
+    ASSERT_EQ((q::to_string(rational{22u, 7})), "22/7");
+    ASSERT_EQ((q::to_string(rational{1u, 3})), "1/3");
+    ASSERT_EQ((q::to_string(rational{2u, 7})), "2/7");
+    ASSERT_EQ((q::to_string(rational{5u, 1})), "5");
+    ASSERT_EQ(q::to_string(0_r), "0");
 
-    ASSERT_EQ((ins::to_string(rational{7, -3})), "-7/3");
-    ASSERT_EQ((ins::to_string(rational{1, -3})), "-1/3");
+    ASSERT_EQ((q::to_string(rational{7, -3})), "-7/3");
+    ASSERT_EQ((q::to_string(rational{1, -3})), "-1/3");
 }
 
 // rational to_string: a terminating decimal prints in full however many digits
 TEST(FormatTest, rational_to_string_long_decimals) {
     constexpr std::uint64_t M = std::numeric_limits<std::uint64_t>::max();
-    ASSERT_EQ((ins::to_string(rational{M, 2})), "9223372036854775807.5");
-    ASSERT_EQ((ins::to_string(rational{M, -2})), "-9223372036854775807.5");
-    ASSERT_EQ((ins::to_string(rational{M / 5, 2})), "1844674407370955161.5");
-    ASSERT_EQ((ins::to_string(rational{1u, std::int64_t{1} << 52})),
+    ASSERT_EQ((q::to_string(rational{M, 2})), "9223372036854775807.5");
+    ASSERT_EQ((q::to_string(rational{M, -2})), "-9223372036854775807.5");
+    ASSERT_EQ((q::to_string(rational{M / 5, 2})), "1844674407370955161.5");
+    ASSERT_EQ((q::to_string(rational{1u, std::int64_t{1} << 52})),
               "0.0000000000000002220446049250313080847263336181640625");
-    ASSERT_EQ((ins::to_string(rational{M, std::int64_t{1} << 62})),
+    ASSERT_EQ((q::to_string(rational{M, std::int64_t{1} << 62})),
               "3.99999999999999999978315956550289911319850943982601165771484375");
 }
 
 // −0 prints as 0
 TEST(FormatTest, negative_zero_prints_as_zero) {
     using Q = id<"[-4..4] 1/1024 round_half_away">;
-    EXPECT_EQ(ins::to_string(-Q{0}), "0");
+    EXPECT_EQ(q::to_string(-Q{0}), "0");
 }
 
 // to_string output parses back to the same value
 TEST(FormatTest, to_string_round_trips_through_parse) {
     using third = id<"[-10..10] 1/3">;
     for (const third v : {third{rational{7, 3}}, third{rational{-1, 3}}, third{rational{29, 3}}})
-        ASSERT_EQ(parse<third>(ins::to_string(v)), v);
+        ASSERT_EQ(parse<third>(q::to_string(v)), v);
     using fine   = id<key{grid{{0, 1}, per<std::int64_t{1} << 52>}}>;
     const fine e = fine::from_raw(1, unsafe);
-    ASSERT_EQ(parse<fine>(ins::to_string(e)), e);
+    ASSERT_EQ(parse<fine>(q::to_string(e)), e);
 }
 
 // rational max as integer formats without 1/
 TEST(FormatTest, rational_max_as_integer_formats_without_1) {
     constexpr std::uint64_t M = std::numeric_limits<std::uint64_t>::max();
-    ASSERT_EQ((ins::to_string(rational{M, 1})), std::to_string(M));
+    ASSERT_EQ((q::to_string(rational{M, 1})), std::to_string(M));
 }
 
 // std::format integration is only exercised where <format> is available
@@ -230,39 +230,39 @@ TEST(FormatTest, std_format_specs_follow_the_rounding_policy) {
     using cents_nearest = id<"[-2..2] 1/100 round_half_away">;
     using milli_nearest = id<"[-2..2] 1/1000 round_half_away">;
     const milli_nearest m{rational{125, 1000}};
-    EXPECT_EQ(std::format("{:.2f}", m), ins::to_string(cents_nearest{m}));
+    EXPECT_EQ(std::format("{:.2f}", m), q::to_string(cents_nearest{m}));
 }
 
 // A decimal notch prints every value with that notch's decimals; any other
 // notch prints the value's shortest exact form.
 TEST(FormatTest, decimal_notches_fix_the_digits) {
     using cents = id<"[-100..100] 1/100">;
-    EXPECT_EQ(ins::to_string(cents{rational{199, 10}}), "19.90");
-    EXPECT_EQ(ins::to_string(cents{2}), "2.00");
-    EXPECT_EQ(ins::to_string(cents{rational{-1, 20}}), "-0.05");
-    EXPECT_EQ(ins::to_string(cents{0}), "0.00");
+    EXPECT_EQ(q::to_string(cents{rational{199, 10}}), "19.90");
+    EXPECT_EQ(q::to_string(cents{2}), "2.00");
+    EXPECT_EQ(q::to_string(cents{rational{-1, 20}}), "-0.05");
+    EXPECT_EQ(q::to_string(cents{0}), "0.00");
     using nickel = id<"[0..1] 1/20">; // 0.05: two decimals
-    EXPECT_EQ(ins::to_string(nickel{rational{1, 10}}), "0.10");
+    EXPECT_EQ(q::to_string(nickel{rational{1, 10}}), "0.10");
     using milli = id<"[0..1] 1/200">; // 0.005: three
-    EXPECT_EQ(ins::to_string(milli{rational{1, 2}}), "0.500");
+    EXPECT_EQ(q::to_string(milli{rational{1, 2}}), "0.500");
     // Binary and other notches: the value decides.
     using quarter = id<"[0..4] 1/4">;
-    EXPECT_EQ(ins::to_string(quarter{1.5}), "1.5");
-    EXPECT_EQ(ins::to_string(quarter{2}), "2");
+    EXPECT_EQ(q::to_string(quarter{1.5}), "1.5");
+    EXPECT_EQ(q::to_string(quarter{2}), "2");
     using sixth = id<"[0..4] 1/6">;
-    EXPECT_EQ(ins::to_string(sixth{rational{1, 2}}), "0.5");
-    EXPECT_EQ(ins::to_string(sixth{rational{1, 3}}), "1/3");
+    EXPECT_EQ(q::to_string(sixth{rational{1, 2}}), "0.5");
+    EXPECT_EQ(q::to_string(sixth{rational{1, 3}}), "1/3");
     // Every form reads back.
     for (const cents c : {cents{rational{199, 10}}, cents{-1}, cents{0}})
-        EXPECT_EQ(parse<cents>(ins::to_string(c)), c);
+        EXPECT_EQ(parse<cents>(q::to_string(c)), c);
     EXPECT_EQ(std::format("{}", cents{rational{199, 10}}), "19.90");
 }
 
 // interval and grid to_string
 TEST(FormatTest, interval_and_grid_to_string) {
-    ASSERT_EQ((ins::to_string(interval{0, 10})), "[0..10]");
-    ASSERT_EQ((ins::to_string(grid{interval{0, 10}, 1_r})), ("{[0..10], 1}"));
-    ASSERT_EQ((ins::to_string(grid{interval{0, 1}, max_denominator{7}})), ("{[0..1], 0, den<=7}"));
+    ASSERT_EQ((q::to_string(interval{0, 10})), "[0..10]");
+    ASSERT_EQ((q::to_string(grid{interval{0, 10}, 1_r})), ("{[0..10], 1}"));
+    ASSERT_EQ((q::to_string(grid{interval{0, 1}, max_denominator{7}})), ("{[0..1], 0, den<=7}"));
 }
 
 // ostream operator<< for rational
@@ -333,8 +333,8 @@ TEST(FormatTest, continuous_grid_with_integer_bounds_formats_the_fraction) {
 
 // Text input: parse<B> (exact, through B::try_make) and operator>>.
 namespace parse_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 template <class B>
@@ -468,9 +468,9 @@ TEST(ParseTest, try_make_takes_an_expected) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // Text past the 64-bit parse: the wide fallback reads the whole grammar
 // (hex, binary, p exponents, separators), and a value too fine even for it
@@ -523,9 +523,9 @@ TEST(TextTest, from_chars_exact_bounded_continuous) {
 //---------------------------------------------------------------------------
 // rational to_string zero-pads short decimal fractions
 TEST(TextTest, rational_to_string_zero_pads_short_decimal_fractions) {
-    ASSERT_EQ((ins::to_string(rational{1u, 16})), "0.0625"); // frac "625" -> "0625"
-    ASSERT_EQ((ins::to_string(rational{1u, 100})), "0.01");  // frac  "1"  -> "01"
-    ASSERT_EQ((ins::to_string(rational{3u, 16})), "0.1875");
+    ASSERT_EQ((q::to_string(rational{1u, 16})), "0.0625"); // frac "625" -> "0625"
+    ASSERT_EQ((q::to_string(rational{1u, 100})), "0.01");  // frac  "1"  -> "01"
+    ASSERT_EQ((q::to_string(rational{3u, 16})), "0.1875");
 }
 
 } // namespace pinned_tests
@@ -533,8 +533,8 @@ TEST(TextTest, rational_to_string_zero_pads_short_decimal_fractions) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // parse_exact takes a fraction exactly: onto a lattice, onto a point, and
@@ -547,8 +547,8 @@ TEST(TextArmTest, parse_exact_of_a_fraction) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // Run-time parse: upper-case hex digits, a separator in an exponent, a dot in
@@ -599,8 +599,8 @@ TEST(TextArmTest, to_string_of_a_huge_grid_number) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // Text past the wide parse stands in by its magnitude: tiny rounds to 0,
 // huge is past the grid.
@@ -614,16 +614,16 @@ TEST(TextArmTest, numbers_past_the_wide_parse) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // parse_exact of a fraction onto a notch-0 point.
 TEST(TextArmTest, parse_exact_onto_a_notch_zero_point) { EXPECT_TRUE((*parse_exact<id<"[5]">>("10/2") == 5)); }
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // 1e-19 reduces to a denominator past int64: taken exactly, off a small bound;
 // a grid number of 512 to 4096 bits prints in full.
@@ -637,8 +637,8 @@ TEST(TextArmTest, denominator_past_int64_and_a_kilobit_grid_number) {
 // The integer format types on integer grids past int64: uint64's top values
 // and a signed grid past 64 bits print as std::format prints an integer.
 namespace integer_format_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 TEST(FormatTest, integer_types_past_int64) {
     using u64 = id<"[0..18446744073709551615]">;

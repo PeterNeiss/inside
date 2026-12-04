@@ -1,6 +1,6 @@
 # inside: numbers that cannot go out of range
 
-[![CI](https://github.com/PeterNeiss/inside/actions/workflows/ci.yml/badge.svg)](https://github.com/PeterNeiss/inside/actions/workflows/ci.yml)
+[![CI](https://github.com/PeterNeiss/libq/actions/workflows/ci.yml/badge.svg)](https://github.com/PeterNeiss/libq/actions/workflows/ci.yml)
 [![Try it on Compiler Explorer](https://img.shields.io/badge/Try%20it%20on%20Compiler%20Explorer-grey?logo=compilerexplorer&logoColor=67c52a)](https://godbolt.org/z/57fxzMj9r)
 
 `inside` is a header-only C++26 library for numbers whose **range and
@@ -11,11 +11,11 @@ conversion is an exact rescale of the grid, and math functions that return
 the correctly rounded point of any output grid.
 
 ```cpp
-#include <inside/inside.hpp>       // the number
-#include <inside/math.hpp>         // sin, sqrt, exp, …
-#include <inside/units.hpp>        // quantities
-#include <inside/units/math.hpp>   // math on quantities
-using namespace ins;
+#include <q/id.hpp>           // the number
+#include <q/math.hpp>         // sin, sqrt, exp, …
+#include <q/units.hpp>        // quantities
+#include <q/units/math.hpp>   // math on quantities
+using namespace q;
 
 id<"[0..100]"> a{70}, b{58};
 auto sum = a + b;                           // id<"[0..200]">: 128, cannot overflow
@@ -61,17 +61,17 @@ The library needs **GCC 16** in C++26 mode with static reflection
 with `g++-16 -std=c++26 -freflection -I include app.cpp`. Include only the
 headers you use (below): each feature is a header of its own.
 
-**CMake.** Install the library and link the `inside::inside` target, which
+**CMake.** Install the library and link the `libq::libq` target, which
 adds `-freflection` for you:
 
 ```bash
 cmake --workflow --preset gcc-release           # gcc16-release names g++-16
-cmake --install build/gcc-release --prefix /opt/inside
+cmake --install build/gcc-release --prefix /opt/libq
 ```
 
 ```cmake
-find_package(inside REQUIRED)             # with -DCMAKE_PREFIX_PATH=/opt/inside
-target_link_libraries(app PRIVATE inside::inside)
+find_package(libq REQUIRED)             # with -DCMAKE_PREFIX_PATH=/opt/libq
+target_link_libraries(app PRIVATE libq::libq)
 ```
 
 `add_subdirectory` or `FetchContent` on this repository gives the same
@@ -79,14 +79,14 @@ target, without the tests and examples.
 
 | Header | Holds |
 |---|---|
-| `<inside/fwd.hpp>` | forward declarations: names the types, defines none |
-| `<inside/inside.hpp>` | the number `inside`, its arithmetic, policies, ranges |
-| `<inside/math.hpp>` | `ins::math`: correctly rounded functions and constants |
-| `<inside/units.hpp>` | quantities, the SI and ISQ catalog |
-| `<inside/units/math.hpp>` | the math functions on quantities: degrees, roots of units, … |
-| `…/inside/io.hpp`, `…/units/io.hpp` | text: `to_string`, `<<`, `std::format`, `parse` (opt-in) |
+| `<q/fwd.hpp>` | forward declarations: names the types, defines none |
+| `<q/id.hpp>` | the number `inside`, its arithmetic, policies, ranges |
+| `<q/math.hpp>` | `q::math`: correctly rounded functions and constants |
+| `<q/units.hpp>` | quantities, the SI and ISQ catalog |
+| `<q/units/math.hpp>` | the math functions on quantities: degrees, roots of units, … |
+| `…/id/io.hpp`, `…/units/io.hpp` | text: `to_string`, `<<`, `std::format`, `parse` (opt-in) |
 
-Everything is in namespace `ins`, the math functions in `ins::math`.
+Everything is in namespace `q`, the math functions in `q::math`.
 The other opt-in headers are listed in
 [docs/README.md](docs/README.md#headers).
 

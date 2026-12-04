@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: a conversion names what it does with a value that does not fit.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <expected>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

@@ -1,6 +1,6 @@
 # The units model
 
-How `<inside/units.hpp>` represents units, dimensions, kinds and
+How `<q/units.hpp>` represents units, dimensions, kinds and
 origins, the full list of operations on quantities, the catalog, and what the
 header costs to compile. [Units](../guide/units.md) has the everyday view.
 
@@ -166,16 +166,16 @@ argument, so a declaration is its own identity: the same declaration in two
 places is the same unit.
 
 Units, kinds, origins and basis vectors of your own are declared in
-`namespace ins::units` or a namespace in it, as the catalog is
-(`ins::units::si`, `ins::units::isq`, …). A quantity's type names its unit,
+`namespace q::units` or a namespace in it, as the catalog is
+(`q::units::si`, `q::units::isq`, …). A quantity's type names its unit,
 kind and origin by text, and a text is read there and nowhere else: the
-catalog first, then the rest of `ins::units` (each name once, where it is
-first read). `ins` sees all of it (`using namespace units;`), so
-`si::metre` and `ins::si::metre` still name the metre, and your `fathom`
-reads like it after `using namespace ins;`.
+catalog first, then the rest of `q::units` (each name once, where it is
+first read). `q` sees all of it (`using namespace units;`), so
+`si::metre` and `q::si::metre` still name the metre, and your `fathom`
+reads like it after `using namespace q;`.
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto fathom    = unit<"ftm", 1.8288_q * si::metre>;
   inline constexpr auto depth     = kind<"depth", isq::length>;
@@ -206,7 +206,7 @@ siblings (activity and frequency are both 1/s), and `.recipe` for a child with
 a recipe of its own (velocity: displacement / duration, under speed).
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto rankine = unit<"°R", "5/9"_q * si::kelvin, {.ascii = "deg_R", .origin = si::absolute_zero}>;
   inline constexpr auto rpm     = unit<"rpm", one / si::minute, {.kind = isq::frequency}>;
@@ -229,12 +229,12 @@ A quantity's type prints as its text however its unit is declared
 A unit's value, though, is spelled by its content where it is a template
 argument: diagnostics that show a reference, and the symbols of functions
 that take one. The catalog declares each entry as a named definition object
-and its name, so these spell `si::volt` as `(& ins::units::si::volt_def)`. Yours can be declared the
+and its name, so these spell `si::volt` as `(& q::units::si::volt_def)`. Yours can be declared the
 same way; `unit_def`, `kind_def`, `origin_def` and `basis_vector_def` take the
 arguments of `unit<…>`, `kind<…>`, `origin<…>` and `basis_vector<…>`:
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
   inline constexpr auto     fathom = defined_by<fathom_def>;
@@ -271,11 +271,11 @@ division can fail ([`adc_calibration.cpp`](../../examples/adc_calibration.cpp)).
 basis vectors anticommute, so a unit's magnitude carries a sign
 (`e2 * e1` is −1 times e₁ e₂), and a product of quantities moves that sign to
 the number. Sums of different blades are multivectors, in
-`<inside/units/geoalg.hpp>`;
+`<q/units/geoalg.hpp>`;
 [geometric algebra](geometric-algebra.md) has the model and the operations.
 
 ```cpp
-namespace ins::units { inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>; }
+namespace q::units { inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>; }
 ```
 
 ### Identity and limits
@@ -316,10 +316,10 @@ the numbers, so it still rounds once and checks once.
 | `add(a, b, args…)`, `sub`, `mod`, `mul`, `div` | inside's free arithmetic with a per-call flag or `error&`: sums in the common unit, products and quotients with the units multiplied |
 | `divmod(a, b, args…)` | in the common unit: the quotient a number, the remainder a quantity |
 | `lerp` | on quantities in their common unit; `lerp`'s t is a number |
-| `ins::parse<Q, F>(text)`, `parse<Q, F>(number, unit)`, `parse<Q, F>(number, u)`, `ins::parse_exact<Q>(…)`, `>>` into `std::expected<Q, error>` | the number with its unit, in any unit in `ins::units` that converts exactly ([text](text.md#reading-a-quantity-with-its-unit)) |
+| `q::parse<Q, F>(text)`, `parse<Q, F>(number, unit)`, `parse<Q, F>(number, u)`, `q::parse_exact<Q>(…)`, `>>` into `std::expected<Q, error>` | the number with its unit, in any unit in `q::units` that converts exactly ([text](text.md#reading-a-quantity-with-its-unit)) |
 | `conversion_overflows<Q>(v, u)`, `conversion_rounds<Q>`, `conversion_loses<Q>` | a number `v` in unit `u` against Q's grid |
 | `values<Q>`, `cursor<Q, Step>` | the number's grid, as quantities; `Step` is a number in Q's unit |
-| `ins::uniform<Q>(rng)` | units/random.hpp: a number drawn from Q's grid, in Q's unit |
+| `q::uniform<Q>(rng)` | units/random.hpp: a number drawn from Q's grid, in Q's unit |
 | `std::hash<Q>`, `std::numeric_limits<Q>` | the number's, with the limits as quantities |
 
 ```cpp
@@ -338,7 +338,7 @@ through `+ - * / %` as an `expected` inside does; the first error wins.
 | `si` | the base units, the 22 named derived units, the prefixes quecto … quetta, the accepted non-SI units min, h, d, au, °, ′, ″, a, ha, L, t; the eV and the Da; the origins `absolute_zero` and `ice_point` |
 | `si2019` | the defining constants as units (Δν_Cs, c, K_cd, h, e, k, N_A) and g₀: `1_q * si2019::speed_of_light_in_vacuum` is c exactly |
 | `international` | yd, ft, in, mi, nmi, lb, oz, lbf, kn, ℉ |
-| `ins` | `percent` (%) and `per_mille` (‰): dimensionless; `one`, the unit of a number |
+| `q` | `percent` (%) and `per_mille` (‰): dimensionless; `one`, the unit of a number |
 
 [Constants](constants.md) adds the constants that follow from the SI ones
 (ħ, R, F, K_J, R_K, G₀, Φ₀, σ, c₁, c₂), the standard atmosphere and the
@@ -358,11 +358,11 @@ the products of geometric algebra. They are separate headers so that
 (`units/core.hpp`), not the catalog: a translation unit that names `si::metre`
 includes `units.hpp`.
 
-`units.hpp` needs no text support; `units/io.hpp` includes `inside/io.hpp`,
+`units.hpp` needs no text support; `units/io.hpp` includes `id/io.hpp`,
 `<ostream>` and `<string>`, so printing needs a hosted standard library
 ([freestanding](freestanding.md)). `units/random.hpp` needs a hosted build
-without `INSIDE_MATH_NO_FP`, as `inside/random.hpp` does. Under
-`INSIDE_MATH_NO_FP` on a hosted build everything else works: no units
+without `LIBQ_MATH_NO_FP`, as `id/random.hpp` does. Under
+`LIBQ_MATH_NO_FP` on a hosted build everything else works: no units
 header uses floating point.
 
 ## Compile time
@@ -375,7 +375,7 @@ translation units (best of three). On the maintainer's machine:
 | GCC 16, C++26 | 0.59 s | 1.83 s | 5.37 s | 11.04 s |
 
 The header adds about 1.2 s; printing (`units/io.hpp`, through
-`inside/io.hpp`) adds another 0.4 s. Units of your own need only
+`id/io.hpp`) adds another 0.4 s. Units of your own need only
 `units/core.hpp`, without the catalog, which saves about 1.0 s of it: the
 catalog defines and indexes each of its kinds and units, so a text can read
 them. Each of the 200 expressions uses its own grid, so half of the time is

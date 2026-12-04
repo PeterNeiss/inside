@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: insides in generic code — common_type, numeric_limits and hash.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <algorithm>
 #include <limits>
 #include <type_traits>
 #include <unordered_set>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

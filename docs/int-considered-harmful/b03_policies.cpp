@@ -6,10 +6,10 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 using checked_100 = inside<{0, 100}, checked>;
 using clamp_100   = inside<{0, 100}, clamp>;

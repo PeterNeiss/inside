@@ -3,22 +3,22 @@
 // values, the tight result grids, std::expected operands and lift,
 // mul<Out>/div<Out>, and bounded continuous grids.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
 
 #include <gtest/gtest.h>
 
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <algorithm>
 #include <cfloat>
@@ -37,9 +37,9 @@ using ins::test::exact;
 
 // inside_arithmetic
 namespace inside_arithmetic_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // inside add
 TEST(InsideArithmeticTest, inside_add) {
@@ -416,37 +416,37 @@ TEST(InsideArithmeticTest, exact_scalar_math_stays_in_inside_space) {
     ASSERT_EQ((2_q * a), 1);
 }
 
-// ins::sum - bulk reduction with one deferred check
+// q::sum - bulk reduction with one deferred check
 TEST(InsideArithmeticTest, ins_sum_bulk_reduction_with_one_deferred_check) {
     // Integer raws (fast path): matches the naive += total.
     using elem = id<"[0..200'000]">;
     std::vector<elem> v(1000);
     for (std::size_t i = 0; i < v.size(); ++i)
         v[i] = test::store<elem>(static_cast<int>(i % 5));
-    ASSERT_TRUE(ins::sum<elem>(v) == 2000); // 200·(0+1+2+3+4)
+    ASSERT_TRUE(q::sum<elem>(v) == 2000); // 200·(0+1+2+3+4)
 
     // The TOTAL is validated, not the running prefix: a clamp target clips
     // once at the end.
     using clamped = id<"[0..100] clamp">;
-    ASSERT_TRUE(ins::sum<clamped>(v) == 100);
+    ASSERT_TRUE(q::sum<clamped>(v) == 100);
 
     // Q-format elements (index raw): exact fractional accumulation.
-    using q = id<"[0..4] 1/256 round_half_away">;
-    std::vector<q> qs(3, q{rational{1, 256}});
+    using q8 = id<"[0..4] 1/256 round_half_away">;
+    std::vector<q8> qs(3, q8{rational{1, 256}});
     using qsum = id<"[0..16] 1/256 round_half_away">;
-    ASSERT_EQ(rational{*ins::sum<qsum>(qs)}, (rational{3, 256}));
+    ASSERT_EQ(rational{*q::sum<qsum>(qs)}, (rational{3, 256}));
 
     // 64-bit raws whose index total passes 64 bits: summed exactly.
     using u64 = id<key{grid{0, std::numeric_limits<std::uint64_t>::max()}}>;
     std::vector<u64> big(4, u64{std::numeric_limits<std::uint64_t>::max()});
     using wide_total = id<key{grid{0, std::numeric_limits<std::uint64_t>::max()}, clamp}>;
-    ASSERT_TRUE(ins::sum<wide_total>(big) == std::numeric_limits<std::uint64_t>::max());
+    ASSERT_TRUE(q::sum<wide_total>(big) == std::numeric_limits<std::uint64_t>::max());
 
     // A continuous total past the target is reported through the target's
     // policy (not bad_expected_access).
     using cont = id<"[0..1] <10>">;
     std::vector<cont> c{cont{rational{3, 5}}, cont{rational{7, 10}}};
-    ASSERT_EQ(ins::sum<cont>(c).error(), error::overflow); // 13/10
+    ASSERT_EQ(q::sum<cont>(c).error(), error::overflow); // 13/10
 
     // Blocks: 32-bit lanes take ⌊(2^32 − 1)/max raw⌋ elements (unsigned)
     // or ⌊(2^31 − 1)/max |raw|⌋ (signed) at a time; ranges longer than a
@@ -455,24 +455,24 @@ TEST(InsideArithmeticTest, ins_sum_bulk_reduction_with_one_deferred_check) {
     static_assert(detail::lane32_block<u200k> == 21474);
     std::vector<u200k> hi(50'000, u200k{200'000});
     using total_t = id<"[0..20'000'000'000]">;
-    ASSERT_TRUE(ins::sum<total_t>(hi) == 10'000'000'000);
+    ASSERT_TRUE(q::sum<total_t>(hi) == 10'000'000'000);
     using s100k = id<"[-100'000..100'000]">;
     static_assert(detail::lane32_block<s100k> == 21474);
     std::vector<s100k> lo(50'001, s100k{-100'000});
     lo.back()          = 7;
     using signed_total = id<"[-10'000'000'000..10'000'000'000]">;
-    ASSERT_TRUE(ins::sum<signed_total>(lo) == -4'999'999'993);
+    ASSERT_TRUE(q::sum<signed_total>(lo) == -4'999'999'993);
     // Q-format index raws (offsets from Lower) in lanes too.
     using qi = id<"[-8..8] 1/16384">;
     std::vector<qi> qv(40'000, qi{rational{-3, 16384}});
     using qtotal = id<"[-200'000..200'000] 1/16384">;
-    ASSERT_EQ(rational{*ins::sum<qtotal>(qv)}, (rational{-120'000, 16384}));
+    ASSERT_EQ(rational{*q::sum<qtotal>(qv)}, (rational{-120'000, 16384}));
     // Raws near 2^31: a 32-bit lane holds two, too few, so int64 blocks.
     using near = id<"[0..0x7fff'fff0]">;
     static_assert(detail::lane32_block<near> == 2);
     std::vector<near> nv(5, near{0x7fff'fff0});
     using ntotal = id<"[0..0x7'ffff'ffff]">;
-    ASSERT_TRUE(ins::sum<ntotal>(nv) == 5 * std::int64_t{0x7fff'fff0});
+    ASSERT_TRUE(q::sum<ntotal>(nv) == 5 * std::int64_t{0x7fff'fff0});
 }
 
 // Issue #7 closure (user decision 2026-06-12): `inside op raw-scalar` is the
@@ -541,9 +541,9 @@ TEST(InsideArithmeticTest, inside_space_geometry_helpers_dot_cross_lerp) {
 // equal the rational-level result exactly (+, −, × are lossless on the widened
 // result grid; comparison is order-exact).
 namespace cross_grid_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 // Values on a 1/4 grid so they land exactly on the coarsest notch used below
@@ -771,9 +771,9 @@ TEST(CrossGridTest, continuous_plus_notched_is_continuous) {
 
 // signed
 namespace signed_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // signed storage type selection
 TEST(SignedTest, signed_storage_type_selection) {
@@ -935,8 +935,8 @@ TEST(SignedTest, comparison_across_grids) {
 // remainder by every rounding mode, min/max, |x|, even powers and lerp.
 // Result types are part of the API, so these pin the tight forms.
 namespace result_grids_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 template <class T>
@@ -1075,7 +1075,7 @@ TEST(ResultGridsTest, lerp_stays_between_its_ends) {
 }
 
 TEST(ResultGridsTest, quantities_take_the_numbers_tight_types) {
-    using namespace ins;
+    using namespace q;
     const id<"[0..100] [m]">         a{10, si::metre};
     const id<"[0..1] [km]"> b{1, si::kilo(si::metre)};
     const id<"[0..1] 1/4">                      t{0.25};
@@ -1089,9 +1089,9 @@ TEST(ResultGridsTest, quantities_take_the_numbers_tight_types) {
 
 // expected_arithmetic
 namespace expected_arithmetic_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 using exp_r = std::expected<rational, error>;
@@ -1161,10 +1161,10 @@ TEST(ExpectedArithmeticTest, expected_rational_value_or) {
 
 // lift
 namespace lift_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-using ins::detail::lift;
+using q::detail::lift;
 
 namespace {
 // Fallible-argument stand-ins: std::expected is passed as an argument, never
@@ -1264,8 +1264,8 @@ TEST(LiftTest, lift_propagates_exceptions_thrown_by_op) {
 // mul<Out> / div<Out>: the exact product or quotient rounded once
 // onto Out, without forming the product or quotient grid.
 namespace into_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 inline constexpr rational wei{1, 1'000'000'000'000'000'000};
@@ -1386,9 +1386,9 @@ TEST(NamedOutputTest, native_paths_agree_with_the_wide_path) {
 // bound (grid::MaxDenominator) holds every exact +, −, ×, ÷ result, so those
 // ops return plain values instead of std::expected.
 namespace bounded_rational_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 using num   = id<"[0..100]">;
@@ -1549,9 +1549,9 @@ TEST(BoundedRationalTest, results_past_the_fraction_cap_have_no_type) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 template <class A, class B>
 constexpr bool can_add = requires(A a, B b) { a + b; };
@@ -1725,8 +1725,8 @@ TEST(ArithmeticTest, product_stays_exact_past_2_53) {
 // truncate or wrap the scalar.
 //---------------------------------------------------------------------------
 TEST(ArithmeticTest, scalar_comparison_does_not_truncate_the_scalar) {
-    using namespace ins;
-    using namespace ins::formats;
+    using namespace q;
+    using namespace q::formats;
     id<"[-10..10]"> one{1}, minus_one{-1};
     static_assert(detail::integer_value_storage<decltype(one)>);
     EXPECT_FALSE(one == 1.5_r);
@@ -1738,8 +1738,8 @@ TEST(ArithmeticTest, scalar_comparison_does_not_truncate_the_scalar) {
 
 // ++ moves one notch (1/256 here); += point adds the value.
 TEST(ArithmeticTest, increment_moves_one_notch) {
-    using namespace ins;
-    using namespace ins::formats;
+    using namespace q;
+    using namespace q::formats;
     using rl = id<"[-4..4] 1/256 round_half_away|clamp">; // (++ names its range handling)
     rl x{rational{3, 2}};
     ++x;
@@ -1751,7 +1751,7 @@ TEST(ArithmeticTest, increment_moves_one_notch) {
 }
 
 //---------------------------------------------------------------------------
-// lift (inside/detail/lift.hpp) — the binary expected-lift short-circuits on a RIGHT-side
+// lift (id/detail/lift.hpp) — the binary expected-lift short-circuits on a RIGHT-side
 // error (the left-error short-circuit was already covered).
 //---------------------------------------------------------------------------
 // expected-lift propagates a right-hand-side error
@@ -1804,16 +1804,16 @@ TEST(ArithmeticTest, continuous_sum_is_exact) {
                                 fine{rational{1, 1979}},
                                 fine{rational{1, 1973}}};
     using total  = id<key{grid{{0, 6}, per<(1ll << 40)>}, round_half_away}>;
-    const auto s = ins::sum<total>(r); // Σ 1/p, rounded once
-    EXPECT_EQ(s->raw(), 3318520424);   // round(2^40 · Σ 1/p)
+    const auto s = q::sum<total>(r); // Σ 1/p, rounded once
+    EXPECT_EQ(s->raw(), 3318520424); // round(2^40 · Σ 1/p)
     using sixths = id<"[-1..1] <6>">;
     const std::array<sixths, 4> h{
         sixths{rational{1, 2}}, sixths{rational{1, 3}}, sixths{rational{1, 6}}, sixths{rational{-5, 6}}};
     using sixths_total = id<"[-4..4] <6>">;
-    EXPECT_EQ(rational{*ins::sum<sixths_total>(h)}, (rational{1, 6}));
+    EXPECT_EQ(rational{*q::sum<sixths_total>(h)}, (rational{1, 6}));
     const std::array<std::remove_cvref_t<decltype("1/3"_q)>, 5> p{}; // a point grid: 5 copies of 1/3
     using thirds_total = id<"[0..2] <3>">;
-    EXPECT_EQ(rational{*ins::sum<thirds_total>(p)}, (rational{5, 3}));
+    EXPECT_EQ(rational{*q::sum<thirds_total>(p)}, (rational{5, 3}));
 }
 
 } // namespace pinned_tests
@@ -1821,8 +1821,8 @@ TEST(ArithmeticTest, continuous_sum_is_exact) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // Disjoint operand ranges decide min and max at compile time, either order.
@@ -1855,7 +1855,7 @@ TEST(ArithmeticArmTest, sum_reduces_an_unreduced_raw) {
     quarter.Den = 8;
     const std::vector<T> v{T::from_raw(quarter, unsafe), T{rational{1, 4}}};
     using total = id<"[0..2] <4>">;
-    EXPECT_EQ(rational{*ins::sum<total>(v)}, (rational{1, 2}));
+    EXPECT_EQ(rational{*q::sum<total>(v)}, (rational{1, 2}));
 }
 } // namespace reached_arms_tests
 
@@ -1863,7 +1863,7 @@ TEST(ArithmeticArmTest, sum_reduces_an_unreduced_raw) {
 // compound assignment and construction. Without these an integer inside and the wrapper both converted to builtins
 // (x * std::cw<5> was an unsigned long). Two wrappers follow std's rules, and a wrapper of a double is rejected.
 namespace constant_wrapper_tests {
-using namespace ins;
+using namespace q;
 using X = id<"[0..9]">;
 
 template <int N>

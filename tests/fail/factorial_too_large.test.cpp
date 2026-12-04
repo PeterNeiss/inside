@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // The result's limit is computed while compiling: 2000! has 19053 bits, past
 // math::detail::max_count_bits.
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     (void)math::factorial(id<"[0..2000]">{});
 }

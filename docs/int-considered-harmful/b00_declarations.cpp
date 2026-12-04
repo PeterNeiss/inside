@@ -5,12 +5,12 @@
 
 #include <iostream>
 
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 // Units of our own: a currency, samples per second. The catalogue has
 // the per cent.

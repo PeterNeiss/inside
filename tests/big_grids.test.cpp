@@ -3,16 +3,16 @@
 // every policy, comparison, arithmetic, conversions, text, hashing and
 // sampling.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/numeric_limits.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/inside/range.hpp>
-#include <inside/math.hpp>
-#include <inside/math/integer.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/numeric_limits.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/random.hpp>
+#include <q/id/range.hpp>
+#include <q/math.hpp>
+#include <q/math/integer.hpp>
 
 #include <gtest/gtest.h>
 
@@ -34,8 +34,8 @@
 // assignment, comparison, arithmetic with result grids past 64 bits,
 // conversions and io.
 namespace big_grid_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 using detail::big_int;
 
@@ -386,8 +386,8 @@ TEST(BigGridTest, point_quotients_are_plain) {
 // back to a rational: construction, assignment under every policy, comparison,
 // arithmetic, conversions, io, hashing and sampling.
 namespace wide_grid_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 constexpr std::uint64_t p32 = std::uint64_t{1} << 32;
@@ -585,15 +585,15 @@ TEST(WideGridTest, sum) {
     const fine        e = fine::from_raw((detail::wide_uint<2>{1} << 65) + detail::wide_uint<2>{1}, unsafe);
     std::vector<fine> v(1000, e);
     using total = id<key{grid{{0, p34 * 4096}, per<p32>}}>;
-    EXPECT_TRUE(ins::sum<total>(v) == total::from_raw(detail::wide_uint<2>{1000} * e.raw(), unsafe));
+    EXPECT_TRUE(q::sum<total>(v) == total::from_raw(detail::wide_uint<2>{1000} * e.raw(), unsafe));
     // Offset (index raw, Lower ≠ 0) wide elements.
     std::vector<fine_signed> s{fine_signed{-1.5}, fine_signed{0.25}, fine_signed{tick}};
-    EXPECT_TRUE(ins::sum<fine_signed>(s) == fine_signed{(rational{-5, 4} + tick)});
+    EXPECT_TRUE(q::sum<fine_signed>(s) == fine_signed{(rational{-5, 4} + tick)});
     // Into a 64-bit target, by its policy: the total is checked once.
     using coarse = id<"[0..100] round_half_away">;
-    EXPECT_TRUE(ins::sum<coarse>(std::vector<fine>(3, fine{2.25})) == 7);
+    EXPECT_TRUE(q::sum<coarse>(std::vector<fine>(3, fine{2.25})) == 7);
     using six = id<"[0..6]">;
-    EXPECT_EQ(ins::sum<six>(std::vector<fine>(3, fine{2.25})).error(), error::overflow);
+    EXPECT_EQ(q::sum<six>(std::vector<fine>(3, fine{2.25})).error(), error::overflow);
 }
 
 TEST(WideGridTest, to_string) {
@@ -899,8 +899,8 @@ static_assert([] {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 template <class T>
 concept has_epsilon = requires { std::numeric_limits<T>::epsilon(); };
@@ -992,8 +992,8 @@ TEST(BigGridTest, predicates_round_onto_a_grid_past_two_to_the_64_slots) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A fraction raw past 64 bits hashes and prints its reduced parts.
 TEST(BigGridsArmTest, hash_and_debug_string_of_a_fraction_raw) {
@@ -1030,8 +1030,8 @@ TEST(BigGridsArmTest, wide_index_times_continuous_into_a_rational) {
 // a path that assumes 64 bits fails this build (the audit that found the
 // last ones, 2026-11-07).
 namespace sweep_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 template <class X>

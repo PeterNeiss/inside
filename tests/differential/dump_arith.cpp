@@ -46,7 +46,7 @@ void mod(rng_t& g, int n, const char* mode) {
         std::cout << "M " << mode << ' ' << a << ' ' << b << ' ';
         // X's rounding mode, named at the call (the operators take none).
         constexpr policy_flag F = policy_of<X> & (detail::mode_bits | detail::snap);
-        out(ins::mod(a, b, make_policy<F>()));
+        out(q::mod(a, b, make_policy<F>()));
         std::cout << ' ';
         const auto dm = divmod(a, b, make_policy<F>());
         if constexpr (requires { dm.has_value(); }) {

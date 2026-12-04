@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A rational has no grid, like an int or a double: a compound assign takes an
 // inside (0.5_q, "1/3"_q), as the binary operators do.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     id<"[0..10] 1/4"> x{1};

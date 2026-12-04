@@ -10,17 +10,17 @@
 // itself), and `half_even` picks the even lattice point, counted from the
 // lattice's anchor.
 
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/inside/range.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
+#include <q/id/io.hpp>
+#include <q/id/random.hpp>
+#include <q/id/range.hpp>
 
 #include <gtest/gtest.h>
 
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <cmath>
 #include <random>
@@ -32,8 +32,8 @@ concept has_epsilon = requires { std::numeric_limits<T>::epsilon(); };
 template <class T>
 concept has_round_error = requires { std::numeric_limits<T>::round_error(); };
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 
 namespace {
 // The grids under test (all values and rounding results are exact rationals).

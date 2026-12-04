@@ -5,23 +5,23 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto level_kind = kind<"level", isq::dimensionless, {.distinct = true}>;
   inline constexpr auto dB         = unit<"dB", one, {.kind = level_kind}>;
   inline constexpr auto turn       = unit<"tr", 2_q * pi * si::radian>; // 1 tr = 2π rad
   inline constexpr auto FS         = base_unit<"FS", "amplitude">;         // full scale: a sample's peak
   inline constexpr auto clip       = base_unit<"clip", "clipping">;        // one clipped frame
-} // namespace ins::units
+} // namespace q::units
 
 using sample = id<"[-1..1] 1/16384 [FS] round_half_away|clamp">; // Q1.14 in FS
 static_assert(sizeof(sample) == 2);

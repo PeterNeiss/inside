@@ -12,8 +12,8 @@
 //     `is_constant_evaluated()` guard inside `policy::report` (clearer
 //     than the prior unconditional throw).
 
-#include <inside/inside.hpp>
-#include <inside/inside/predicates.hpp>
+#include <q/id.hpp>
+#include <q/id/predicates.hpp>
 
 #include <gtest/gtest.h>
 
@@ -24,8 +24,8 @@
 
 #include "rational_literal.hpp"
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
 // rational

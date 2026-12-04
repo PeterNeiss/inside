@@ -3,14 +3,14 @@
 // correctly rounded against a long double reference of the closed form, in
 // the trig, hyperbolic, nilpotent and mixed cases; the exact cases; constant
 // evaluation; the deduced output and the CoDomain's rules; and, under
-// INSIDE_MATH_INSTRUMENT, the fast path bit for bit against the
+// LIBQ_MATH_INSTRUMENT, the fast path bit for bit against the
 // integer path (IntegerOnly).
 
-#define INSIDE_MATH_INSTRUMENT 1
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#define LIBQ_MATH_INSTRUMENT 1
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
 #include "support.hpp"
 
@@ -23,9 +23,9 @@
 #include <tuple>
 #include <type_traits>
 
-namespace ins::units::geoalg_exp_tests {
-using namespace ins;
-using ins::math::driver;
+namespace q::units::geoalg_exp_tests {
+using namespace q;
+using q::math::driver;
 
 namespace {
 // A named output that can miss is a std::expected; the sweeps here stay inside its range.
@@ -264,7 +264,7 @@ TEST(GeoalgExpTest, the_deduced_output) {
     using R = decltype(math::exp<per<1 << 20>>(x));
     using P = id<key{grid{{-1 - rational{1, 1 << 20}, 1 + rational{1, 1 << 20}}, per<1 << 20>}, round_half_away}>;
     static_assert(std::same_as<R, multivector<P, id<quantity_key<i, P>>, id<quantity_key<j, P>>, id<quantity_key<k, P>>>>);
-    static_assert(ins::detail::gaexp::facts<dom, R>::in_range == std::array{true, true, true, true});
+    static_assert(q::detail::gaexp::facts<dom, R>::in_range == std::array{true, true, true, true});
     const R   r = math::exp<per<1 << 20>>(x);
     const cod c = math::exp<cod>(x);
     EXPECT_EQ(coef(std::get<0>(r.parts())), coef(std::get<0>(c.parts())));
@@ -597,4 +597,4 @@ TEST(GeoalgSqrtTest, complex_quaternion_boost_and_exact_roots) {
     EXPECT_EQ(bad_h, 0);
 }
 
-} // namespace ins::units::geoalg_exp_tests
+} // namespace q::units::geoalg_exp_tests

@@ -5,9 +5,9 @@
 // runtime surprise. The equivalent `int` code (h11_narrowing.cpp) is
 // accepted silently.
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {

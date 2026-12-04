@@ -8,13 +8,13 @@
 #include <format>
 #include <iostream>
 
-#include <inside/units/constants.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/units/constants.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
-namespace pc = ins::constants;
+using namespace q;
+namespace pc = q::constants;
 
 int main()
 {

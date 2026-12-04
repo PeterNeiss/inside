@@ -1,6 +1,6 @@
 # The math engine
 
-How `ins::math` rounds every result correctly, what exactly is
+How `q::math` rounds every result correctly, what exactly is
 guaranteed, the domains and output ranges of each function, its speed, and
 angles over many turns. [Math](../guide/math.md) has the everyday view.
 
@@ -72,7 +72,7 @@ and the speed each guard costs, are in
   hashes all its results. [Certifying math](certify.md) shows how to find and
   certify the pairs your own program uses; [certified.md](../certified.md)
   lists the library's and the examples', with their hashes.
-  `INSIDE_MATH_INSTRUMENT=1` gives a program of your own the counters
+  `LIBQ_MATH_INSTRUMENT=1` gives a program of your own the counters
   (`math::driver`); such a build has no table path, so the counters see every
   call.
 - **Inverse trigonometry into degrees rounds twice.** `asin`, `acos`, `atan`
@@ -202,10 +202,10 @@ kernels, decided as every double-tier result is (about 5 ns for a degree
 angle onto 2⁻²⁰); `value_cast` across π takes the same tier:
 
 ```cpp
-#include <inside/units/math.hpp>
-using namespace ins;
+#include <q/units/math.hpp>
+using namespace q;
 
-namespace ins::units { inline constexpr auto slot = unit<"slot", "1/32768"_q * pi * si::radian>; }   // 2π/65536 rad
+namespace q::units { inline constexpr auto slot = unit<"slot", "1/32768"_q * pi * si::radian>; }   // 2π/65536 rad
 
 id<"[0..65535] [slot] wrap"> phase{0, slot};                   // wraps at exactly one turn
 phase += 16384_q * slot;                                       // a quarter turn
@@ -234,7 +234,7 @@ or a turn (`unit<"tr", 2_q * pi * si::radian>`): its period is exact, and
 
 ## Without floating point
 
-Under `INSIDE_MATH_NO_FP` (automatic with `-ffreestanding`) the
+Under `LIBQ_MATH_NO_FP` (automatic with `-ffreestanding`) the
 floating-point tiers compile out and the integer path computes every result.
 **The results do not change**
-([freestanding](freestanding.md#math-without-cmath-inside_math_no_fp)).
+([freestanding](freestanding.md#math-without-cmath-libq_math_no_fp)).

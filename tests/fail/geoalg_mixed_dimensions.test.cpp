@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A multivector's parts have one dimension but for their blades: a vector in
 // metres does not take a part in seconds.
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
 
-namespace ins::units {
-inline constexpr auto e1 = ins::basis_vector<"e1", ins::geometric<1>>;
-inline constexpr auto e2 = ins::basis_vector<"e2", ins::geometric<1>>;
-inline constexpr auto e3 = ins::basis_vector<"e3", ins::geometric<1>>;
-} // namespace ins::units
+namespace q::units {
+inline constexpr auto e1 = q::basis_vector<"e1", q::geometric<1>>;
+inline constexpr auto e2 = q::basis_vector<"e2", q::geometric<1>>;
+inline constexpr auto e3 = q::basis_vector<"e3", q::geometric<1>>;
+} // namespace q::units
 
 int main() {
-    using namespace ins;
+    using namespace q;
     auto v = 1_q * si::metre * e1 + 1_q * si::metre * e2;
     auto w = v + 1_q * si::second * e3;
     (void)w;

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // test::exact — the exact fraction the tests compute run-time oracles with.
-#ifndef INSIDE_TESTS_EXACT_HPP
-#define INSIDE_TESTS_EXACT_HPP
+#ifndef LIBQ_TESTS_EXACT_HPP
+#define LIBQ_TESTS_EXACT_HPP
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
 #include <compare>
 #include <concepts>
@@ -12,7 +12,7 @@
 
 #include "rational_literal.hpp"
 
-namespace ins::test {
+namespace q::test {
 // An exact fraction for run-time oracles. A rational's arithmetic is compile
 // time only, so a test that computes an expected value at run time computes
 // it here: fractions of 2048-bit integers, reduced once they pass 768 bits,
@@ -61,6 +61,6 @@ struct exact {
                                                                            : v; // (ADL: the wide_int friend)
     }
 };
-} // namespace ins::test
+} // namespace q::test
 
-#endif // INSIDE_TESTS_EXACT_HPP
+#endif // LIBQ_TESTS_EXACT_HPP

@@ -8,14 +8,14 @@
 #include <ranges>
 #include <vector>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
 namespace rng   = std::ranges;
 namespace views = std::views;
-using namespace ins;
+using namespace q;
 
 template <rng::input_range R>
 void show(std::string_view label, R&& r)

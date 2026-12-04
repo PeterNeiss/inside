@@ -3,16 +3,16 @@
 // decision step, the double and dd kernels with their proved bounds, the
 // minimax fits, and golden values pinned for determinism.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
-#include <inside/math/detail/adaptive.hpp>
-#include <inside/math/detail/entry.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
+#include <q/math/detail/adaptive.hpp>
+#include <q/math/detail/entry.hpp>
 
 #include <gtest/gtest.h>
 
@@ -32,10 +32,10 @@
 // The adaptive math engine: fixed-point helpers, constants at any precision,
 // and the decision step that rounds a result onto the output grid correctly.
 namespace math_adaptive_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace engine = ins::math::detail::engine;
+namespace engine = q::math::detail::engine;
 using detail::wide_rational;
 using detail::wide_sint;
 using std::uint64_t;
@@ -136,7 +136,7 @@ TEST(MathAdaptiveTest, store_out_of_range_runs_the_policy) {
     EXPECT_EQ(engine::store<eighths_clamp>(d.Index), eighths_clamp{1});
     // The default checked policy reports it.
     EXPECT_DEATH((void)engine::store<eighths>(engine::decide<eighths>(approx_of<30>(rational{13, 10}, 1)).Index),
-                 "ins");
+                 "libq");
 }
 
 namespace {
@@ -167,7 +167,7 @@ TEST(MathAdaptiveTest, evaluate_escalates_until_decided) {
 //---------------------------------------------------------------------------
 
 namespace {
-namespace am = ins::math;
+namespace am = q::math;
 using ld     = long double;
 
 template <typename Out>
@@ -463,7 +463,7 @@ TEST(MathAdaptiveTest, deduced_outputs) {
     // tan is its range over the input's branch; pow over a positive base
     // the corners of the input rectangle: plain values, no expected.
     using Tn = decltype(am::tan(tan_in{1}));
-    static_assert(!ins::detail::expected_like<Tn>);
+    static_assert(!q::detail::expected_like<Tn>);
     static_assert(lower_of<Tn> == -upper_of<Tn> && upper_of<Tn> > 14 && upper_of<Tn> < 15);
     using base = id<"[1/2..4] 1/16 round_half_away">;
     using expo = id<"[-2..2] 1/4 round_half_away">;
@@ -775,7 +775,7 @@ TEST(MathAdaptiveTest, double_tier_agrees_on_decimal_inputs_and_checked_forms) {
     using ge1d   = id<"[1..8] 1/1000 round_half_away">;
     using tanout = id<key{grid{{-1024, 1024}, rational{1, 1 << 20}}, round_half_away}>;
     static_assert(!engine::fp_exact_input<symd>);
-#ifndef INSIDE_MATH_NO_FP
+#ifndef LIBQ_MATH_NO_FP
     static_assert(engine::fp_tier<out20, engine::fp_sin, symd>);
 #endif
     EXPECT_EQ(
@@ -886,7 +886,7 @@ TEST(MathAdaptiveTest, dd_tier_agrees_with_the_integer_path) {
     static_assert(!engine::fp_tier_available ||
                   (engine::dd_tier<out52, sym4> && engine::dd_tier<outdec15, symm4> && engine::dd_tier<b44out, sym4>));
     static_assert(!engine::dd_tier<out20, sym4>); // the double tier's
-#ifndef INSIDE_MATH_NO_FP
+#ifndef LIBQ_MATH_NO_FP
     // Below their limits the double kernels run first and the dd tier takes
     // what they leave; above, the dd tier alone.
     static_assert(engine::fp_tier<out44f, engine::fp_cos, sym4> && engine::fp_tier<out40, engine::fp_exp, sym4> &&
@@ -1043,11 +1043,11 @@ TEST(MathAdaptiveTest, dd_tier_agrees_with_the_integer_path) {
 }
 #undef DD_CHECK
 
-#ifndef INSIDE_MATH_NO_FP
+#ifndef LIBQ_MATH_NO_FP
 // The dd kernels against the integer path at 150 bits: every error is at
 // least 2^8 below the tier's bound (2^-88 relative plus 2^-92·max(1, |x|)).
 namespace {
-namespace ddk = ins::math::detail::dd;
+namespace ddk = q::math::detail::dd;
 
 template <insidable In, typename Core, typename F>
 double dd_worst_ratio(F kernel) {
@@ -1071,7 +1071,7 @@ double dd_worst_ratio(F kernel) {
         EXPECT_LE((dd_worst_ratio<In, __VA_ARGS__>([](ddk::dd x) { return ddk::fn(x); })), 0x1p-8) << #fn
 
 TEST(MathAdaptiveTest, dd_kernels_stay_far_inside_their_bound) {
-    INSIDE_RELEASE_ONLY();
+    LIBQ_RELEASE_ONLY();
     using big   = id<"[-600..600] 1/8 round_half_away">;
     using turns = id<"[-1'000'000..1'000'000] 64 round_half_away">;
     DD_ACCURACY(exp, sym4, engine::exp_core<engine::input_limbs<sym4>, engine::in_mag<sym4>, 8>);
@@ -1126,7 +1126,7 @@ double lean_worst_ratio(F kernel) {
         EXPECT_LE((lean_worst_ratio<In, __VA_ARGS__>([](ddk::dd x, double& b) { return ddk::fn(x, b); })), 1.0) << #fn
 
 TEST(MathAdaptiveTest, lean_dd_kernels_stay_within_their_proved_bounds) {
-    INSIDE_RELEASE_ONLY();
+    LIBQ_RELEASE_ONLY();
     using big    = id<"[-600..600] 1/8 round_half_away">;
     using turns  = id<"[-1'000'000..1'000'000] 64 round_half_away">;
     using thirds = id<key{grid{{-4, 4}, rational{1, 3 * 128}}, round_half_away}>;
@@ -1243,12 +1243,12 @@ TEST(MathAdaptiveTest, lean_dd_kernels_decide_double_fine_outputs) {
 }
 #endif
 
-#ifndef INSIDE_MATH_NO_FP
+#ifndef LIBQ_MATH_NO_FP
 // The double kernels against the integer path at 150 bits: every error is
 // within the kernel's proved bound, at every size, and the coarse sizes
 // take fewer terms.
 namespace {
-namespace fpk = ins::math::detail::fp;
+namespace fpk = q::math::detail::fp;
 
 template <insidable In, typename Core, typename F>
 double fp_worst_ratio(F kernel) {
@@ -1281,7 +1281,7 @@ double fp_worst_ratio(F kernel) {
             << #call " full"
 
 TEST(MathAdaptiveTest, double_kernels_stay_within_their_proved_bounds) {
-    INSIDE_RELEASE_ONLY();
+    LIBQ_RELEASE_ONLY();
     using big   = id<"[-600..600] 1/8 round_half_away">;
     using turns = id<"[-1'000'000..1'000'000] 64 round_half_away">;
     FP_BOUND(
@@ -1437,10 +1437,10 @@ TEST(MathAdaptiveTest, hypot_on_mixed_grids_at_fine_outputs) {
 // reference is the dd tier's function (within about 2^-97).
 namespace math_minimax_tests {
 
-#ifndef INSIDE_MATH_NO_FP
-namespace fpk = ins::math::detail::fp;
+#ifndef LIBQ_MATH_NO_FP
+namespace fpk = q::math::detail::fp;
 namespace mm  = fpk::minimax;
-namespace ddk = ins::math::detail::dd;
+namespace ddk = q::math::detail::dd;
 
 namespace {
 using quad = __float128;
@@ -1527,9 +1527,9 @@ TEST(MathMinimaxTest, every_fit_stays_within_and_near_its_certified_bound) {
 // result. Grid snapping makes many of them exact (e.g. log10(1000)=3, hypot(3,4)=5).
 // The double and CORDIC engines agree on every pin here.
 namespace determinism_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // rational{expr} == rational{N, D}  (sign carried in D, as the library encodes it)
 #define EXACT(expr, N, D) ASSERT_EQ(rational{(expr)}, (rational{N, D}))
@@ -1715,9 +1715,9 @@ TEST(DeterminismTest, determinism_sin_cos_tan_radian_corners) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // Directed rounding of a result that nears a grid point beyond the precision
 // cap: the deep step decides it (tanh(50) floor gave 1).
@@ -1772,8 +1772,8 @@ TEST(MathEngineTest, tan_near_its_pole_with_a_bound_past_64_bits) {
     }
 }
 
-#ifndef INSIDE_MATH_NO_FP // the double kernels
-namespace fpk = ins::math::detail::fp;
+#ifndef LIBQ_MATH_NO_FP // the double kernels
+namespace fpk = q::math::detail::fp;
 namespace d {
 // The full kernels' values.
 double fp_cbrt(double x) {
@@ -1807,6 +1807,6 @@ TEST(MathEngineTest, double_kernels_cbrt_of_negatives_and_atan2_on_the_axes) {
     ASSERT_EQ((d::fp_atan2(1.0, -1.0)), 0x1.2d97c7f3321d2p+1);   //  3pi/4
     ASSERT_EQ((d::fp_atan2(-1.0, -1.0)), -0x1.2d97c7f3321d2p+1); // -3pi/4
 }
-#endif // !INSIDE_MATH_NO_FP
+#endif // !LIBQ_MATH_NO_FP
 
 } // namespace pinned_tests

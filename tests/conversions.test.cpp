@@ -2,18 +2,18 @@
 // Out of an inside: to<T>, the conversion predicates and casts,
 // numerator/denominator, points (5_q, "2/3"_q, std::cw<V>) and their stores.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/random.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -35,9 +35,9 @@
 
 // inside_to
 namespace inside_to_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // inside::to<unsigned T>
 // to<T>() is an expected only where it can fail: a grid of integers within
@@ -252,9 +252,9 @@ TEST(InsideToTest, to_is_total_or_reports) {
 
 // constant
 namespace constant_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
 // Regression: a single-point source inside (e.g. `0_q`, any `std::cw<N>`) must
@@ -409,9 +409,9 @@ TEST(ConstantTest, fraction_literals) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 #define WIDE_LONG_DOUBLE (LDBL_MANT_DIG > DBL_MANT_DIG)
 
@@ -594,8 +594,8 @@ TEST(ConversionTest, to_float_rounds_once) {
 
 // The noexcept conversion predicates classify non-finite input instead of raising.
 TEST(ConversionTest, predicates_handle_non_finite_input) {
-    using namespace ins;
-    using namespace ins::formats;
+    using namespace q;
+    using namespace q::formats;
     using B          = id<"[0..10]">;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
@@ -738,8 +738,8 @@ TEST(ConversionTest, fraction_and_to_value_fast_paths_match_rational) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // The exact paths of the conversion predicates: a double past the 64-bit
@@ -771,14 +771,14 @@ TEST(ConversionsArmTest, rounds_on_a_point_and_past_the_64_bit_steps) {
 TEST(ConversionsArmTest, rational_of_a_value_past_64_bits) {
     using T = id<"[-12000000000000000000..12000000000000000000] 3/2">;
     static_assert(detail::rational_readable<T>);
-    const T t = T::from_step(15333333333333333333_q);                                // 10999999999999999999.5
-    EXPECT_DEATH((void)rational{t}, "ins: inside: value past the 64-bit rationals"); // a precondition
+    const T t = T::from_step(15333333333333333333_q);                         // 10999999999999999999.5
+    EXPECT_DEATH((void)rational{t}, "libq: value past the 64-bit rationals"); // a precondition
 }
 } // namespace reached_arms_tests
 
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A continuous grid whose bound passes 64 bits (small limits, a fraction raw)
 // takes the predicates' exact path: the 64-bit one read the bound as a 64-bit
@@ -796,8 +796,8 @@ TEST(ConversionsPinnedTest, predicates_on_a_bound_past_64_bits) {
 } // namespace pinned_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // to<long double>() and to<float>() of exact values past the type's range
@@ -815,7 +815,7 @@ TEST(ConversionsArmTest, floats_of_values_past_the_range) {
 
 // rational{long double}: |v| ≥ 2^64 raises; finer than 2^-62 is truncated.
 TEST(ConversionsArmTest, rational_of_a_long_double) {
-    EXPECT_DEATH((void)rational{test::at_run_time(1e30L)}, "ins"); // (detail) a precondition
+    EXPECT_DEATH((void)rational{test::at_run_time(1e30L)}, "libq"); // (detail) a precondition
     EXPECT_EQ(rational{test::at_run_time(1e-30L)}, 0);
     EXPECT_EQ(rational{test::at_run_time(1.0L + 0x1p-63L)}, 1);
     EXPECT_EQ(rational{test::at_run_time(0.0)}, 0);
@@ -823,8 +823,8 @@ TEST(ConversionsArmTest, rational_of_a_long_double) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A notch-0 point (id<"[5]">; {5, 5} derives notch 1) rounds nothing,
@@ -839,8 +839,8 @@ TEST(ConversionsArmTest, notch_zero_point_and_reversed_comparison) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A rational against a long double finer than a double.
@@ -857,10 +857,10 @@ TEST(ConversionsArmTest, rational_against_a_long_double) {
 // std::integral): stored, compared and read exactly, never through int64 or
 // the 64-bit rational.
 //---------------------------------------------------------------------------
-#if INSIDE_HAS_INT128
+#if LIBQ_HAS_INT128
 namespace wide_builtin_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 template <class S, class U>
@@ -908,7 +908,7 @@ void check_wide_builtins() {
     EXPECT_TRUE(W::from_step(big) == W{big});
 
     // A 64-bit rational has no such integer.
-    EXPECT_DEATH((void)rational{test::at_run_time(big)}, "ins"); // (detail) a precondition
+    EXPECT_DEATH((void)rational{test::at_run_time(big)}, "libq"); // (detail) a precondition
     EXPECT_FALSE((conversion_overflows<id<"[0..2361183241434822606848]">>(big)));
     EXPECT_TRUE((conversion_overflows<id<"[0..100]">>(big)));
 }
@@ -943,8 +943,8 @@ TEST(ConversionTest, uniform_from_a_generator_past_64_bits) {
 
 // int64 is std::int64_t's whole range; its negation and |x| reach 2^63.
 namespace int64_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 TEST(ConversionTest, int64_full_range) {
     static_assert(lower_of<int64> == -9223372036854775808_g && upper_of<int64> == 9223372036854775807_g);
     static_assert(std::is_same_v<int64::raw_type, std::int64_t>);
@@ -963,7 +963,7 @@ TEST(ConversionTest, int64_full_range) {
 // and of a wrap within one period, each against plain integer arithmetic
 // over every value.
 namespace integer_fast_path_tests {
-using namespace ins;
+using namespace q;
 
 // n / d rounded by a mode, in long long: the reference.
 enum class ref_mode { trunc, floor, ceil, half_away, half_even };

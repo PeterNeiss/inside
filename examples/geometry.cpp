@@ -6,18 +6,18 @@
 #include <iostream>
 #include <string>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto px        = base_unit<"px", "screen">;
   inline constexpr auto zero_area = 0_q * square(px);
-} // namespace ins::units
+} // namespace q::units
 
 int main()
 {

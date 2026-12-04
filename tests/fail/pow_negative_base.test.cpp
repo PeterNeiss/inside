@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // pow checks its base on the grid: one reaching below 0 is rejected at
 // compile time (pown<E>(x) takes a negative base with an integer exponent).
-#include <inside/math.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     using base = id<"[-4..4] 1/4">;

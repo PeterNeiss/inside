@@ -11,10 +11,10 @@
 // raws with rational coefficients, brought over one constant denominator D:
 // the twin computes the integer numerator and divides by D (a constant, so a
 // multiply), rounding as the target's mode says.
-#ifndef INSIDE_PERF_GATE_TWINS_HPP
-#define INSIDE_PERF_GATE_TWINS_HPP
+#ifndef LIBQ_PERF_GATE_TWINS_HPP
+#define LIBQ_PERF_GATE_TWINS_HPP
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <bit>
 #include <cmath>
@@ -25,8 +25,8 @@
 #include <type_traits>
 
 namespace twin {
-namespace bi = ins;
-namespace bd = ins::detail;
+namespace bi = q;
+namespace bd = q::detail;
 using gr     = bd::grid_number;
 using gi     = bd::grid_int;
 using i64    = std::int64_t;
@@ -409,4 +409,4 @@ constexpr fraction numerator_denominator(typename enc<X>::raw r) {
 }
 } // namespace twin
 
-#endif // INSIDE_PERF_GATE_TWINS_HPP
+#endif // LIBQ_PERF_GATE_TWINS_HPP

@@ -16,7 +16,7 @@ For one function and one pair of grids (input → output), the tool computes
 1. as any run-time call does, through the `double` and double-double tiers
    where they apply;
 2. on the integer path alone (`math::driver.IntegerOnly`), which is what
-   constant evaluation and an `INSIDE_MATH_NO_FP` build compute.
+   constant evaluation and an `LIBQ_MATH_NO_FP` build compute.
 
 The pair is **certified** when the two agree on every input and the integer
 path decided every result before its precision cap. Then, for every input of
@@ -30,7 +30,7 @@ that pair:
 
 It also prints a **SHA-256 hash of all the results**. Two machines that print
 the same hash for a pair computed the same bits for every input. Run the tool
-on another compiler, another OS, an ARM board or an `INSIDE_MATH_NO_FP`
+on another compiler, another OS, an ARM board or an `LIBQ_MATH_NO_FP`
 build, and compare. That is a determinism check you can run yourself, on the
 grids you ship.
 
@@ -40,13 +40,13 @@ pair the [examples](../../examples) use. Every CI configuration (optimized,
 debug, sanitized, the FP-free build) recomputes the pairs up to 2²⁰ inputs and
 must match; the weekly run recomputes all of them. A weekly test also scans
 the examples' unoptimized build and fails if one of their pairs has no row
-(`find_grids`, with `-DINSIDE_SLOW_TESTS=ON`).
+(`find_grids`, with `-DLIBQ_SLOW_TESTS=ON`).
 
 ## Certify your program's grids
 
 **1. Build your program unoptimized**: a Debug build, or
 add `-O0` (or `-fkeep-inline-functions`). Each math call instantiates
-`ins::math::detail::entry::<fn>_fn::eval<Out, In>`, and an unoptimized build
+`q::math::detail::entry::<fn>_fn::eval<Out, In>`, and an unoptimized build
 keeps that instantiation as a symbol whose demangled name spells both grids
 exactly. That includes outputs deduced by `math::sin(x)`, aliases, and the
 numbers inside quantities.
@@ -147,7 +147,7 @@ for example for a call that only runs at compile time (it leaves no symbol):
 ```cpp
 #include "certify.hpp" // tests/certify; before any inside header
 
-using namespace ins;
+using namespace q;
 using in_t  = id<"[-4..4] 1/16384 round_half_away">;
 using out_t = id<"[-1..1] 1/1024 round_floor">;
 

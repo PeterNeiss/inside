@@ -5,24 +5,24 @@
 # Nor do the names imax and umax return (in an identifier either): a 64-bit
 # fast path spells std::int64_t / std::uint64_t, a name says int64 / uint64.
 # Nor does the library's old project name: the namespace is ins, the
-# include path inside/ and the macro prefix INSIDE_.
+# include path inside/ and the macro prefix LIBQ_.
 #
-#   cmake -D INSIDE_ROOT=<source dir> -P no_compat_code.cmake
+#   cmake -D LIBQ_ROOT=<source dir> -P no_compat_code.cmake
 set(pattern
-    "INSIDE_BIG_GRIDS|INSIDE_DELETE|INSIDE_WARNINGS_|INSIDE_MSVC|INSIDE_HAS_(STD_FORMAT|VALUED_DIAG|DELETE_REASON|OVERFLOW_BUILTINS|UMUL128)|_MSC_VER|__cplusplus|grid_gcd_fits|grid_sum_fits|grid_product_fits|(^|[^A-Za-z0-9])(imax|umax)([^A-Za-z0-9]|$)|[Bb][Ee][Mm][Aa][Nn]"
+    "LIBQ_BIG_GRIDS|LIBQ_DELETE|LIBQ_WARNINGS_|LIBQ_MSVC|LIBQ_HAS_(STD_FORMAT|VALUED_DIAG|DELETE_REASON|OVERFLOW_BUILTINS|UMUL128)|_MSC_VER|__cplusplus|grid_gcd_fits|grid_sum_fits|grid_product_fits|(^|[^A-Za-z0-9])(imax|umax)([^A-Za-z0-9]|$)|[Bb][Ee][Mm][Aa][Nn]"
 )
 file(
     GLOB_RECURSE sources
-    "${INSIDE_ROOT}/include/*.hpp"
-    "${INSIDE_ROOT}/tests/*.cpp"
-    "${INSIDE_ROOT}/tests/*.hpp"
-    "${INSIDE_ROOT}/examples/*.cpp"
+    "${LIBQ_ROOT}/include/*.hpp"
+    "${LIBQ_ROOT}/tests/*.cpp"
+    "${LIBQ_ROOT}/tests/*.hpp"
+    "${LIBQ_ROOT}/examples/*.cpp"
 )
 set(found "")
 foreach(source IN LISTS sources)
     file(STRINGS "${source}" hits REGEX "${pattern}")
     if(hits)
-        file(RELATIVE_PATH name "${INSIDE_ROOT}" "${source}")
+        file(RELATIVE_PATH name "${LIBQ_ROOT}" "${source}")
         list(JOIN hits "\n    " text)
         string(APPEND found "\n  ${name}:\n    ${text}")
     endif()

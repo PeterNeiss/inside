@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// std::mdspan with insides and quantities (inside/mdspan.hpp,
+// std::mdspan with insides and quantities (id/mdspan.hpp,
 // units/mdspan.hpp).
 
-#include <inside/inside.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/mdspan.hpp>
+#include <q/id.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/mdspan.hpp>
 
 #include "support.hpp"
 
@@ -21,13 +21,13 @@
 #include <type_traits>
 #include <vector>
 
-// std::mdspan with insides (inside/mdspan.hpp): insides on non-negative
+// std::mdspan with insides (id/mdspan.hpp): insides on non-negative
 // integers as indices of std::mdspan, the std containers and builtin arrays, extents from index types,
 // index_for, indices, the value and raw accessors, exact sum / dot / matrix
 // products, and transform_into.
 namespace mdspan_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 template <class E, std::size_t R>
@@ -286,7 +286,7 @@ TEST(MdspanTest, value_accessor) {
     const std::mdspan<small, std::extents<std::size_t, 2>, std::layout_right, value_accessor<small, const int>> s{
         big.data()};
     EXPECT_TRUE((s[0] == 5));
-    EXPECT_DEATH(((void)small{s[1]}), "ins"); // raw memory read: a precondition
+    EXPECT_DEATH(((void)small{s[1]}), "libq"); // raw memory read: a precondition
     // Writable: a proxy that reads and writes through the element.
     std::array<std::int16_t, 2> st{0, 0};
     const std::mdspan<small, std::extents<std::size_t, 2>, std::layout_right, value_accessor<small, std::int16_t>> w{
@@ -306,7 +306,7 @@ TEST(MdspanTest, raw_accessor) {
     const std::mdspan<adc, std::extents<std::size_t, 3>, std::layout_right, raw_accessor<adc, const std::uint16_t>>
         checked_view{raw.data()};
     EXPECT_TRUE((checked_view[0] == 100 && checked_view[1] == 4095));
-    EXPECT_DEATH(((void)adc{checked_view[2]}), "ins"); // raw memory read: a precondition
+    EXPECT_DEATH(((void)adc{checked_view[2]}), "libq"); // raw memory read: a precondition
     using adc_clamp = id<"[0..4095] clamp">;
     const std::mdspan<adc_clamp,
                       std::extents<std::size_t, 3>,
@@ -360,7 +360,7 @@ TEST(MdspanTest, dot_and_matrix_products) {
     EXPECT_TRUE((d == 12));
     EXPECT_TRUE((dot<id<"[-1000..1000]">>(std::mdspan{x.data(), 3}, std::mdspan{y.data(), 3}) == 12));
     EXPECT_DEATH(((void)dot<id<"[-1000..1000]">>(std::mdspan{x.data(), 3}, std::mdspan{y.data(), 2})),
-                 "ins: dot: the extents differ");
+                 "libq: dot: the extents differ");
 
     // A = [[1, 2, 3], [4, 5, 6]]: A·x and A·Aᵀ against loops.
     std::array<v_t, 6>                 a{1, 2, 3, 4, 5, 6};
@@ -406,7 +406,7 @@ TEST(MdspanTest, transform_into) {
                    [](in_t u, in_t v) { return u * v; });
     EXPECT_TRUE((s[0] == 150 && s[1] == 150 && s[2] == 81));
     EXPECT_DEATH((void)transform_into(std::mdspan{in.data(), 4}, std::mdspan{out.data(), 3}, [](in_t v) { return v; }),
-                 "ins: transform_into: the extents differ");
+                 "libq: transform_into: the extents differ");
 }
 } // namespace mdspan_tests
 
@@ -414,8 +414,8 @@ TEST(MdspanTest, transform_into) {
 // over plain buffers, view_in (the same raws read in another unit), and sum,
 // dot and the matrix products in the elements' and products' units.
 namespace units_mdspan_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 using metres = id<"[0..100] [m]">;
@@ -485,8 +485,8 @@ TEST(UnitsMdspanTest, sums_and_products_carry_units) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A writable value accessor over doubles writes each value rounded once.
@@ -519,8 +519,8 @@ TEST(MdspanArmTest, extent_traits) {
 // raw_accessor on raws past int64: uint64's top values, and wide raws held
 // by the policy like any other.
 namespace wide_raw_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 template <class N, std::size_t K, class R = typename N::raw_type>
 using raw_view = std::mdspan<N, std::extents<std::size_t, K>, std::layout_right, raw_accessor<N, R>>;
@@ -543,6 +543,6 @@ TEST(MdspanTest, raw_accessor_past_int64) {
     EXPECT_TRUE((raw_view<WC, 1>{c.data()}[0].get() == WC{1180591620717411303424_g}));
     using WE = id<"[0..1180591620717411303424]">;
     std::array<WE::raw_type, 1> e{static_cast<WE::raw_type>(~WE::raw_type{0})};
-    EXPECT_DEATH(((void)raw_view<WE, 1>{e.data()}[0].get()), "ins"); // a precondition
+    EXPECT_DEATH(((void)raw_view<WE, 1>{e.data()}[0].get()), "libq"); // a precondition
 }
 } // namespace wide_raw_tests

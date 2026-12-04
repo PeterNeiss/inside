@@ -8,13 +8,13 @@
 #include <cstdio>
 #include <iostream>
 
-#include <inside/math.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {

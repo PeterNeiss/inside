@@ -3,9 +3,9 @@
 // explain_assignable names both notches: halves do not store into whole
 // numbers without a rounding mode. (The store itself is a deleted overload
 // that names the clause; notch_mismatch_assign pins that message.)
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 static_assert(explain_assignable<id<"[0..10]">, id<key{grid{{0, 10}, detail::rational{1, 2}}}>>);
 

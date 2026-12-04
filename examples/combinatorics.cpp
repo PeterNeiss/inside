@@ -6,14 +6,14 @@
 #include <iostream>
 #include <string>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp> // gcd and lcm of quantities
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp> // gcd and lcm of quantities
 
-using namespace ins;
+using namespace q;
 
 constexpr auto cm = si::centi(si::metre);
 

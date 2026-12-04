@@ -10,20 +10,20 @@
 #include <ranges>
 #include <string>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/math.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
-#include <inside/units/mdspan.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/math.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
+#include <q/units/mdspan.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto DN = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
-} // namespace ins::units
+} // namespace q::units
 
 // Pixel values are quantities in DN; the indices stay plain insides.
 using pixel  = id<"[0..255] [DN]">;

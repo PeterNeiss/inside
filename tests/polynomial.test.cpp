@@ -2,9 +2,9 @@
 // Polynomials (units/polynomial.hpp): substitute, derivative, antiderivative and divmod
 // on sums of powers of polynomial variables, exact, with every coefficient's range proved.
 
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/polynomial.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/polynomial.hpp>
 
 #include <gtest/gtest.h>
 
@@ -12,8 +12,8 @@
 #include <expected>
 #include <type_traits>
 
-namespace ins::units::polynomial_tests {
-using namespace ins;
+namespace q::units::polynomial_tests {
+using namespace q;
 
 namespace {
 inline constexpr auto x = basis_vector<"x", polynomial>;
@@ -115,4 +115,4 @@ TEST(PolynomialTest, divmod_checks_a_leading_coefficient_that_can_be_0) {
     ASSERT_FALSE(zero.has_value());
     EXPECT_EQ(zero.error(), error::division_by_zero);
 }
-} // namespace ins::units::polynomial_tests
+} // namespace q::units::polynomial_tests

@@ -58,26 +58,26 @@ and the [certified math pairs](certified.md).
 
 | Header | Holds |
 |---|---|
-| `<inside/fwd.hpp>` | forward declarations: `id`, `key`, `grid`, the policies, `error`, `unit_t`, `reference_t`, `kind_t`, `origin_t` and their keys; names the types, defines none |
-| `<inside/inside.hpp>` | the number: `id`, grids, policies, arithmetic, casts, ranges, `cursor`, `std::hash` and `std::numeric_limits` |
-| `<inside/inside/io.hpp>` | text: `to_string`, `<<`, `>>`, `std::format`, `parse` of a `string_view` |
-| `<inside/inside/formats.hpp>` | the native formats `uint8` … `int64`, `unorm8` …, `uq8_8` …, and the counters |
-| `<inside/inside/random.hpp>` | `uniform<B>(rng)` |
-| `<inside/inside/mdspan.hpp>` | `std::mdspan` support: `extents_of`, `index_for`, `indices`, the accessors, `sum`, `dot`, the matrix products |
-| `<inside/math.hpp>` | `ins::math`: the functions and the constants |
-| `<inside/math/constants.hpp>` | the constants alone (`math::pi`, …), with the engine that computes them |
-| `<inside/units.hpp>` | quantities: the machinery and the SI and ISQ catalog |
-| `<inside/units/core.hpp>` | the machinery alone, enough for units of your own |
-| `<inside/units/io.hpp>` | text of quantities: `to_string`, `<<`, `std::format`, `parse<Q>` with the unit, `>>` into an expected (with `units/core.hpp`; include `units.hpp` for the catalog's units) |
-| `<inside/units/math.hpp>` | math on quantities: roots of units, angles in degrees, `value_cast` across π |
-| `<inside/units/random.hpp>` | `uniform<Q>(rng)` |
-| `<inside/units/mdspan.hpp>` | `std::mdspan` of quantities, `view_in` (with `units/core.hpp`) |
-| `<inside/units/constants.hpp>` | the physical constants as quantities |
-| `<inside/units/geoalg.hpp>` | geometric algebra: `multivector`, `wedge`, the contractions, `reverse`, `grade<K>`, `inverse`, `dual`, `regressive` |
-| `<inside/units/polynomial.hpp>` | polynomials: `substitute`, `derivative`, `antiderivative`, `divmod` |
+| `<q/fwd.hpp>` | forward declarations: `id`, `key`, `grid`, the policies, `error`, `unit_t`, `reference_t`, `kind_t`, `origin_t` and their keys; names the types, defines none |
+| `<q/id.hpp>` | the number: `id`, grids, policies, arithmetic, casts, ranges, `cursor`, `std::hash` and `std::numeric_limits` |
+| `<q/id/io.hpp>` | text: `to_string`, `<<`, `>>`, `std::format`, `parse` of a `string_view` |
+| `<q/id/formats.hpp>` | the native formats `uint8` … `int64`, `unorm8` …, `uq8_8` …, and the counters |
+| `<q/id/random.hpp>` | `uniform<B>(rng)` |
+| `<q/id/mdspan.hpp>` | `std::mdspan` support: `extents_of`, `index_for`, `indices`, the accessors, `sum`, `dot`, the matrix products |
+| `<q/math.hpp>` | `q::math`: the functions and the constants |
+| `<q/math/constants.hpp>` | the constants alone (`math::pi`, …), with the engine that computes them |
+| `<q/units.hpp>` | quantities: the machinery and the SI and ISQ catalog |
+| `<q/units/core.hpp>` | the machinery alone, enough for units of your own |
+| `<q/units/io.hpp>` | text of quantities: `to_string`, `<<`, `std::format`, `parse<Q>` with the unit, `>>` into an expected (with `units/core.hpp`; include `units.hpp` for the catalog's units) |
+| `<q/units/math.hpp>` | math on quantities: roots of units, angles in degrees, `value_cast` across π |
+| `<q/units/random.hpp>` | `uniform<Q>(rng)` |
+| `<q/units/mdspan.hpp>` | `std::mdspan` of quantities, `view_in` (with `units/core.hpp`) |
+| `<q/units/constants.hpp>` | the physical constants as quantities |
+| `<q/units/geoalg.hpp>` | geometric algebra: `multivector`, `wedge`, the contractions, `reverse`, `grade<K>`, `inverse`, `dual`, `regressive` |
+| `<q/units/polynomial.hpp>` | polynomials: `substitute`, `derivative`, `antiderivative`, `divmod` |
 
 Each header includes what it needs and nothing more, so a translation unit
-pays only for the features it includes: `inside.hpp` parses in about 0.6 s,
+pays only for the features it includes: `id.hpp` parses in about 0.6 s,
 most of it the standard library, `units.hpp` and `math.hpp` in about 1.7 s.
 
 ## Examples

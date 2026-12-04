@@ -6,11 +6,11 @@
 
 #include <iostream>
 
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 constexpr auto lbf_s = international::pound_force * si::second;
 constexpr auto n_s   = si::newton * si::second;

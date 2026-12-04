@@ -2,17 +2,17 @@
 // Building blocks: rational, big_int/big_rational, wide_int, the number
 // parser and the overflow-checked builtins.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/grid_rational.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/detail/wide_int.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/grid_rational.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/detail/wide_int.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -33,9 +33,9 @@
 
 // rational
 namespace rational_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 constexpr std::uint64_t M = std::numeric_limits<std::uint64_t>::max();
@@ -365,8 +365,8 @@ TEST(RationalTest, rational_overflow_detection) {
 
     {
         SCOPED_TRACE("add to_string sees overflow boundary fall-through");
-        ASSERT_EQ((ins::to_string(rational{M, 2})), "9223372036854775807.5");
-        ASSERT_EQ((ins::to_string(rational{M / 5, 2})), "1844674407370955161.5");
+        ASSERT_EQ((q::to_string(rational{M, 2})), "9223372036854775807.5");
+        ASSERT_EQ((q::to_string(rational{M / 5, 2})), "1844674407370955161.5");
     }
 }
 
@@ -513,7 +513,7 @@ TEST(RationalTest, mixed_sign_add_rescues_a_cross_product_overflow_when_the_diff
 
 // big_int / big_rational: grid numbers of any size.
 namespace big_rational_tests {
-using namespace ins::detail;
+using namespace q::detail;
 
 using std::int64_t;
 using std::uint64_t;
@@ -608,7 +608,7 @@ TEST(BigRationalTest, runtime_overflow_is_reported) {
 // argument - reduced, the sign on the denominator, zero all zero bits, inline
 // while it fits the 64-bit rational, an interned big_rational (Den == 0,
 // Num == 1) past it.
-using ins::grid, ins::grid_number, ins::id, ins::key, ins::per;
+using q::grid, q::grid_number, q::id, q::key, q::per;
 template <grid_number V>
 struct gtag {};
 static_assert(grid_number{rational{2, 4}}.Num == 1 && grid_number{rational{2, 4}}.Den == 2); // reduced
@@ -634,7 +634,7 @@ static_assert(gcd(grid_number{rational{1, 4}}, grid_number{rational{1, 6}}) == g
 // across limbs — reachable with exhaustive or dense sweeps whose results a
 // builtin integer can check exactly.
 namespace wide_int_tests {
-using namespace ins::detail;
+using namespace q::detail;
 
 namespace {
 // Values that stress limb boundaries at the given width, plus a dense stride.
@@ -718,7 +718,7 @@ TEST(WideIntTest, four_uint8_limbs_against_uint32) {
 }
 
 TEST(WideIntTest, four_uint16_limbs_against_uint64) {
-    INSIDE_RELEASE_ONLY();
+    LIBQ_RELEASE_ONLY();
     check_against<wide_uint<4, std::uint16_t>, wide_sint<4, std::uint16_t>, std::uint64_t, std::int64_t>(
         probe_values<std::uint64_t>());
 }
@@ -726,7 +726,7 @@ TEST(WideIntTest, four_uint16_limbs_against_uint64) {
 // Exhaustive 16-bit division over uint8_t limbs: every dividend against a
 // dense divisor set covers each q̂ correction and add-back case.
 TEST(WideIntTest, exhaustive_division_two_uint8_limbs) {
-    INSIDE_RELEASE_ONLY();
+    LIBQ_RELEASE_ONLY();
     using W = wide_uint<2, std::uint8_t>;
     for (unsigned b = 1; b <= 0xffff; b += (b < 1024 ? 1 : 97))
         for (unsigned a = 0; a <= 0xffff; ++a) {
@@ -757,7 +757,7 @@ u128n to128(const wide_int<2, S>& w) {
 // where it yields more than one quotient limb: q·v + r == u and r < v for
 // dividends and divisors of 1 to 8 limbs, dense, sparse and all-ones.
 TEST(WideIntTest, long_division_with_a_reciprocal) {
-    namespace lb = ins::detail::limb;
+    namespace lb = q::detail::limb;
     using L      = std::uint64_t;
     rng next{17};
     for (int t = 0; t < 50000; ++t) {
@@ -916,7 +916,7 @@ static_assert(nttp<big>::value == big); // structural
 // evaluation: `a == x && b == y` came out true with b != y (seen as √(1/2)
 // "exact" in the math engine's compile-time path). wide_int writes == out.
 TEST(WideIntTest, equality_in_constant_evaluation) {
-    using W = ins::detail::wide_sint<3>;
+    using W = q::detail::wide_sint<3>;
     static_assert(![] {
         const W n{1}, d{1};
         return n == W{1} && d == W{2};
@@ -988,9 +988,9 @@ TEST(WideIntTest, limb_mul_and_div_paths_agree) {
 
 // numbers
 namespace numbers_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // safe_abs handles INT_MIN without UB
 TEST(NumbersTest, safe_abs_handles_int_min_without_ub) {
@@ -1006,13 +1006,13 @@ TEST(NumbersTest, safe_abs_handles_int_min_without_ub) {
 // frexp handles zero
 TEST(NumbersTest, frexp_handles_zero) {
     int    e = 99;
-    double r = ins::detail::frexp(0.0, &e);
+    double r = q::detail::frexp(0.0, &e);
     ASSERT_EQ(r, 0.0);
     ASSERT_EQ(e, 0);
 
     // negative zero
     e         = 99;
-    double rn = ins::detail::frexp(-0.0, &e);
+    double rn = q::detail::frexp(-0.0, &e);
     ASSERT_EQ(rn, 0.0);
     ASSERT_EQ(e, 0);
 }
@@ -1021,13 +1021,13 @@ TEST(NumbersTest, frexp_handles_zero) {
 TEST(NumbersTest, frexp_handles_infinity_and_nan) {
     int    e   = 99;
     double inf = std::numeric_limits<double>::infinity();
-    double r   = ins::detail::frexp(inf, &e);
+    double r   = q::detail::frexp(inf, &e);
     ASSERT_TRUE(std::isinf(r));
     ASSERT_EQ(e, 0);
 
     e          = 99;
     double nan = std::numeric_limits<double>::quiet_NaN();
-    double rn  = ins::detail::frexp(nan, &e);
+    double rn  = q::detail::frexp(nan, &e);
     ASSERT_TRUE(std::isnan(rn));
     ASSERT_EQ(e, 0);
 }
@@ -1036,7 +1036,7 @@ TEST(NumbersTest, frexp_handles_infinity_and_nan) {
 TEST(NumbersTest, frexp_matches_std_frexp_on_normals) {
     for (double v : {1.0, 0.5, 0.25, 1.5, 1024.0, 0.001, -7.25}) {
         int    be = 0, se = 0;
-        double br = ins::detail::frexp(v, &be);
+        double br = q::detail::frexp(v, &be);
         double sr = std::frexp(v, &se);
         ASSERT_EQ(br, sr);
         ASSERT_EQ(be, se);
@@ -1049,7 +1049,7 @@ TEST(NumbersTest, frexp_on_subnormal_scales_up_via_recursion) {
     double sub = std::numeric_limits<double>::denorm_min();
     ASSERT_TRUE(sub > 0.0);
     int    be = 0, se = 0;
-    double br = ins::detail::frexp(sub, &be);
+    double br = q::detail::frexp(sub, &be);
     double sr = std::frexp(sub, &se);
     ASSERT_EQ(br, sr);
     ASSERT_EQ(be, se);
@@ -1057,17 +1057,17 @@ TEST(NumbersTest, frexp_on_subnormal_scales_up_via_recursion) {
 
 // ldexp identity cases
 TEST(NumbersTest, ldexp_identity_cases) {
-    static_assert(ins::detail::ldexp(0.0, 5) == 0.0);
-    static_assert(ins::detail::ldexp(1.5, 0) == 1.5);
+    static_assert(q::detail::ldexp(0.0, 5) == 0.0);
+    static_assert(q::detail::ldexp(1.5, 0) == 1.5);
 }
 
 // ldexp inf/NaN passthrough
 TEST(NumbersTest, ldexp_inf_nan_passthrough) {
     double inf = std::numeric_limits<double>::infinity();
-    ASSERT_TRUE((std::isinf(ins::detail::ldexp(inf, 3))));
+    ASSERT_TRUE((std::isinf(q::detail::ldexp(inf, 3))));
 
     double nan = std::numeric_limits<double>::quiet_NaN();
-    ASSERT_TRUE((std::isnan(ins::detail::ldexp(nan, 3))));
+    ASSERT_TRUE((std::isnan(q::detail::ldexp(nan, 3))));
 }
 
 // ldexp overflow goes to infinity
@@ -1077,11 +1077,11 @@ TEST(NumbersTest, ldexp_overflow_goes_to_infinity) {
     volatile double v_neg = -1.0;
     volatile int    e     = 2048;
 
-    double r = ins::detail::ldexp(v_pos, e);
+    double r = q::detail::ldexp(v_pos, e);
     ASSERT_TRUE(std::isinf(r));
     ASSERT_TRUE(r > 0.0);
 
-    double rn = ins::detail::ldexp(v_neg, e);
+    double rn = q::detail::ldexp(v_neg, e);
     ASSERT_TRUE(std::isinf(rn));
     ASSERT_TRUE(rn < 0.0);
 }
@@ -1092,10 +1092,10 @@ TEST(NumbersTest, ldexp_underflow_produces_subnormal_or_zero) {
     volatile int    big = -1100;
     volatile int    mid = -1050;
 
-    double zero = ins::detail::ldexp(v, big);
+    double zero = q::detail::ldexp(v, big);
     ASSERT_EQ(zero, 0.0);
 
-    double sub = ins::detail::ldexp(v, mid);
+    double sub = q::detail::ldexp(v, mid);
     ASSERT_TRUE(sub > 0.0);
     ASSERT_TRUE(sub < std::numeric_limits<double>::min());
 }
@@ -1104,7 +1104,7 @@ TEST(NumbersTest, ldexp_underflow_produces_subnormal_or_zero) {
 TEST(NumbersTest, ldexp_matches_std_ldexp_on_normal_exponents) {
     for (double v : {1.0, 0.5, 1.5, -3.25, 1024.0}) {
         for (int e : {0, 1, -1, 10, -10, 50, -50}) {
-            double a = ins::detail::ldexp(v, e);
+            double a = q::detail::ldexp(v, e);
             double b = std::ldexp(v, e);
             ASSERT_EQ(a, b);
         }
@@ -1115,7 +1115,7 @@ TEST(NumbersTest, ldexp_matches_std_ldexp_on_normal_exponents) {
 TEST(NumbersTest, ldexp_subnormal_input_is_normalised_first) {
     // Scaling a subnormal up should match std::ldexp
     double sub = std::numeric_limits<double>::denorm_min();
-    double a   = ins::detail::ldexp(sub, 100);
+    double a   = q::detail::ldexp(sub, 100);
     double b   = std::ldexp(sub, 100);
     ASSERT_EQ(a, b);
 }
@@ -1138,9 +1138,9 @@ TEST(NumbersTest, abs_fraction_handles_values_ge_2_53) {
 
 // abs_fraction throws on non-finite
 TEST(NumbersTest, abs_fraction_throws_on_non_finite) {
-    ASSERT_DEATH((void)(abs_fraction(std::numeric_limits<double>::infinity())), "ins");
-    ASSERT_DEATH((void)(abs_fraction(-std::numeric_limits<double>::infinity())), "ins");
-    ASSERT_DEATH((void)(abs_fraction(std::numeric_limits<double>::quiet_NaN())), "ins");
+    ASSERT_DEATH((void)(abs_fraction(std::numeric_limits<double>::infinity())), "libq");
+    ASSERT_DEATH((void)(abs_fraction(-std::numeric_limits<double>::infinity())), "libq");
+    ASSERT_DEATH((void)(abs_fraction(std::numeric_limits<double>::quiet_NaN())), "libq");
 }
 
 // rational from large doubles
@@ -1157,8 +1157,8 @@ TEST(NumbersTest, rational_from_large_doubles) {
 
 // rational rejects non-finite double
 TEST(NumbersTest, rational_rejects_non_finite_double) {
-    ASSERT_DEATH((void)(rational{std::numeric_limits<double>::infinity()}), "ins");
-    ASSERT_DEATH((void)(rational{std::numeric_limits<double>::quiet_NaN()}), "ins");
+    ASSERT_DEATH((void)(rational{std::numeric_limits<double>::infinity()}), "libq");
+    ASSERT_DEATH((void)(rational{std::numeric_limits<double>::quiet_NaN()}), "libq");
 }
 
 // scale_pow2 (the exp kernels' scaling) gives ldexp's bits for every k,
@@ -1179,7 +1179,7 @@ TEST(NumbersTest, scale_pow2_matches_ldexp) {
         for (int k = -1200; k <= 1200; ++k) {
             volatile int kk = k; // the run-time path
             const double a  = scale_pow2(v, kk);
-            const double b  = ins::detail::ldexp(v, kk);
+            const double b  = q::detail::ldexp(v, kk);
             ASSERT_EQ(std::bit_cast<std::uint64_t>(a), std::bit_cast<std::uint64_t>(b)) << v << " * 2^" << k;
         }
 }
@@ -1188,10 +1188,10 @@ TEST(NumbersTest, scale_pow2_matches_ldexp) {
 // Sanity checks for the overflow-detecting wrappers (GCC/Clang builtins):
 // boundary values per width, signedness, and use in constant evaluation.
 namespace overflow_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-using namespace ins::detail; // the overflow helpers are internal
+using namespace q::detail; // the overflow helpers are internal
 
 TEST(OverflowTest, signed_boundaries) {
     using L = std::numeric_limits<std::int64_t>;
@@ -1238,16 +1238,16 @@ TEST(OverflowTest, usable_in_constant_evaluation) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 #define WIDE_LONG_DOUBLE (LDBL_MANT_DIG > DBL_MANT_DIG)
 
 // rational{unsigned, unsigned} with a den past int64: the cast to the signed
 // denominator flipped the sign silently.
 TEST(InternalsTest, rational_of_two_unsigned_rejects_a_large_denominator) {
-    EXPECT_DEATH((void)(rational{1u, 0x8000'0000'0000'0001ull}), "ins");
+    EXPECT_DEATH((void)(rational{1u, 0x8000'0000'0000'0001ull}), "libq");
     static_assert(rational{1u, 0x7FFF'FFFF'FFFF'FFFFull} > rational{0});
 }
 
@@ -1256,8 +1256,8 @@ TEST(InternalsTest, rational_of_two_unsigned_rejects_a_large_denominator) {
 // was −1.
 TEST(InternalsTest, rational_of_any_integers_rejects_a_large_denominator) {
     constexpr std::uint64_t u64_max = std::numeric_limits<std::uint64_t>::max();
-    EXPECT_DEATH((void)(rational(1, test::at_run_time(u64_max))), "ins");
-    EXPECT_DEATH((void)(rational(-1, test::at_run_time(std::uint64_t{1} << 63))), "ins");
+    EXPECT_DEATH((void)(rational(1, test::at_run_time(u64_max))), "libq");
+    EXPECT_DEATH((void)(rational(-1, test::at_run_time(std::uint64_t{1} << 63))), "libq");
     static_assert(rational(-3, std::uint64_t{6}) == rational{-1, 2});
     static_assert(rational(3u, -6) == rational{-1, 2} && rational(-3, -6) == rational{1, 2});
     constexpr int         i = 3;
@@ -1270,8 +1270,8 @@ TEST(InternalsTest, rational_of_any_integers_rejects_a_large_denominator) {
 // int64 they raise overflow (fail/rational_trunc_past_int64 while compiling).
 TEST(InternalsTest, rational_rounding_to_int64_at_its_limits) {
     constexpr std::int64_t i64_min = std::numeric_limits<std::int64_t>::min();
-    EXPECT_DEATH((void)trunc(rational{test::at_run_time(std::uint64_t{1} << 63)}), "ins");
-    EXPECT_DEATH((void)floor(rational{test::at_run_time((std::uint64_t{1} << 63) + 1), -1}), "ins");
+    EXPECT_DEATH((void)trunc(rational{test::at_run_time(std::uint64_t{1} << 63)}), "libq");
+    EXPECT_DEATH((void)floor(rational{test::at_run_time((std::uint64_t{1} << 63) + 1), -1}), "libq");
     static_assert(trunc(rational{std::uint64_t{1} << 63, -1}) == i64_min);
     static_assert(floor(rational{(std::uint64_t{1} << 63) - 1, -1}) == i64_min + 1);
     static_assert(ceil(rational{(std::uint64_t{1} << 63) - 3, 2u}) == (std::int64_t{1} << 62) - 1);
@@ -1401,7 +1401,7 @@ TEST(InternalsTest, ldexp_into_subnormal_range_matches_std_ldexp_with_rounding) 
                             0x1.0000000000001p0};
     for (int e = -1080; e <= -1020; ++e)
         for (double m : mants)
-            ASSERT_EQ((ins::detail::ldexp(m, e)), (std::ldexp(m, e)));
+            ASSERT_EQ((q::detail::ldexp(m, e)), (std::ldexp(m, e)));
 }
 
 //---------------------------------------------------------------------------

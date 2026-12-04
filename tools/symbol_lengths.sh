@@ -39,11 +39,11 @@ TYPES=(
   'reference height[m]|decltype(isq::height[si::metre])'
 )
 
-# Units of your own (in ins::units, where a text reads them): one-line (content-keyed) and named (defined_by).
+# Units of your own (in q::units, where a text reads them): one-line (content-keyed) and named (defined_by).
 prologue() {
-  printf '#include <inside/units.hpp>\n'
-  printf 'using namespace ins;\n'
-  printf 'namespace ins::units {\n'
+  printf '#include <q/units.hpp>\n'
+  printf 'using namespace q;\n'
+  printf 'namespace q::units {\n'
   printf 'inline constexpr auto     ftm_line = unit<"ftm", 1.8288_q * si::metre>;\n'
   printf 'inline constexpr unit_def ftm_def{"ftm", 1.8288_q * si::metre};\n'
   printf 'inline constexpr auto     ftm = defined_by<ftm_def>;\n'

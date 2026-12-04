@@ -4,7 +4,7 @@
 
   check.py [--seed S] [--n N] -- <dumper command...>
 
-The dumper (inside.differential) prints one case per line; this
+The dumper (libq.differential) prints one case per line; this
 script recomputes each result with Python's Fraction (and π to 200 digits)
 and reports every mismatch. In a scheduled CI run (GITHUB_EVENT_NAME is
 "schedule") it takes a random seed and 20 times the cases, and prints the

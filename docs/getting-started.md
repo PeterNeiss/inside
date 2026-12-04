@@ -9,10 +9,10 @@ The library needs GCC 16 in C++26 mode with static reflection. It is
 header-only: put [`include/`](../include) on the include path.
 
 ```cpp
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp> // printing
+#include <q/id.hpp>
+#include <q/id/io.hpp> // printing
 #include <iostream>
-using namespace ins;
+using namespace q;
 
 int main() {
     id<"[0..100]"> a{70}, b{58};
@@ -25,10 +25,10 @@ int main() {
 g++-16 -std=c++26 -freflection -I include first.cpp && ./a.out
 ```
 
-With CMake, link the `inside::inside` target instead ([README](../README.md#getting-it)).
+With CMake, link the `libq::libq` target instead ([README](../README.md#getting-it)).
 Each feature is a header of its own, so a program includes only what it uses:
 the number, its text, the math, the units
-([headers](README.md#headers)). `<inside/fwd.hpp>` names the types without
+([headers](README.md#headers)). `<q/fwd.hpp>` names the types without
 defining them, for headers that only pass them along.
 
 ## A number with a grid
@@ -122,11 +122,11 @@ it is: `v[x]` ([Conversions](guide/conversions.md#indices)).
 
 ## Units
 
-`<inside/units.hpp>` adds physical quantities. A quantity is an inside
+`<q/units.hpp>` adds physical quantities. A quantity is an inside
 with a unit:
 
 ```cpp
-using namespace ins;
+using namespace q;
 
 constexpr auto km = si::kilo(si::metre);
 id<"[0..500] 1/1000 [km]"> leg{12.5, km};                    // 12.5 km, to the metre
@@ -152,7 +152,7 @@ points; see [Units](guide/units.md).
 
 ## Math
 
-`<inside/math.hpp>` has `sin`, `cos`, `sqrt`, `exp`, `log` and the rest
+`<q/math.hpp>` has `sin`, `cos`, `sqrt`, `exp`, `log` and the rest
 of `<cmath>`, on insides. Each result is the **correctly rounded** point of
 its output grid, and it is the same on every platform, at compile time and
 without an FPU. A result is rounded, so the input or the output must allow it:
@@ -164,7 +164,7 @@ using out = id<"[0..2] 1/100 round_half_away">;
 math::sqrt<out>(id<"[0..4]">{2});            // 1.41: you name the output grid
 ```
 
-With `<inside/units/math.hpp>`, angles can be in degrees, and the
+With `<q/units/math.hpp>`, angles can be in degrees, and the
 reduction is exact: the sine of 30° is exactly 1/2.
 
 ```cpp
@@ -176,7 +176,7 @@ math::sin<per<1000>>(30_q * si::degree);   // 0.500
 An audio sample, in full scale (FS), through a gain (a ratio) and a bias (a sample):
 
 ```cpp
-namespace ins::units { inline constexpr auto FS = base_unit<"FS", "amplitude">; }   // units of your own: in ins::units
+namespace q::units { inline constexpr auto FS = base_unit<"FS", "amplitude">; }   // units of your own: in q::units
 using sample = id<"[-1..1] 1/16384 [FS]">;
 using mix    = id<"[-4..4] 1/16384 [FS] round_half_away|clamp">;
 sample s = read_input();                         // 1. enter the bounded world once

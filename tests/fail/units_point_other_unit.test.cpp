@@ -1,10 +1,10 @@
 // EXPECT: a point from a number takes the point's own unit
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // 20 in kelvin on a ℃ point names no origin: 20 K, or 20 K from the ice point?
-#include <inside/units.hpp>
+#include <q/units.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     id<"[-40..60] [deg_C] @ice_point"> t{20, si::kelvin};
     (void)t;
 }

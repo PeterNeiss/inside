@@ -4,18 +4,18 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/polynomial.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/polynomial.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto x = basis_vector<"x", polynomial>;
   inline constexpr auto y = basis_vector<"y", polynomial>;
-} // namespace ins::units
+} // namespace q::units
 
 int main()
 {

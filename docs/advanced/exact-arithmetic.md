@@ -223,6 +223,6 @@ division; integers past 64 bits take a wide path.
 
 ## Where the code is
 
-`inside/detail/addition.hpp`, `multiplication.hpp` and `division.hpp` hold
+`id/detail/addition.hpp`, `multiplication.hpp` and `division.hpp` hold
 the result grids; [internals.md](../internals.md) explains the storage
 encoding and the policy cascade behind them.

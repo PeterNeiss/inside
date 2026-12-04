@@ -10,19 +10,19 @@
 #include <ranges>
 #include <vector>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
 namespace rng = std::ranges;
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto DN  = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
   inline constexpr auto pts = base_unit<"pts", "score">;
-} // namespace ins::units
+} // namespace q::units
 
 constexpr auto deg_C = si::degree_Celsius;
 constexpr auto m     = si::metre;

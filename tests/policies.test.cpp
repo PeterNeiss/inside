@@ -3,16 +3,16 @@
 // (x.with<F>()), the actions on_clamp/on_wrap/on_error, the error
 // handler and the error vocabulary.
 
-#include <inside/inside.hpp>
-#include <inside/inside/arithmetic.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/arithmetic.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -35,9 +35,9 @@
 
 // policy_actions
 namespace policy_actions_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // clamp policy on assignment
 TEST(PolicyActionsTest, clamp_policy_on_assignment) {
@@ -270,45 +270,45 @@ TEST(PolicyActionsTest, compound_store_failure_reaches_on_error) {
     ASSERT_EQ(f, (rational{1, (std::int64_t{1} << 62) - 1}));
 }
 
-// free-fn div with ins::error& sets ec on div/0 / success path leaves ec clear
+// free-fn div with q::error& sets ec on div/0 / success path leaves ec clear
 TEST(PolicyActionsTest, free_fn_div_with_ins_error_sets_ec_on_div_0__success_path_leaves_ec_clear) {
     using c100 = id<"[0..100]">;
-    ins::error ec{};
+    q::error ec{};
     auto       q = div(c100{10}, c100{0}, ec);
     ASSERT_EQ(ec, error::division_by_zero);
     ASSERT_FALSE(q.has_value());
 
     {
         SCOPED_TRACE("success path leaves ec clear");
-        ins::error ec2{};
+        q::error ec2{};
         auto       r = div(c100{10}, c100{2}, ec2);
         ASSERT_EQ(ec2, error{});
         ASSERT_TRUE(r.has_value());
     }
 }
 
-// free-fn mod with ins::error& sets ec on div/0
+// free-fn mod with q::error& sets ec on div/0
 TEST(PolicyActionsTest, free_fn_mod_with_ins_error_sets_ec_on_div_0) {
     using u100ic = id<"[0..100] round_toward_zero">;
-    ins::error ec{};
+    q::error ec{};
     auto       m = mod(u100ic{7}, u100ic{0}, ec);
     ASSERT_EQ(ec, error::division_by_zero);
     ASSERT_FALSE(m.has_value());
 }
 
-// free-fn add with ins::error& compiles and clears on success
+// free-fn add with q::error& compiles and clears on success
 TEST(PolicyActionsTest, free_fn_add_with_ins_error_compiles_and_clears_on_success) {
     using c100 = id<"[0..100]">;
-    ins::error ec{};
+    q::error ec{};
     auto       sum = add(c100{40}, c100{50}, ec);
     ASSERT_EQ(ec, error{});
     ASSERT_EQ(sum, 90);
 
     // SFINAE: the ec form must bind for add / sub / mul / div / mod.
-    static_assert(requires(c100 x, c100 y, ins::error& e) { add(x, y, e); });
-    static_assert(requires(c100 x, c100 y, ins::error& e) { sub(x, y, e); });
-    static_assert(requires(c100 x, c100 y, ins::error& e) { mul(x, y, e); });
-    static_assert(requires(c100 x, c100 y, ins::error& e) { div(x, y, e); });
+    static_assert(requires(c100 x, c100 y, q::error& e) { add(x, y, e); });
+    static_assert(requires(c100 x, c100 y, q::error& e) { sub(x, y, e); });
+    static_assert(requires(c100 x, c100 y, q::error& e) { mul(x, y, e); });
+    static_assert(requires(c100 x, c100 y, q::error& e) { div(x, y, e); });
 }
 
 // no-arg div on div/0 returns an error without throwing
@@ -343,7 +343,7 @@ TEST(PolicyActionsTest, on_error_catches_rounding_error_on_float_assignment) {
 TEST(PolicyActionsTest, policy_ec_catches_rounding_error_on_float_assignment) {
     using coarse = id<"[0..10] 2">;
     coarse     c{0};
-    ins::error ec{};
+    q::error ec{};
     c.on_error(ec) = 3.0;
     ASSERT_EQ(ec, error::rounding_error);
 }
@@ -480,9 +480,9 @@ TEST(PolicyActionsTest, on_clamp_overshoot_is_exact) {
 
 // with_methods
 namespace with_methods_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
 // with<clamp>
@@ -713,7 +713,7 @@ TEST(PolicyHandleTest, the_handle_selects_the_rounding_mode) {
 // outlives the `num*num` temporary. Defined at namespace scope so the temporary is
 // truly gone by the time the caller reads the result.
 namespace {
-using small_t = ins::id<"[0..10] 1/10 clamp">;
+using small_t = q::id<"[0..10] 1/10 clamp">;
 auto square(small_t n) { return (n * n).with<round_toward_zero>(); }
 } // namespace
 
@@ -766,16 +766,16 @@ TEST(PolicyHandleTest, the_handle_converts_to_a_value) {
 }
 } // namespace with_methods_tests
 
-// The replaceable failure handler (inside/inside/detail/error.hpp). A
+// The replaceable failure handler (q/id/detail/error.hpp). A
 // failure a program can expect is a value (an expected, an error&, a hook); a
 // store the grids cannot prove does not compile without one. What is left -
 // a precondition such as a cursor stepped past its end - funnels through
-// ins::detail::raise -> the installed handler. By default that
+// q::detail::raise -> the installed handler. By default that
 // prints the message and aborts; set_error_handler swaps in a user handler
 // (a bare-metal reset/log, or here a throw the test can observe).
 namespace error_handler_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 // A custom [[noreturn]] handler that records the code, then escapes via a
@@ -809,7 +809,7 @@ void step_past_the_end() {
 
 // The default handler prints the message and aborts.
 TEST(ErrorHandlerTest, default_handler_prints_and_aborts) {
-    EXPECT_DEATH(step_past_the_end(), "ins: value does not fit its range");
+    EXPECT_DEATH(step_past_the_end(), "libq: value does not fit its range");
 }
 
 // What a program can expect is reported as a value, not to the handler.
@@ -895,8 +895,8 @@ TEST(ErrorHandlerTest, handler_swaps_while_other_threads_raise) {
 //                           grid that holds 0, pow at its pole, queries.
 // These tests cover the expected-lift operators that chain those results.
 namespace error_vocabulary_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 using num_t = id<"[0..100]">;
@@ -978,9 +978,9 @@ TEST(ErrorVocabularyTest, modulo_chains_through_expected) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 template <class T, class U = T>
 constexpr bool proxy_add_ok = requires(T a, U b, error& e) { a.on_error(e) += b; };
@@ -1165,10 +1165,10 @@ TEST(PolicyTest, wrap_fires_for_a_double) {
 }
 
 TEST(PolicyTest, one_shot_policy_applies_to_dyadic_target) {
-    using RealSmall = ins::id<"[0..4] 1/4">;
-    using RealWide  = ins::id<"[-8..8] 1/4">;
-    using namespace ins;
-    using namespace ins::formats;
+    using RealSmall = q::id<"[0..4] 1/4">;
+    using RealWide  = q::id<"[-8..8] 1/4">;
+    using namespace q;
+    using namespace q::formats;
     const RealWide big = RealWide{7.5}, low = RealWide{-1.0};
     EXPECT_EQ(rational{(RealSmall{big, clamp})}, rational{4.0});
     EXPECT_EQ(rational{(RealSmall{low, clamp})}, rational{0.0});
@@ -1210,7 +1210,7 @@ TEST(PolicyTest, policy_handle_zero_divisor_does_not_divide) {
 }
 
 //---------------------------------------------------------------------------
-// inside.hpp — operator+=(insidable) result out of range, checked policy with
+// id.hpp — operator+=(insidable) result out of range, checked policy with
 // no clamp/wrap handler: a channel, which reports.
 //---------------------------------------------------------------------------
 // checked += insidable overflow reports
@@ -1245,7 +1245,7 @@ TEST(PolicyTest, on_error_fires_for_an_out_of_range_double_assignment) {
 }
 
 //---------------------------------------------------------------------------
-// inside/detail/call_policy.hpp — action-decorated operator-=(insidable) on the path that does
+// id/detail/call_policy.hpp — action-decorated operator-=(insidable) on the path that does
 // not fail (existing tests only exercise the failing arm).
 //---------------------------------------------------------------------------
 // on_error compound subtract that does not fail
@@ -1340,8 +1340,8 @@ TEST(PolicyTest, wrap_range_check_fires) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // policy_ref %= by an unsafe zero divisor reports nothing and leaves the value.
 TEST(PoliciesArmTest, policy_ref_remainder_by_an_unsafe_zero) {
@@ -1354,8 +1354,8 @@ TEST(PoliciesArmTest, policy_ref_remainder_by_an_unsafe_zero) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // policy_ref %= by a nonzero divisor stores the remainder.
 TEST(PoliciesArmTest, policy_ref_remainder) {
@@ -1370,8 +1370,8 @@ TEST(PoliciesArmTest, policy_ref_remainder) {
 // The wrap carry is exact for every source: none saturates at int64.
 //---------------------------------------------------------------------------
 namespace wrap_carry_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // The carry of v into a wrap grid, through the hook.

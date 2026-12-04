@@ -1,16 +1,16 @@
 # Constants
 
-`<inside/math/constants.hpp>` gives the common mathematical constants,
+`<q/math/constants.hpp>` gives the common mathematical constants,
 without units, computed while compiling at the precision each use needs.
-`<inside/units/constants.hpp>` gives the physical constants, each a
+`<q/units/constants.hpp>` gives the physical constants, each a
 [quantity](../guide/units.md) of its ISQ kind. Products of physical constants
 are exact.
 
 ```cpp
-#include <inside/math/constants.hpp>
-#include <inside/units/constants.hpp>
-using namespace ins;
-namespace pc = ins::constants;
+#include <q/math/constants.hpp>
+#include <q/units/constants.hpp>
+using namespace q;
+namespace pc = q::constants;
 
 using fine = id<"[0..4] 1/1024">;
 auto x = fine{1.5} * math::pi;                                      // π to fine's resolution
@@ -55,7 +55,7 @@ Two ways avoid approximating π at all: scale a unit with `pi`
 in degrees or turns, which `math::sin` reduces exactly
 ([the math engine](math-engine.md#angles-over-many-turns)).
 
-## Physical constants: `ins::constants::`
+## Physical constants: `q::constants::`
 
 Each constant is the number 1 of a named unit whose magnitude is the
 constant, under the constant's ISQ kind where one fits. Products therefore

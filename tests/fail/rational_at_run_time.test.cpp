@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A rational's arithmetic is compile time only, like a grid number's: at run
 // time an exact value is an inside, whose grid bounds every result.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main(int argc, char**) {
     const detail::rational a{argc, 3};

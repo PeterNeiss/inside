@@ -2,14 +2,14 @@
 // Grids: construction and validation (grid, interval, bounds),
 // the grid operators, and the literals _r, _g and _q.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -28,9 +28,9 @@
 
 // grid
 namespace grid_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // grid structured binding
 TEST(GridTest, grid_structured_binding) {
@@ -397,9 +397,9 @@ TEST(GridTest, bounded_storage_holds_every_value) {
 
 // grid construction (the rejected grids are compile errors: tests/fail)
 namespace grid_construction_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 TEST(GridConstructionTest, well_formed_grids) {
     static_assert(grid{interval{0, 100}, 1_r}.interval() == interval{0, 100} && grid{interval{0, 100}, 1_r}.Notch == 1);
@@ -426,9 +426,9 @@ TEST(GridConstructionTest, bounds_move_open_limits_in) {
 
 // interval
 namespace interval_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // interval structured binding
 TEST(IntervalTest, interval_structured_binding) {
@@ -548,9 +548,9 @@ TEST(IntervalTest, interval_rational_notch) {
 
 // literals
 namespace literals_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // _r literal: integer forms
 TEST(LiteralsTest, r_literal_integer_forms) {
@@ -626,9 +626,9 @@ TEST(LiteralsTest, r_and_ins_agree) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 #define WIDE_LONG_DOUBLE (LDBL_MANT_DIG > DBL_MANT_DIG)
 
@@ -744,8 +744,8 @@ TEST(GridTest, grid_plus_reports_gcd_lcm_overflow) {
 // Every spelling of a grid number takes values past 64 bits: per<D>,
 // _g and _q in every form ("N/D"_q too), the counters and unit_amplitude.
 namespace big_spelling_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 constexpr grid_number two_70 = 1180591620717411303424_g;
 
 TEST(GridTest, spellings_past_64_bits) {

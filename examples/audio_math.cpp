@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Audio corners of ins::math: each result is the correctly rounded point of its output grid,
+// Audio corners of q::math: each result is the correctly rounded point of its output grid,
 // with no <cmath>, the same at compile time and on every platform.
 
 #include <iostream>
 
-#include <inside/math.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto level_kind = kind<"level", isq::dimensionless, {.distinct = true}>;
   // an octave: log₂ of a frequency ratio
   inline constexpr auto oct = unit<"oct", one, {.kind = level_kind}>;
   // full scale: a sample's peak
   inline constexpr auto Pk  = base_unit<"Pk", "peak">;
-} // namespace ins::units
+} // namespace q::units
 
 int main()
 {
-  using namespace ins::si;
+  using namespace q::si;
 
   // 1. An envelope exp(t / τ) for t = −4, −3.75, …, 4 s (a cursor in steps of 1/4),
   // onto 2^-14.

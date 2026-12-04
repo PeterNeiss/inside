@@ -1,6 +1,6 @@
 # Geometric algebra
 
-`<inside/units/geoalg.hpp>` adds the geometric algebra of the units: a
+`<q/units/geoalg.hpp>` adds the geometric algebra of the units: a
 basis vector is a unit of your own, and you state only its square. Sums of
 different blades are multivectors, and the products, involutions, duals and
 inverses of the algebra work on them, with physical units and exact numbers.
@@ -12,7 +12,7 @@ and the variables of [polynomials](polynomials.md).
 ## Basis vectors
 
 ```cpp
-namespace ins::units   // where units of your own live
+namespace q::units   // where units of your own live
 {
   inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;   // e₁ e₁ = 1
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
@@ -41,7 +41,7 @@ is a multivector over e₊ and e₋.
 ## Two other rules: `inner` and `polynomial`
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto R = basis_vector<"R", inner>;        // R·R = 1, R·G = 0
   inline constexpr auto G = basis_vector<"G", inner>;
@@ -173,7 +173,7 @@ a deleted overload that says so.
 
 ## exp
 
-`math::exp(x)` (from `<inside/units/math.hpp>`) takes a multivector,
+`math::exp(x)` (from `<q/units/math.hpp>`) takes a multivector,
 or a quantity of one blade, and gives every part of its output (its
 CoDomain) correctly rounded, each onto its own grid by its own mode. Write
 x = a + y,

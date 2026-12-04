@@ -51,7 +51,7 @@ unchecked native. `p03_check_elision.cpp` shows where `inside`'s compile-time
 range information actually pays: on a chain of operations it emits zero runtime
 checks where the native checked type needs three.
 
-`p04_math_cost.cpp` measures what correct rounding costs: `ins::math`
+`p04_math_cost.cpp` measures what correct rounding costs: `q::math`
 onto the output grid deduced from a 2^-14 input, and onto grids as fine as a
 `double` (2^-40 to 2^-52), against `<cmath>`.
 

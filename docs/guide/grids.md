@@ -41,8 +41,8 @@ Every number in a grid, and every constant in an expression, is exact:
 | `5_q`, `0.1_q`, `"2/3"_q` | the integer 5, the exact decimal 1/10, the ratio 2/3: an inside of one point |
 | `std::cw<V>` | a value the code computes while compiling (`std::cw<N>` in a template), as that point |
 
-The literals `_q` and `_g` are also in `ins::literals`:
-`using namespace ins::literals;` brings only them.
+The literals `_q` and `_g` are also in `q::literals`:
+`using namespace q::literals;` brings only them.
 
 `std::cw<V>` is the standard `std::constant_wrapper`. The operators,
 comparisons, compound assignments and constructors read it as the point V:
@@ -96,8 +96,8 @@ explains the bound.
 
 ## Predefined formats
 
-`<inside/inside/formats.hpp>` names grids that fill a native width, in
-`ins::formats` (`using namespace ins::formats;` brings
+`<q/id/formats.hpp>` names grids that fill a native width, in
+`q::formats` (`using namespace q::formats;` brings
 them in):
 
 | Types | Range, notch | Stored as | Policy |
@@ -110,7 +110,7 @@ them in):
 | `wrap_counter<Max>` | `id<key{grid{0, Max}, wrap}>`: `++` wraps Max → 0 | the smallest that fits | `wrap` |
 
 ```cpp
-using namespace ins::formats;
+using namespace q::formats;
 
 uq8_8 gain{1.5};              // stored as 384
 wrap_counter<255> counter{255};

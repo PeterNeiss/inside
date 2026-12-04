@@ -3,9 +3,9 @@
 // squares, the signs of unit products against an independent bitmask
 // reference, multivectors, and the operations of the algebra.
 
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
 
 #include <gtest/gtest.h>
 
@@ -17,8 +17,8 @@
 #include <string>
 #include <type_traits>
 
-namespace ins::units::geoalg_tests {
-using namespace ins;
+namespace q::units::geoalg_tests {
+using namespace q;
 
 namespace {
 // G(3,0): x, y, z.
@@ -77,7 +77,7 @@ consteval unit_value blade_unit(const std::array<basis_ref, N>& basis, unsigned 
     unit_value u{};
     for (std::size_t k = 0; k < N; ++k)
         if ((mask >> k & 1U) != 0)
-            u = ins::detail::unit_mul(u, basis[k].Unit, 1);
+            u = q::detail::unit_mul(u, basis[k].Unit, 1);
     return u;
 }
 // The reference: e_A e_B = s e_(A xor B), s = (-1)^(pairs a in A, b in B with
@@ -101,7 +101,7 @@ consteval int reference_sign(unsigned a, unsigned b, const std::array<basis_ref,
 template <std::size_t N>
 consteval bool products_match(const std::array<basis_ref, N>& basis, unsigned a) {
     for (unsigned b = 0; b < (1U << N); ++b) {
-        const unit_value u = ins::detail::unit_mul(blade_unit(basis, a), blade_unit(basis, b), 1);
+        const unit_value u = q::detail::unit_mul(blade_unit(basis, a), blade_unit(basis, b), 1);
         if (magnitude_of(u) != magnitude{grid_number{reference_sign(a, b, basis)}})
             return false;
         if (reference_sign(a, b, basis) != 0 && !(dimension_of(u) == dimension_of(blade_unit(basis, a ^ b))))
@@ -419,4 +419,4 @@ TEST(GeoalgTest, text) {
     os << z1 << ' ' << multivector<>{};
     EXPECT_EQ(os.str(), "3 - 4 xy 0");
 }
-} // namespace ins::units::geoalg_tests
+} // namespace q::units::geoalg_tests

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: a conversion rescales the grid and keeps the raw; a mixed-unit sum is exact.
-#include <inside/units.hpp>
+#include <q/units.hpp>
 
 #include <type_traits>
 
-using namespace ins;
+using namespace q;
 
 template <class A, class B>
 concept addable = requires(A a, B b) { a + b; };

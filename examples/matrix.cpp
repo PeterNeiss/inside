@@ -9,13 +9,13 @@
 #include <iostream>
 #include <numbers>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/units.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/units.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 using q1_14        = id<"[-2..2] 1/16384 round_half_away">;
 using degrees      = id<"[0..360] [deg]">;

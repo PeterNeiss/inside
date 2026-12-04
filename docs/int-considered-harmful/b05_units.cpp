@@ -6,10 +6,10 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 using money   = inside<{{0, 1'000'000}, per<100>}, round_half_away>;
 using dollars = inside<{0, 1000}>;   // whole dollars only

@@ -12,18 +12,18 @@
 //   ./bench <file.md>           # write tables to <file.md> (docs/performance.md)
 //   ./bench <file.md> <file.json>  # additionally dump raw JSON per group
 //
-// The `inside.perf_report` CMake target (INSIDE_BUILD_TOOLS=ON) regenerates docs/performance.md with it.
+// The `libq.perf_report` CMake target (LIBQ_BUILD_TOOLS=ON) regenerates docs/performance.md with it.
 // Unlike its ctrack predecessor this needs no print-and-clear memory
 // workaround: nanobench aggregates per epoch (constant memory).
 //---------------------------------------------------------------------------
 #define ANKERL_NANOBENCH_IMPLEMENT
 #include <nanobench.h>
 
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/math.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -35,8 +35,8 @@
 #include <stdexcept>
 #include <vector>
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 using ankerl::nanobench::Bench;
 using ankerl::nanobench::doNotOptimizeAway;
 
@@ -210,7 +210,7 @@ static void bench_scalar_u8() {
     mul.run("inside mul<u200>", [&] {
         ++i;
         u200 a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway(ins::mul<u200>(a, b).raw());
+        doNotOptimizeAway(q::mul<u200>(a, b).raw());
     });
     finish(mul);
 
@@ -402,7 +402,7 @@ static void bench_accumulate() {
             sum.on_error(g_checked_ec) += v; // a checked += names its channel
         doNotOptimizeAway(sum.raw());
     });
-    bench.run("ins::sum<checked> (bulk check)", [&] { doNotOptimizeAway(ins::sum<u200k_checked>(bvc)->raw()); });
+    bench.run("q::sum<checked> (bulk check)", [&] { doNotOptimizeAway(q::sum<u200k_checked>(bvc)->raw()); });
     bench.run("std::accumulate native",
               [&] { doNotOptimizeAway(std::accumulate(nv.begin(), nv.end(), std::uint32_t{0})); });
     bench.run("std::accumulate inside",
@@ -587,7 +587,7 @@ static void bench_fixed_point() {
     mul.run("inside mul<Q8.8>(a, b, round_half_away)", [&] {
         ++i;
         fp a(min.a[i & kMask]), b(min.b[i & kMask]);
-        doNotOptimizeAway(ins::mul<id<key{grid{{0, 255}, 1.0 / 256}, round_half_away}>>(a, b)->raw());
+        doNotOptimizeAway(q::mul<id<key{grid{{0, 255}, 1.0 / 256}, round_half_away}>>(a, b)->raw());
     });
     finish(mul);
 
@@ -870,7 +870,7 @@ static void bench_store_convert() {
         int bx = din.b[(i + 3) & kMask], by = din.a[(i + 5) & kMask];
         doNotOptimizeAway(ax * bx + ay * by);
     });
-    dg.run("ins::dot", [&] {
+    dg.run("q::dot", [&] {
         using c100 = id<"[-100..100] unsafe">;
         ++i;
         c100 ax(din.a[i & kMask]), ay(din.b[i & kMask]);
@@ -984,15 +984,15 @@ static void bench_helpers() {
         ++i;
         doNotOptimizeAway(std::min(in.a[i & kMask], in.b[i & kMask]));
     });
-    mn.run("ins::min", [&] {
+    mn.run("q::min", [&] {
         ++i;
         c100 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway(ins::min(a, b).raw());
+        doNotOptimizeAway(q::min(a, b).raw());
     });
-    mn.run("ins::max", [&] {
+    mn.run("q::max", [&] {
         ++i;
         c100 a(in.a[i & kMask]), b(in.b[i & kMask]);
-        doNotOptimizeAway(ins::max(a, b).raw());
+        doNotOptimizeAway(q::max(a, b).raw());
     });
     finish(mn);
 
@@ -1009,10 +1009,10 @@ static void bench_helpers() {
         int a = pin.a[i & kMask] * 10, b = static_cast<int>((i * 13 + 5) % 1001);
         doNotOptimizeAway(std::min(a, b));
     });
-    mm.run("ins::min(narrow, tenths)", [&] {
+    mm.run("q::min(narrow, tenths)", [&] {
         ++i;
         narrow a(pin.a[i & kMask]);
-        doNotOptimizeAway(ins::min(a, tv[i & kMask]).raw());
+        doNotOptimizeAway(q::min(a, tv[i & kMask]).raw());
     });
     finish(mm);
 
@@ -1022,10 +1022,10 @@ static void bench_helpers() {
         ++i;
         doNotOptimizeAway((uin.a[i & kMask] + uin.b[i & kMask]) / 2);
     });
-    mp.run("ins::midpoint", [&] {
+    mp.run("q::midpoint", [&] {
         ++i;
         u200 a(uin.a[i & kMask]), b(uin.b[i & kMask]);
-        doNotOptimizeAway(ins::midpoint(a, b).raw());
+        doNotOptimizeAway(q::midpoint(a, b).raw());
     });
     finish(mp);
 
@@ -1039,11 +1039,11 @@ static void bench_helpers() {
         std::int32_t t = static_cast<std::int32_t>(i & 255);
         doNotOptimizeAway(a + (((b - a) * t) >> 8));
     });
-    lp.run("ins::lerp", [&] {
+    lp.run("q::lerp", [&] {
         ++i;
         fp88 a(uin.a[i & kMask]), b(uin.b[i & kMask]);
         t256 t = t256::from_raw(static_cast<t256::raw_type>(i & 255), unsafe);
-        doNotOptimizeAway(ins::lerp(a, b, t).raw());
+        doNotOptimizeAway(q::lerp(a, b, t).raw());
     });
     finish(lp);
 
@@ -1054,7 +1054,7 @@ static void bench_helpers() {
         int bx = in.b[(i + 3) & kMask], by = in.a[(i + 5) & kMask];
         doNotOptimizeAway(ax * by - ay * bx);
     });
-    cg.run("ins::cross", [&] {
+    cg.run("q::cross", [&] {
         ++i;
         c100 ax(in.a[i & kMask]), ay(in.b[i & kMask]);
         c100 bx(in.b[(i + 3) & kMask]), by(in.a[(i + 5) & kMask]);
@@ -1067,7 +1067,7 @@ static void bench_helpers() {
         ++i;
         doNotOptimizeAway(in.a[i & kMask] + in.b[i & kMask] + in.a[(i + 3) & kMask] + in.b[(i + 5) & kMask]);
     });
-    aa.run("ins::add_all", [&] {
+    aa.run("q::add_all", [&] {
         ++i;
         c100 a(in.a[i & kMask]), b(in.b[i & kMask]);
         c100 c(in.a[(i + 3) & kMask]), d(in.b[(i + 5) & kMask]);
@@ -1082,7 +1082,7 @@ static void bench_helpers() {
         ++i;
         doNotOptimizeAway(min_in.a[i & kMask] * min_in.b[i & kMask] * min_in.a[(i + 3) & kMask]);
     });
-    ma.run("ins::mul_all", [&] {
+    ma.run("q::mul_all", [&] {
         ++i;
         c15 a(min_in.a[i & kMask]), b(min_in.b[i & kMask]), c(min_in.a[(i + 3) & kMask]);
         doNotOptimizeAway(mul_all(a, b, c).raw());
@@ -1262,7 +1262,7 @@ static void bench_rational() {
     });
     ra.run("rational", [&] {
         ++i;
-        doNotOptimizeAway(ins::detail::try_add(qa[i & kMask], qb[i & kMask])->Num);
+        doNotOptimizeAway(q::detail::try_add(qa[i & kMask], qb[i & kMask])->Num);
     });
     finish(ra);
 
@@ -1273,7 +1273,7 @@ static void bench_rational() {
     });
     rm.run("rational", [&] {
         ++i;
-        doNotOptimizeAway(ins::detail::try_mul(qa[i & kMask], qb[i & kMask])->Num);
+        doNotOptimizeAway(q::detail::try_mul(qa[i & kMask], qb[i & kMask])->Num);
     });
     finish(rm);
 
@@ -1414,52 +1414,52 @@ static void bench_cmath() {
     constexpr std::size_t J = M - 1;
 
     // std double first (native baseline), inside second.
-#define INSIDE_CMATH_GROUP(title, std_expr, ins_expr) \
-    {                                                 \
-        auto bench = group(title, 50'000);            \
-        bench.run("std double", [&] {                 \
-            ++i;                                      \
-            doNotOptimizeAway(std_expr);              \
-        });                                           \
-        bench.run("ins::math inside", [&] {           \
-            ++i;                                      \
-            doNotOptimizeAway(ins_expr);              \
-        });                                           \
-        finish(bench);                                \
+#define LIBQ_CMATH_GROUP(title, std_expr, ins_expr) \
+    {                                               \
+        auto bench = group(title, 50'000);          \
+        bench.run("std double", [&] {               \
+            ++i;                                    \
+            doNotOptimizeAway(std_expr);            \
+        });                                         \
+        bench.run("q::math inside", [&] {           \
+            ++i;                                    \
+            doNotOptimizeAway(ins_expr);            \
+        });                                         \
+        finish(bench);                              \
     }
 
-    INSIDE_CMATH_GROUP("math: abs", std::abs(d_qs[i & J]), ins::math::abs(v_alg[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: floor", std::floor(d_qs[i & J]), ins::math::floor(v_alg[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: round", std::round(d_qs[i & J]), ins::math::round(v_alg[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: sqrt", std::sqrt(d_q[i & J]), ins::math::sqrt(v_sqrt[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: exp2", std::exp2(d_qs[i & J]), ins::math::exp2(v_exp2[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: log2", std::log2(fp_log2[i & J]), ins::math::log2(v_log2[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: exp", std::exp(d_qs[i & J]), ins::math::exp(v_exp[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: log", std::log(fp_log[i & J]), ins::math::log(v_log[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: pow10", std::pow(10.0, d_qs[i & J]), ins::math::pow_base<10>(v_pow[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: sin", std::sin(d_qs[i & J]), ins::math::sin(v_ang[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: cos", std::cos(d_qs[i & J]), ins::math::cos(v_ang[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: tan", std::tan(fp_tan[i & J]), ins::math::tan(v_tan[i & J]))
-    INSIDE_CMATH_GROUP(
-        "math: atan2", std::atan2(d_aty[i & J], d_atx[i & J]), ins::math::atan2(v_aty[i & J], v_atx[i & J]).raw())
-    INSIDE_CMATH_GROUP(
-        "math: fmod", std::fmod(d_qs[i & J], d_fmy[i & J]), ins::math::fmod(v_fmx[i & J], v_fmy[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: asin", std::asin(d_aty[i & J]), ins::math::asin(v_aty[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: tanh", std::tanh(d_qs[i & J]), ins::math::tanh(v_exp[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: cbrt", std::cbrt(d_qs[i & J]), ins::math::cbrt(v_alg[i & J]).raw())
-    INSIDE_CMATH_GROUP(
-        "math: hypot", std::hypot(d_qs[i & J], d_q[i & J]), ins::math::hypot(v_alg[i & J], v_alg2[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: ceil", std::ceil(d_qs[i & J]), ins::math::ceil(v_alg[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: atan", std::atan(d_aty[i & J]), ins::math::atan(v_aty[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: acos", std::acos(d_aty[i & J]), ins::math::acos(v_aty[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: sinh", std::sinh(d_qs[i & J]), ins::math::sinh(v_exp[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: log10", std::log10(fp_log[i & J]), ins::math::log10(v_log[i & J]).raw())
-    INSIDE_CMATH_GROUP(
-        "math: pown<3>", d_qs[i & J] * d_qs[i & J] * d_qs[i & J], ins::math::pown<3>(v_alg[i & J]).raw())
-    INSIDE_CMATH_GROUP("math: pow (expected)",
+    LIBQ_CMATH_GROUP("math: abs", std::abs(d_qs[i & J]), q::math::abs(v_alg[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: floor", std::floor(d_qs[i & J]), q::math::floor(v_alg[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: round", std::round(d_qs[i & J]), q::math::round(v_alg[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: sqrt", std::sqrt(d_q[i & J]), q::math::sqrt(v_sqrt[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: exp2", std::exp2(d_qs[i & J]), q::math::exp2(v_exp2[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: log2", std::log2(fp_log2[i & J]), q::math::log2(v_log2[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: exp", std::exp(d_qs[i & J]), q::math::exp(v_exp[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: log", std::log(fp_log[i & J]), q::math::log(v_log[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: pow10", std::pow(10.0, d_qs[i & J]), q::math::pow_base<10>(v_pow[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: sin", std::sin(d_qs[i & J]), q::math::sin(v_ang[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: cos", std::cos(d_qs[i & J]), q::math::cos(v_ang[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: tan", std::tan(fp_tan[i & J]), q::math::tan(v_tan[i & J]))
+    LIBQ_CMATH_GROUP(
+        "math: atan2", std::atan2(d_aty[i & J], d_atx[i & J]), q::math::atan2(v_aty[i & J], v_atx[i & J]).raw())
+    LIBQ_CMATH_GROUP(
+        "math: fmod", std::fmod(d_qs[i & J], d_fmy[i & J]), q::math::fmod(v_fmx[i & J], v_fmy[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: asin", std::asin(d_aty[i & J]), q::math::asin(v_aty[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: tanh", std::tanh(d_qs[i & J]), q::math::tanh(v_exp[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: cbrt", std::cbrt(d_qs[i & J]), q::math::cbrt(v_alg[i & J]).raw())
+    LIBQ_CMATH_GROUP(
+        "math: hypot", std::hypot(d_qs[i & J], d_q[i & J]), q::math::hypot(v_alg[i & J], v_alg2[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: ceil", std::ceil(d_qs[i & J]), q::math::ceil(v_alg[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: atan", std::atan(d_aty[i & J]), q::math::atan(v_aty[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: acos", std::acos(d_aty[i & J]), q::math::acos(v_aty[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: sinh", std::sinh(d_qs[i & J]), q::math::sinh(v_exp[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: log10", std::log10(fp_log[i & J]), q::math::log10(v_log[i & J]).raw())
+    LIBQ_CMATH_GROUP(
+        "math: pown<3>", d_qs[i & J] * d_qs[i & J] * d_qs[i & J], q::math::pown<3>(v_alg[i & J]).raw())
+    LIBQ_CMATH_GROUP("math: pow (expected)",
                        std::pow(d_powb[i & J], d_powe[i & J]),
-                       ins::math::pow(v_powb[i & J], v_powe[i & J]).raw())
-#undef INSIDE_CMATH_GROUP
+                       q::math::pow(v_powb[i & J], v_powe[i & J]).raw())
+#undef LIBQ_CMATH_GROUP
 }
 
 //---------------------------------------------------------------------------
@@ -1469,17 +1469,17 @@ static void bench_cmath() {
 // rounded onto a 2^-20 grid (the double tier) and a 2^-52 grid (the dd
 // tier).
 //---------------------------------------------------------------------------
-namespace ins::units::ga { // (in ins::units, where a unit's text finds them)
-inline constexpr auto e1 = ins::basis_vector<"e₁", ins::geometric<+1>, {.ascii = "e1"}>;
-inline constexpr auto e2 = ins::basis_vector<"e₂", ins::geometric<+1>, {.ascii = "e2"}>;
-inline constexpr auto e3 = ins::basis_vector<"e₃", ins::geometric<+1>, {.ascii = "e3"}>;
-inline constexpr auto i  = ins::unit<"i", e1 * e2>;
-inline constexpr auto j  = ins::unit<"j", e3 * e1>;
-inline constexpr auto k  = ins::unit<"k", e2 * e3>;
-} // namespace ins::units::ga
+namespace q::units::ga { // (in q::units, where a unit's text finds them)
+inline constexpr auto e1 = q::basis_vector<"e₁", q::geometric<+1>, {.ascii = "e1"}>;
+inline constexpr auto e2 = q::basis_vector<"e₂", q::geometric<+1>, {.ascii = "e2"}>;
+inline constexpr auto e3 = q::basis_vector<"e₃", q::geometric<+1>, {.ascii = "e3"}>;
+inline constexpr auto i  = q::unit<"i", e1 * e2>;
+inline constexpr auto j  = q::unit<"j", e3 * e1>;
+inline constexpr auto k  = q::unit<"k", e2 * e3>;
+} // namespace q::units::ga
 
 static void bench_geoalg() {
-    using ins::multivector;
+    using q::multivector;
     using in_t  = id<"[-4..4] 1/16384 round_half_away">;
     using o20_t = id<"[-64..64] 1/1048576 round_half_away">;
     using o52_t = id<key{grid{{-64, 64}, per<(std::int64_t{1} << 52)>}, round_half_away}>;
@@ -1514,28 +1514,28 @@ static void bench_geoalg() {
     };
     std::size_t           i = 0;
     constexpr std::size_t J = M - 1;
-#define INSIDE_GA_GROUP(title, std_expr, ins_expr) \
-    {                                              \
-        auto bench = group(title, 50'000);         \
-        bench.run("std double", [&] {              \
-            ++i;                                   \
-            doNotOptimizeAway(std_expr);           \
-        });                                        \
-        bench.run("ins::math inside", [&] {        \
-            ++i;                                   \
-            doNotOptimizeAway(ins_expr);           \
-        });                                        \
-        finish(bench);                             \
+#define LIBQ_GA_GROUP(title, std_expr, ins_expr) \
+    {                                            \
+        auto bench = group(title, 50'000);       \
+        bench.run("std double", [&] {            \
+            ++i;                                 \
+            doNotOptimizeAway(std_expr);         \
+        });                                      \
+        bench.run("q::math inside", [&] {        \
+            ++i;                                 \
+            doNotOptimizeAway(ins_expr);         \
+        });                                      \
+        finish(bench);                           \
     }
-    INSIDE_GA_GROUP(
-        "math: exp of a complex number (onto 2^-20)", std::exp(d_c[i & J]), (ins::math::exp<c20>(v_c[i & J])))
-    INSIDE_GA_GROUP(
-        "math: exp of a complex number (onto 2^-52)", std::exp(d_c[i & J]), (ins::math::exp<c52>(v_c[i & J])))
-    INSIDE_GA_GROUP(
-        "math: exp of a bivector, a rotor (onto 2^-20)", native_rotor(d_b[i & J]), (ins::math::exp<r20>(v_b[i & J])))
-    INSIDE_GA_GROUP(
-        "math: exp of a bivector, a rotor (onto 2^-52)", native_rotor(d_b[i & J]), (ins::math::exp<r52>(v_b[i & J])))
-#undef INSIDE_GA_GROUP
+    LIBQ_GA_GROUP(
+        "math: exp of a complex number (onto 2^-20)", std::exp(d_c[i & J]), (q::math::exp<c20>(v_c[i & J])))
+    LIBQ_GA_GROUP(
+        "math: exp of a complex number (onto 2^-52)", std::exp(d_c[i & J]), (q::math::exp<c52>(v_c[i & J])))
+    LIBQ_GA_GROUP(
+        "math: exp of a bivector, a rotor (onto 2^-20)", native_rotor(d_b[i & J]), (q::math::exp<r20>(v_b[i & J])))
+    LIBQ_GA_GROUP(
+        "math: exp of a bivector, a rotor (onto 2^-52)", native_rotor(d_b[i & J]), (q::math::exp<r52>(v_b[i & J])))
+#undef LIBQ_GA_GROUP
 }
 
 //---------------------------------------------------------------------------
@@ -1687,11 +1687,11 @@ int main(int argc, char** argv) {
 
     if (argc > 1)
         *g_out << "# Performance\n\n"
-                  "Generated by `inside.bench` (tests/bench.test.cpp, ankerl::nanobench) — do not "
+                  "Generated by `libq.bench` (tests/bench.test.cpp, ankerl::nanobench) — do not "
                   "edit\n"
-                  "by hand. Regenerate with `cmake --build <build-dir> --target inside.perf_report`\n"
-                  "(Release, `-O3 -DNDEBUG`, GCC 16, `-std=gnu++26 -freflection`, `-mfma` (INSIDE_FMA), no\n"
-                  "`-march`; one run pinned to a single core with `taskset` (INSIDE_BENCH_CPU) on the\n"
+                  "by hand. Regenerate with `cmake --build <build-dir> --target libq.perf_report`\n"
+                  "(Release, `-O3 -DNDEBUG`, GCC 16, `-std=gnu++26 -freflection`, `-mfma` (LIBQ_FMA), no\n"
+                  "`-march`; one run pinned to a single core with `taskset` (LIBQ_BENCH_CPU) on the\n"
                   "maintainer's machine, `powersave` governor with turbo. Between runs, nine rows in ten keep\n"
                   "their ns/op within about 10%, a few sub-ns rows move by up to 2.5×, and instruction counts\n"
                   "stay within 2%).\n\n"
@@ -1709,7 +1709,7 @@ int main(int argc, char** argv) {
                   "compound assign adds to the raw when it is a whole number of notches,\n"
                   "else takes the same exact branch; a checked type's element-wise loops\n"
                   "report each element's store into an error (`x.on_error(ec) += v`) —\n"
-                  "prefer `ins::sum`'s bulk check, which validates the total instead.\n\n";
+                  "prefer `q::sum`'s bulk check, which validates the total instead.\n\n";
 
     bench_scalar_u8();
     bench_compound();

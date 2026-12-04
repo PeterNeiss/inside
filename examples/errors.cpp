@@ -5,13 +5,13 @@
 
 #include <iostream>
 
-#include <inside/inside/formats.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 // An int read at run time, as from input.
 int read(int v)
@@ -36,7 +36,7 @@ int main()
   std::cout << "in-range: " << *ok << "\n";
 
   // 2. Per-store overrides on a default-checked inside: an error&, a hook with an alternative value, clamp.
-  ins::error ec{};
+  q::error ec{};
   percentage z{50, percent};
   z.on_error(ec) = n_percent;
   std::cout << "policy ec:" << (ec != error{} ? error_message(ec) : "no error") << " (z=" << z << ")" << "\n";

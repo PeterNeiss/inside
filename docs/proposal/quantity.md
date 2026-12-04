@@ -18,7 +18,7 @@ We propose `std::units::quantity<reference, inside>`: physical quantities whose
 number is always an `inside`, the bounded number with an exact rational step
 proposed in the companion paper [*`inside`: numbers whose range and step size
 are part of the
-type*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/inside.md)
+type*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/inside.md)
 (*the number paper* below). The model is that of mp-units, proposed as
 [@P3045R10]{.title}:
 dimensions, units with exact magnitudes, the ISQ tree of quantity kinds, and
@@ -31,11 +31,11 @@ common unit, exactly, and cannot overflow. A conversion with a factor of π
 (degree to radian) has no exact rescale; it is ill-formed until it is rounded
 once onto a declared grid, which the third companion paper, [*Correctly
 rounded math for `inside` and
-quantities*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/math.md),
+quantities*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/math.md),
 provides.
 
 This paper depends on the number paper. The reference implementation is
-[inside v0.10.0](https://github.com/PeterNeiss/inside/tree/v0.10.0).
+[inside v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0).
 
 # Motivation
 
@@ -63,7 +63,7 @@ arithmetic.
 
 # A tour
 
-The listings use the reference implementation's namespace `ins`, which
+The listings use the reference implementation's namespace `q`, which
 holds the number and the quantities (this paper's `std::units`). Each one is
 a region of a program that compiles and checks its own results.
 
@@ -115,7 +115,7 @@ static_assert(!addable<decltype(room), decltype(room)>);           // points do 
 
 <!-- listing: own -->
 ```cpp
-namespace ins::units // units of your own live here, where a quantity's text reads them
+namespace q::units // units of your own live here, where a quantity's text reads them
 {
   inline constexpr auto euro = base_unit<"EUR", "currency">;
   inline constexpr auto cent = unit<"ct", 0.01_q * euro>;
@@ -230,7 +230,7 @@ value. An entry is identified by its content, not by its address.
 A program defines its own units, kinds, origins and base dimensions
 (currency, information, pixels), each in one declaration whose name is a
 template argument: `unit<"ftm", 1.8288_q * si::metre>`. A unit is defined by
-the quantity it equals. They are declared in `namespace ins::units`, where the
+the quantity it equals. They are declared in `namespace q::units`, where the
 catalog is and where a quantity's text names its unit, kind and origin.
 From then on they behave like the catalog's: prefixes
 apply to a named unit, a kind under length is a length, and money never adds

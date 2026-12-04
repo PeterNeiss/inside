@@ -2,18 +2,18 @@
 // Quantities spelled as text: id<"[0..100] [km/h]">, the unit read by its symbol among the units visible where the
 // type is named, the canonical text of the unit, the types the operators give, and "42 [1..100) [km/h]"_q.
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/constants.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/constants.hpp>
+#include <q/units/io.hpp>
 
 #include <gtest/gtest.h>
 
 #include <string_view>
 #include <type_traits>
 
-namespace ins::units::id_quantity_tests {
-using namespace ins;
+namespace q::units::id_quantity_tests {
+using namespace q;
 
 inline constexpr auto cts = base_unit<"cts", "count">;
 constexpr auto        km  = si::kilo(si::metre);
@@ -196,4 +196,4 @@ TEST(IdQuantityTest, a_literal_with_a_unit) {
     static_assert("7 [0..4095] [cts]"_q == 7_q * cts);
     EXPECT_EQ(to_string("42 [1..100) [km/h]"_q), "42 km/h");
 }
-} // namespace ins::units::id_quantity_tests
+} // namespace q::units::id_quantity_tests

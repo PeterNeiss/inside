@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour 1: the range is part of the type, and arithmetic widens it.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <type_traits>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

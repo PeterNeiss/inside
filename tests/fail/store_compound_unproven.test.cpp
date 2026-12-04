@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A compound assignment the grids cannot prove names its channel: x + 1 may
 // pass 100, so `x += 1_q` on a checked id<"[0..100]"> does not compile.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     id<"[0..100]"> x{50};

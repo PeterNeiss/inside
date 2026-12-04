@@ -4,18 +4,18 @@ An inside type can be written as one string, its interval, step and policy,
 and a quantity's type adds its unit:
 
 ```cpp
-using digit    = ins::id<"[0..9]">;
-using quarters = ins::id<"[0..10) 1/4">;              // 0, 1/4, …, 39/4
-using heading  = ins::id<"[0..360) wrap">;            // 0 … 359, modular
-using ratio    = ins::id<"[0..1] 1/1000 clamp|round_half_away">;
-using speed    = ins::id<"[0..300] [km/h] clamp">;      // a quantity
+using digit    = q::id<"[0..9]">;
+using quarters = q::id<"[0..10) 1/4">;              // 0, 1/4, …, 39/4
+using heading  = q::id<"[0..360) wrap">;            // 0 … 359, modular
+using ratio    = q::id<"[0..1] 1/1000 clamp|round_half_away">;
+using speed    = q::id<"[0..300] [km/h] clamp">;      // a quantity
 ```
 
-The type prints as it is written, `ins::id<ins::key{"[0..10) 1/4"}>`, and so
+The type prints as it is written, `q::id<q::key{"[0..10) 1/4"}>`, and so
 do the results of the operators:
 
 ```cpp
-static_assert(std::is_same_v<decltype(digit{} + digit{}), ins::id<"[0..18]">>);
+static_assert(std::is_same_v<decltype(digit{} + digit{}), q::id<"[0..18]">>);
 ```
 
 A string names the same type as the grid and policy written as values:
@@ -50,14 +50,14 @@ text for it, the *canonical* text, which diagnostics print:
 - a number past 64 bits in hexadecimal, as m·2^e where shorter: `0x1p70`.
 
 ```cpp
-static_assert(std::is_same_v<ins::id<"(0..10)">, ins::id<"[1..9]">>);
-static_assert(std::is_same_v<ins::id<"[0..360) wrap">, ins::id<"[0..359] wrap">>);
+static_assert(std::is_same_v<q::id<"(0..10)">, q::id<"[1..9]">>);
+static_assert(std::is_same_v<q::id<"[0..360) wrap">, q::id<"[0..359] wrap">>);
 ```
 
 A text that spells no grid fails where it stops:
 
 ```text
-error: static assertion failed: inside: id<"[0..10] 3">: expected a step that divides upper - lower at 8 ("[0..10] " read)
+error: static assertion failed: libq: id<"[0..10] 3">: expected a step that divides upper - lower at 8 ("[0..10] " read)
 ```
 
 A type's text has room for 2048 characters; a grid whose numbers need more
@@ -69,9 +69,9 @@ A unit in brackets, after the step, makes the type a quantity:
 `id<"[0..300] [km/h]">` is `id<quantity_key<si::kilo(si::metre) / si::hour, id<"[0..300]">>>`,
 the same type. The unit is read as a quantity's text reads one, by symbols
 with powers (`km/h`, `kg*m^2/s^2`, `µs`, `[1/381 ft]` for a scaled unit),
-among the unit tags in `ins::units`: the catalog's and your own
+among the unit tags in `q::units`: the catalog's and your own
 (`base_unit<"cts", "count">`, `defined_by<cent_def>`, `unit<"ftm", …>`),
-declared in `namespace ins::units` or a namespace in it.
+declared in `namespace q::units` or a namespace in it.
 The canonical text is ASCII (`us`, not `µs`).
 
 A symbol is a whole one: a unit's own, or a prefixed unit's that a tag names.
@@ -80,7 +80,7 @@ The catalog names the prefixed units in wide use (`km`, `mm`, `ms`, `us`,
 (`rd` is no ronto-day). A prefixed unit of your own is a tag of your own:
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto fathom     = unit<"ftm", 1.8288_q * si::metre>;
   inline constexpr auto kilofathom = si::kilo(fathom);   // [kftm]
@@ -90,9 +90,9 @@ namespace ins::units
 Results read the same way:
 
 ```cpp
-using metres = ins::id<"[1..9] [m]">;
-static_assert(std::is_same_v<decltype(metres{} + metres{}), ins::id<"[2..18] [m]">>);
-static_assert(std::is_same_v<decltype(ins::id<"[0..1] [km]">{} + metres{}), ins::id<"[1..1009] [m]">>);
+using metres = q::id<"[1..9] [m]">;
+static_assert(std::is_same_v<decltype(metres{} + metres{}), q::id<"[2..18] [m]">>);
+static_assert(std::is_same_v<decltype(q::id<"[0..1] [km]">{} + metres{}), q::id<"[1..1009] [m]">>);
 ```
 
 A kind that is not the unit's own follows the unit, in braces:
@@ -109,8 +109,8 @@ A product or quotient of quantities remembers the kinds it is made of, so that
 they come back when the units cancel, and its text says so:
 
 ```cpp
-static_assert(std::is_same_v<decltype(metres{} * ins::id<"[1..9] [s]">{}),
-                             ins::id<"[1..81] [m*s]{any duration*length}">>);
+static_assert(std::is_same_v<decltype(metres{} * q::id<"[1..9] [s]">{}),
+                             q::id<"[1..81] [m*s]{any duration*length}">>);
 ```
 
 Kind names are identifiers (letters, digits and `_`), as a key spells them.
@@ -119,9 +119,9 @@ A point, a quantity counted from an origin, names its origin after the unit,
 `@0` for the implicit zero of the dimension:
 
 ```cpp
-using celsius = ins::id<"[-40..125] 1/10 [deg_C] @ice_point">;   // id<point_key<si::degree_Celsius, si::ice_point, …>>
-static_assert(std::is_same_v<decltype(ins::point<ins::si::metre>(ins::id<"[0..9]">{3})),
-                             ins::id<"[0..9] [m] @0">>);
+using celsius = q::id<"[-40..125] 1/10 [deg_C] @ice_point">;   // id<point_key<si::degree_Celsius, si::ice_point, …>>
+static_assert(std::is_same_v<decltype(q::point<q::si::metre>(q::id<"[0..9]">{3})),
+                             q::id<"[0..9] [m] @0">>);
 constexpr auto t{"21.5 [-40..125] 1/10 [deg_C] @ice_point"_q};  // 21.5 ℃
 ```
 
@@ -131,10 +131,10 @@ of temperatures. Origin names are identifiers, as kind names are.
 ### Which unit a symbol names
 
 A symbol is looked up in the catalog first, every table of it (the constants'
-too, where `<inside/units/constants.hpp>` is included): a symbol the catalog
+too, where `<q/units/constants.hpp>` is included): a symbol the catalog
 reads (`km`, `Pa`, `ms`, `R`) names the catalog's unit, wherever the type is
 first named. Only a symbol the catalog does not read is looked up among the
-other units in `ins::units`, where it is first read; a unit declared anywhere
+other units in `q::units`, where it is first read; a unit declared anywhere
 else is not read by a text.
 
 A unit is read by its ASCII symbol, and by its symbol where that is not ASCII
@@ -185,8 +185,8 @@ constexpr auto p{"42 [km/h]"_q};                    // the point 42 km/h, id<"[4
 An inside type is `id<K>` for a `key K`, so a function deduces the key:
 
 ```cpp
-template <ins::key K>
-auto square(ins::id<K> x) { return x * x; }
+template <q::key K>
+auto square(q::id<K> x) { return x * x; }
 ```
 
 `grid_of<T>` and `policy_of<T>` give the grid and the policy as values.
@@ -195,7 +195,7 @@ Every quantity is an `id` too, so a function over quantities takes one and
 reads its reference and number type:
 
 ```cpp
-template <ins::quantity_like Q>
+template <q::quantity_like Q>
 auto twice(const Q& q) { return q + q; }   // Q::reference, Q::rep
 ```
 
@@ -214,9 +214,9 @@ computation, names its key from them:
 
 ```cpp
 template <auto N>
-using counter = ins::id<ins::key{ins::grid{0, N}, ins::clamp}>;
+using counter = q::id<q::key{q::grid{0, N}, q::clamp}>;
 template <class Rep>
-using metres  = ins::id<ins::quantity_key<ins::si::metre, Rep>>;
+using metres  = q::id<q::quantity_key<q::si::metre, Rep>>;
 ```
 
 Each is the type the text names: `id<key{grid{0, 9}, clamp}>` is

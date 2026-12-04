@@ -41,10 +41,10 @@ fail() { echo "CODEGEN GUARD FAILED: $1"; echo "----- disassembly -----"; echo "
 # range check's error report, detail::raise: checked policies (the default)
 # need it on their failure branch, which GCC moves to .text.unlikely and
 # Clang keeps at the end of the function.
-# Calls in a function body other than to ins::detail::raise.
+# Calls in a function body other than to q::detail::raise.
 calls_besides_raise() {
   printf '%s\n' "$1" | awk '
-    pending { if ($0 !~ /ins::detail::raise\(/) print call; pending = 0 }
+    pending { if ($0 !~ /q::detail::raise\(/) print call; pending = 0 }
     /[[:space:]]call[a-z]*[[:space:]]/ { call = $0; pending = 1 }
     END { if (pending) print call }'
 }

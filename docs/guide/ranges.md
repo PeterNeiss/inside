@@ -77,7 +77,7 @@ which checks the total once, rather than `std::accumulate` into a wider type.
 
 For arrays of more than one dimension, `std::mdspan` holds insides too, and
 takes insides as [indices](conversions.md#indices);
-[`<inside/inside/mdspan.hpp>`](../advanced/mdspan.md) adds extents
+[`<q/id/mdspan.hpp>`](../advanced/mdspan.md) adds extents
 from index types, views of raw buffers, and exact sums and
 matrix products.
 
@@ -114,7 +114,7 @@ static_assert(std::numeric_limits<id<"[0..100]">>::max() == 100);
 
 ## Random values: `uniform<T>(rng)`
 
-`<inside/inside/random.hpp>` adds `uniform<T>(rng)`, which draws one
+`<q/id/random.hpp>` adds `uniform<T>(rng)`, which draws one
 point of `T`'s grid uniformly from any standard engine:
 
 ```cpp
@@ -125,7 +125,7 @@ auto gain = uniform<id<"[0..1] 1/256">>(rng);                 // one of the 257 
 
 A seed gives the same values on every standard library, because the draw
 does not go through `std::uniform_int_distribution`. A continuous grid has
-no points to draw from, so it does not compile. `<inside/units/random.hpp>`
+no points to draw from, so it does not compile. `<q/units/random.hpp>`
 adds `uniform<Q>(rng)` for quantities.
 
 ## Details

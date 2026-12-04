@@ -1,14 +1,14 @@
 # Units
 
-`<inside/units.hpp>` adds physical quantities: a number (an inside)
+`<q/units.hpp>` adds physical quantities: a number (an inside)
 with a unit. Units, dimensions and quantity kinds are checked at compile time,
 and you can add your own. The design follows
 [mp-units](https://github.com/mpusz/mp-units), without depending on it.
 
 ```cpp
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>   // printing
-using namespace ins;
+#include <q/units.hpp>
+#include <q/units/io.hpp>   // printing
+using namespace q;
 
 constexpr auto km = si::kilo(si::metre);
 id<"[0..500] 1/1000 [km]"> leg{12.5, km};                    // 12.5 km, to the metre
@@ -53,7 +53,7 @@ the stored integer stays, so the conversion is **exact and free**: km → mm on
 
 A conversion that would not be exact does not compile: degrees to radians
 multiply by π, which no grid holds. Round it once with
-`value_cast<si::radian, Out>(q)` from `<inside/units/math.hpp>`.
+`value_cast<si::radian, Out>(q)` from `<q/units/math.hpp>`.
 
 ## Sums in the common unit
 
@@ -120,13 +120,13 @@ std::vector<celsius> temps = {{21.5, si::degree_Celsius}, {-5, si::degree_Celsiu
 ## Units of your own
 
 A unit of your own is one declaration: its symbol, and the quantity it
-equals. Then it works like the catalog's. It goes in `namespace ins::units`
+equals. Then it works like the catalog's. It goes in `namespace q::units`
 (or a namespace in it), where the catalog is too: a quantity's type names
 its unit by text (`id<"[0..100] [ftm]">`), and the text is read there only.
-`ins` sees everything in it, so `fathom` reads like `si::metre`:
+`q` sees everything in it, so `fathom` reads like `si::metre`:
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto fathom = unit<"ftm", 1.8288_q * si::metre>;   // a fathom is 1.8288 m
 }
@@ -144,7 +144,7 @@ points, pixels or ADC counts, declare a **base unit** with a dimension of its
 own. It then never mixes with anything else:
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto EUR = base_unit<"EUR", "currency">;   // a new dimension, and its unit
   inline constexpr auto ct  = unit<"ct", 0.01_q * EUR>;
@@ -155,7 +155,7 @@ auto price = 5_q * EUR + 20_q * ct;                // 520 ct
 
 A kind of your own is `kind<"depth", isq::length>`, an origin
 `origin<"ice_point", si::absolute_zero + 273.15_q * si::kelvin>`, both in
-`ins::units` too.
+`q::units` too.
 
 A quantity's type prints as its text either way (`id<"[0..100] [ftm]">`),
 and so does a unit's (`unit_t<unit_key{"ftm"}>`, `unit_t<unit_key{"km/h"}>`;
@@ -165,7 +165,7 @@ definition; name the definition and take its unit with `defined_by`, as the
 catalog does, and it shows by name ([named definitions](../advanced/units-model.md#named-definitions-short-symbols)):
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
   inline constexpr auto     fathom = defined_by<fathom_def>;   // printed as (& fathom_def)
@@ -180,11 +180,11 @@ tax.
 A **basis vector** is a unit of your own whose square you state:
 `geometric<+1>`, `geometric<-1>` or `geometric<0>`.
 Two different ones anticommute (e₂ e₁ = −e₁ e₂), and the units track the
-sign. With `<inside/units/geoalg.hpp>`, a sum of different blades is a
+sign. With `<q/units/geoalg.hpp>`, a sum of different blades is a
 multivector, and complex numbers, quaternions and vectors follow:
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>>;
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>>;
@@ -225,11 +225,11 @@ a kind of their own, so read an angle's number with `numerical_value_in(si::radi
 
 ## Text
 
-With `<inside/units/io.hpp>`, `to_string(q)`, `<<` and `std::format`
+With `<q/units/io.hpp>`, `to_string(q)`, `<<` and `std::format`
 print the number and the unit's symbol: `5 km`, `39.9 km/h`, `20 ℃`, `12 m²`.
 A format spec applies to the number (`{:.2f}`), and
 `unit_symbol(u, text_encoding::ascii)` gives an ASCII spelling (`um`, `ohm`).
-`ins::parse<Q>(text)` reads it back, with its unit: `"1.5 h"` into minutes
+`q::parse<Q>(text)` reads it back, with its unit: `"1.5 h"` into minutes
 is 90 min, in any unit that converts exactly; a bare number is
 `error::missing_unit` ([reading quantities](../advanced/text.md#reading-a-quantity-with-its-unit)).
 

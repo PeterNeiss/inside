@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// The text of an id (inside/detail/id_text.hpp): every spelling read into its grid and policy,
+// The text of an id (id/detail/id_text.hpp): every spelling read into its grid and policy,
 // the canonical text written back, and where a wrong text stops.
 
-#include <inside/inside.hpp>
-#include <inside/inside/detail/id_text.hpp>
+#include <q/id.hpp>
+#include <q/id/detail/id_text.hpp>
 
 #include <gtest/gtest.h>
 
@@ -12,7 +12,7 @@
 #include <type_traits>
 
 namespace id_tests {
-using namespace ins;
+using namespace q;
 using detail::parse_id_text;
 
 // The canonical text of a grid and a policy.
@@ -243,7 +243,7 @@ TEST(IdTypeTest, results_read_as_ids) {
     EXPECT_EQ(digit{3} + digit{4}, 7);
 }
 
-// A key holds the characters written, so a type prints as it reads: ins::id<ins::key{"[0..9]"}>.
+// A key holds the characters written, so a type prints as it reads: q::id<q::key{"[0..9]"}>.
 TEST(IdTypeTest, a_key_holds_its_text) {
     static_assert(key{"[0..10)"}.text() == "[0..9]");
     static_assert(key{"[0..10) 1/4 clamp"}.text() == "[0..10) 1/4 clamp");
