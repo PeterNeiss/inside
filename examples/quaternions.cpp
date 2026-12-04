@@ -23,9 +23,6 @@ namespace ins::units
   inline constexpr auto j = unit<"j", e3 * e1>; // -e₁e₃: the unit tracks the sign
   inline constexpr auto k = unit<"k", e2 * e3>;
 
-  inline constexpr auto one_i = i;
-  inline constexpr auto one_j = 1_q * j;
-  inline constexpr auto one_k = 1_q * k;
 } // namespace ins::units
 
 int main()
