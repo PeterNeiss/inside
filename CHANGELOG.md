@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+The library is libq, the quantity library, named the way libm is the math
+library. Its namespace is `q` (`q::id<"[0..100] clamp">`, `q::units`,
+`q::math`), its headers are `<q/…>` with the number in `<q/id.hpp>`, and its
+macros and CMake options start with `LIBQ_`. An id without a unit is called a
+*num*, and the names built on the old noun follow it: `num_like`,
+`num_range`, `num_assignable`, `common_num_t`. The repository moves to
+github.com/PeterNeiss/libq.
+
+### Upgrading from 0.12.0
+
+- The library is renamed:
+
+  | Before | Now |
+  |---|---|
+  | `namespace ins`, `ins::units`, `ins::math`, … | `namespace q`, `q::units`, `q::math`, … |
+  | `#include <inside/inside.hpp>` | `#include <q/id.hpp>` |
+  | `#include <inside/inside/…>` | `#include <q/id/…>` |
+  | `#include <inside/units.hpp>`, `<inside/math.hpp>`, `<inside/fwd.hpp>`, … | `#include <q/units.hpp>`, `<q/math.hpp>`, `<q/fwd.hpp>`, … |
+  | macros and CMake options `INSIDE_…` | `LIBQ_…` (`LIBQ_MATH_NO_FP`, `LIBQ_FMA`, `LIBQ_INSTALL`, …) |
+  | CMake: `find_package(inside)`, `inside::inside` | `find_package(libq)`, `libq::libq` |
+  | `insidable`, `inside_range`, `inside_assignable`, `common_inside_t` | `num_like`, `num_range`, `num_assignable`, `common_num_t` |
+  | diagnostics `inside: …`, the error handler's `ins: <message>` | `libq: …`, `libq: <message>` |
+
+  For a code base:
+
+  ```bash
+  sed -i -E 's/\bins::/q::/g; s/\bnamespace ins\b/namespace q/g;
+    s#<inside/inside\.hpp>#<q/id.hpp>#g; s#<inside/inside/#<q/id/#g; s#<inside/#<q/#g;
+    s/INSIDE_/LIBQ_/g; s/\binsidable\b/num_like/g; s/\binside_range\b/num_range/g;
+    s/\binside_assignable\b/num_assignable/g; s/\bcommon_inside_t\b/common_num_t/g' \
+    $(git ls-files '*.cpp' '*.hpp')
+  sed -i -E 's/\binside::inside\b/libq::libq/g; s/find_package\(inside\b/find_package(libq/g;
+    s/INSIDE_/LIBQ_/g' $(git ls-files '*CMakeLists.txt' '*.cmake')
+  ```
+
+- A name `q` of your own at namespace scope (a helper function `q(n, d)`, a
+  variable) is ambiguous with the namespace where both are visible: rename it.
+  A local variable `q` is fine.
+
 ## 0.12.0 — 2026-12-04
 
 An inside type can be spelled as text, and prints the same way:
