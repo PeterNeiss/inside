@@ -850,6 +850,103 @@ namespace ins::detail
     t.put(Key.view());
     return written_unit_key(n.view());
   }
+
+  // ---- A reference's key (reference_t<reference_key>) ----
+
+  // A reference's text, split: [unit]{kind}, the brackets of a scaled unit inside ([[1/381*ft]]{depth}).
+  struct reference_parts
+  {
+    std::string_view Unit{};
+    std::string_view Kind{};
+    bool             Ok{false};
+  };
+  consteval reference_parts reference_parts_of(std::string_view t)
+  {
+    reference_parts p;
+    if (!t.starts_with('['))
+      return p;
+    std::size_t i{0};
+    for (int depth = 0; i < t.size(); ++i)
+      if (t[i] == '[')
+        ++depth;
+      else if (t[i] == ']' && --depth == 0)
+        break;
+    if (i == t.size())
+      return p;
+    p.Unit = t.substr(1, i - 1);
+    const std::string_view rest{t.substr(i + 1)};
+    if (!rest.empty() && (!rest.starts_with('{') || !rest.ends_with('}')))
+      return p;
+    p.Kind = rest.empty() ? rest : rest.substr(1, rest.size() - 2);
+    p.Ok   = true;
+    return p;
+  }
+  // A reference's canonical text; false when it has none.
+  consteval bool reference_text_of(const reference& r, unit_name& unit, unit_name& kind)
+  {
+    const quantity_name_or_none n{quantity_name_for(r, &origin_def::none, false)};
+    unit = n.Name.Unit;
+    kind = n.Name.Kind;
+    return n.Ok;
+  }
+  consteval reference_key written_reference_key_of(const unit_name& unit, const unit_name& kind)
+  {
+    char     buffer[sizeof(reference_key::Text)]{};
+    text_out t{buffer, sizeof buffer};
+    t.put('[');
+    t.put(unit.view());
+    t.put(']');
+    if (!kind.view().empty())
+    {
+      t.put('{');
+      t.put(kind.view());
+      t.put('}');
+    }
+    return written_reference_key({buffer, t.Size});
+  }
+
+  consteval reference_key canonical_reference_key(std::string_view text)
+  {
+    const reference_parts p{reference_parts_of(text)};
+    if (!p.Ok)
+      constexpr_error<"units: reference_t<\"...\"> - a reference's text is [unit]{kind}: the unit in brackets, then "
+                      "the kind in braces when it is not the unit's own">();
+    const quantity_read q{read_quantity(p.Unit, p.Kind, {})};
+    unit_name           unit, kind;
+    if (!q.Ok || !reference_text_of(q.Ref, unit, kind))
+      constexpr_error<"units: reference_t<\"...\"> - the text names no unit and kind in ins::units">();
+    return written_reference_key_of(unit, kind);
+  }
+
+  template <reference_key Key>
+  consteval reference reference_value_of()
+  {
+    const reference_parts p{reference_parts_of(Key.view())};
+    const quantity_read   q{read_quantity(p.Unit, p.Kind, {})};
+    if (!p.Ok || !q.Ok)
+      constexpr_error<"units: a reference's text names no unit and kind in ins::units here (one of your own: declare "
+                      "it in ins::units with a name of its own)">();
+    return q.Ref;
+  }
+
+  // The reference R's text as written; checked_reference_key reads it back as the type's value (one read).
+  template <reference R>
+  consteval reference_key written_reference_key_for()
+  {
+    unit_name unit, kind;
+    if (!reference_text_of(R, unit, kind))
+      constexpr_error<"units: a reference with no text (a unit or kind without a name of its own)">();
+    return written_reference_key_of(unit, kind);
+  }
+  template <reference R>
+  consteval reference_key checked_reference_key()
+  {
+    constexpr reference_key k{written_reference_key_for<R>()};
+    if (!(reference_t<k>::value == R))
+      constexpr_error<"units: this reference has no text that names it - a unit or kind of your own needs a tag "
+                      "in ins::units with a name of its own">();
+    return k;
+  }
 } // namespace ins::detail
 
 #endif // INSIDE_UNITS_DETAIL_UNIT_KEY_HPP

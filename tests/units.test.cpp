@@ -727,6 +727,10 @@ TEST(UnitsApiTest, a_unit_is_its_text) {
     static_assert(si::kilo(si::metre).Named && si::kilo(si::metre).Prefix == 3
                   && ins::detail::same(si::kilo(si::metre).Def, &si::metre_def));
     static_assert(!(si::metre / si::second).Named); // a product's tag names no unit of its own
+    // A reference tag's type is its text too: the unit in brackets, the kind in braces.
+    static_assert(std::is_same_v<decltype(isq::height[si::metre]), reference_t<"[m]{height}">>);
+    static_assert(std::is_same_v<decltype(isq::speed[si::kilo(si::metre) / si::hour]), reference_t<"[km/h]{speed}">>);
+    static_assert(reference_t<"[m]{height}">::value == reference{&isq::height_def, false, recipe{}, si::metre.value});
 }
 
 TEST(UnitsApiTest, named_definitions) {

@@ -123,7 +123,7 @@ namespace ins
       else if constexpr (sizeof...(Pol) == 0)
         return quantity_access::make<T>(std::forward<N>(n));
       else
-        return T(std::forward<N>(n), reference_t<T::reference>{}, pol...);
+        return T(std::forward<N>(n), reference_type<T::reference>{}, pol...);
     }
 
     // An exact conversion factor from unit From to unit To: it holds no π.

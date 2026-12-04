@@ -118,6 +118,13 @@ leaves it out), and kind and origin references are plain pointers.
   unit tag deduces `template <unit_key K> void f(unit_t<K>)` and reads
   `unit_t<K>::value`. A named unit's tag holds its definition (`.Def`,
   `.Prefix`, `.Named`), so a tag is no longer an empty object.
+- A reference tag's type is its text too: `isq::height[si::metre]` is
+  `reference_t<reference_key{"[m]{height}"}>` (the unit in brackets, the kind
+  in braces, as a quantity's key spells them), and
+  `reference_t<"[m]{height}">` names it. `reference_t<R>` of a `reference`
+  value is gone; a template that takes a reference tag deduces
+  `template <reference_key K> void f(reference_t<K>)` and reads
+  `reference_t<K>::value`.
 - So a unit needs a text wherever it is used, not only in a quantity's type:
   a unit of your own whose symbol the catalog reads (`base_unit<"km", …>`) is
   an error where it is declared, and a prefixed unit that neither the catalog
@@ -131,8 +138,8 @@ leaves it out), and kind and origin references are plain pointers.
 
 ### Changed
 
-- Unit types print and mangle as their text (`tools/symbol_lengths.sh`, GCC 16,
-  characters, main → now):
+- Unit and reference types print and mangle as their text
+  (`tools/symbol_lengths.sh`, GCC 16, characters, main → now):
 
   | Unit | Mangled | Printed |
   |---|---|---|
@@ -140,12 +147,14 @@ leaves it out), and kind and origin references are plain pointers.
   | `si::kilo(si::metre) / si::hour` | 189 → 77 | 186 → 34 |
   | a named unit of your own (`defined_by<fathom_def>`) | 144 → 72 | 129 → 33 |
   | `i * i` (i = e₁e₂) | 117 → 74 | 97 → 34 |
+  | `isq::height[si::metre]` | 205 → 130 | 234 → 51 |
 
   A unit's value is read from its text where it is first used, and a formed
   unit's text is checked to read it back: compile time (instructions) against
   the previous change, `units.hpp` +22 % (12.90 → 15.78 G; +11 % against
-  main), 200 quantity expressions +5 %, `units.test.cpp` +2 %. Run time
-  unchanged.
+  main), 200 quantity expressions +5 %, `units.test.cpp` +2 %; reference
+  tags as text add 0.1–0.6 %. Run time unchanged. The 12 injected errors of
+  `examples/` print 98 227 characters (102 576 on main).
 
 - A text looks each name up once, not once per text: the catalog's tables,
   then the tags in `ins::units` (instead of every namespace of the program);

@@ -57,9 +57,11 @@ ins::id<ins::key{"[-40..125] [deg_C] @ice_point"}>
 | `{none}`, `{any}` | no kind; any kind of the dimension |
 | `@ice_point`, `@0` | a point: the quantity counted from that origin; `@0` from the implicit zero of the dimension |
 
-Where a reference itself is a template argument (a quantity whose unit has no
-text, which does not compile, or a trait's parts), it prints as the structure
-behind it: its kind, its unit, whether the kind is the unit's own, and the
+A reference tag's type prints as its text, as a quantity's key spells that
+part: `isq::height[si::metre]` is `reference_t<reference_key{"[m]{height}"}>`,
+and a unit's type `unit_t<unit_key{"km/h"}>`. Where a reference itself is a
+template argument (a quantity whose unit has no text, which does not compile,
+or a trait's parts), it prints as the structure behind it: its kind, its unit, whether the kind is the unit's own, and the
 kinds a product is made of. km, a unit and its own kind:
 
 ```text

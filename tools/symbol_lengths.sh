@@ -36,6 +36,7 @@ TYPES=(
   'unit km/h|decltype(si::kilo(si::metre) / si::hour)'
   'unit ftm, defined_by|std::remove_cvref_t<decltype(ftm)>'
   'unit i·i|decltype(i * i)'
+  'reference height[m]|decltype(isq::height[si::metre])'
 )
 
 # Units of your own (in ins::units, where a text reads them): one-line (content-keyed) and named (defined_by).

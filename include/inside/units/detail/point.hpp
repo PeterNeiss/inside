@@ -217,7 +217,7 @@ namespace ins
       requires(detail::quantity_id_key<T.Key> || detail::origin_key<T.Key>)
     consteval auto operator""_q()
     {
-      return id<T.Key>{ins::detail::point_v<T.Value>, reference_t<detail::key_reference<T.Key>>{}};
+      return id<T.Key>{ins::detail::point_v<T.Value>, detail::reference_type<detail::key_reference<T.Key>>{}};
     }
   } // namespace literals
 

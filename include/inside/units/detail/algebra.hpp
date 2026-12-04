@@ -1518,12 +1518,69 @@ namespace ins
     return reference{k, detail::has(k), recipe{}, u};
   }
 
-  template <reference R>
+  struct reference_key;
+  namespace detail
+  {
+    // A reference's text as its key, as written: no reading (units/detail/unit_key.hpp writes and reads it).
+    consteval reference_key written_reference_key(std::string_view text);
+    // Any spelling of a reference, read and written back as its canonical text.
+    consteval reference_key canonical_reference_key(std::string_view text);
+  } // namespace detail
+
+  // reference_key: the template argument of a reference tag's type (isq::height[si::metre]), the reference's
+  // canonical text as an id's key spells that part: the unit in brackets, then the kind in braces when it is not
+  // the unit's own ([m]{height}, [m*s]{any duration*length}, [J]{none}). So the type reads as it is written,
+  // ins::reference_t<ins::reference_key{"[m]{height}"}>, and reference_t<"[m]{height}"> names it.
+  struct reference_key
+  {
+    char Text[512]{};
+
+    template <std::size_t N>
+    consteval reference_key(const char (&text)[N]) : reference_key{detail::canonical_reference_key({text, N - 1})} {}
+
+    [[nodiscard]] constexpr std::string_view view() const { return Text; }
+    friend constexpr bool operator==(const reference_key&, const reference_key&) = default;
+
+  private:
+    consteval reference_key() = default;
+    friend consteval reference_key detail::written_reference_key(std::string_view text);
+  };
+
+  namespace detail
+  {
+    // The reference a key's text names, read where it is first asked.
+    template <reference_key Key>
+    consteval reference reference_value_of();
+    // The key of the reference R, checked to read back to R where it is formed.
+    template <reference R>
+    consteval reference_key checked_reference_key();
+
+    consteval reference_key written_reference_key(std::string_view text)
+    {
+      if (text.size() >= sizeof(reference_key::Text))
+        constexpr_error<"units: a reference's text is at most 511 characters">();
+      reference_key k;
+      for (std::size_t i = 0; i < text.size(); ++i)
+        k.Text[i] = text[i];
+      return k;
+    }
+  } // namespace detail
+
+  // A reference tag (isq::height[si::metre]): a unit with a kind. Its type is its text, and value is the reference
+  // the text names, read where it is first asked.
+  template <reference_key Key>
   struct reference_t
   {
-    static constexpr reference value = R;
-    constexpr operator reference() const { return R; }
+    static constexpr reference value = detail::reference_value_of<Key>();
+    constexpr operator reference() const { return value; }
   };
+
+  namespace detail
+  {
+    // The tag of the reference R.
+    template <reference R>
+    using reference_type = reference_t<checked_reference_key<R>()>;
+  } // namespace detail
 
   namespace detail
   {
@@ -1536,7 +1593,7 @@ namespace ins
     inline constexpr bool is_reference_tag_v = false;
     template <unit_key U>
     inline constexpr bool is_reference_tag_v<unit_t<U>> = true;
-    template <reference R>
+    template <reference_key R>
     inline constexpr bool is_reference_tag_v<reference_t<R>> = true;
     template <class T>
     concept reference_tag = is_reference_tag_v<T>;
@@ -1548,10 +1605,10 @@ namespace ins
   {
     return reference_of(unit_t<U>::value);
   }
-  template <reference R>
+  template <reference_key R>
   consteval reference reference_of(reference_t<R>)
   {
-    return R;
+    return reference_t<R>::value;
   }
 
   template <const kind_def* S>
@@ -1564,7 +1621,7 @@ namespace ins
     constexpr kind_ref k{kind_of(u)};
     static_assert(!detail::has(k) || detail::same(detail::kind_root(k), detail::kind_root(S)),
                   "units: kind[unit] - the unit measures another kind of quantity (Hz for activity?)");
-    return reference_t<reference{S, false, recipe{}, u}>{};
+    return detail::reference_type<reference{S, false, recipe{}, u}>{};
   }
 
   namespace detail

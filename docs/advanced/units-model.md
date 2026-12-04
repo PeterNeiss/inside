@@ -223,7 +223,9 @@ quantity `q` in a unit scaled by π.
 ### Named definitions: short symbols
 
 A quantity's type prints as its text however its unit is declared
-(`id<"[0..100] [ftm]">`), and a unit's type too (`unit_t<unit_key{"ftm"}>`).
+(`id<"[0..100] [ftm]">`), and a unit's and a reference tag's type too
+(`unit_t<unit_key{"ftm"}>`, `isq::height[si::metre]` is
+`reference_t<reference_key{"[m]{height}"}>`).
 A unit's value, though, is spelled by its content where it is a template
 argument: diagnostics that show a reference, and the symbols of functions
 that take one. The catalog declares each entry as a named definition object

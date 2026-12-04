@@ -475,7 +475,8 @@ combined by `consteval` functions. The names users write are tags. A unit's
 type is its canonical text (`unit_t<unit_key{"km/h"}>`), read back into its
 value where it is first used and checked where it is formed; a named unit's
 tag object also holds its definition, which is how a text finds a unit of
-your own. A kind's and an origin's type carries a pointer to its definition
+your own. A reference tag's type is its text too (`reference_t<reference_key{"[m]{height}"}>`).
+A kind's and an origin's type carries a pointer to its definition
 (`kind_t<P>`, `origin_t<P>`). So `si::metre * si::second / si::second` is
 computed, not sorted, and m·s equals s·m. Identity is by content: a unit by its symbols, dimension, magnitude, kind
 and origin; a kind by its name, dimension, recipe, kind boundary and parent
