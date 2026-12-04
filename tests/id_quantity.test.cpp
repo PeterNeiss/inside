@@ -56,7 +56,7 @@ consteval std::string_view catalog_unit_without_its_text() {
             const auto               n{detail::quantity_name_for(reference_of(u), &origin_def::none, false)};
             if (!n.Ok)
                 return a.U->Utf8;
-            const auto q{detail::read_quantity<round_trip_context>(n.Name.Unit.view(), n.Name.Kind.view(), {})};
+            const auto q{detail::read_quantity(n.Name.Unit.view(), n.Name.Kind.view(), {})};
             if (!q.Ok || !(q.Ref == reference_of(u)))
                 return a.U->Utf8;
         }

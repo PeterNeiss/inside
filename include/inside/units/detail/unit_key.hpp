@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <iterator> // std::size
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 // The catalog's tags, read once after the catalog (units/systems.hpp defines catalog_index::table).
@@ -125,6 +126,103 @@ namespace ins::detail
     return {u.data(), p.data(), e.data(), e.size(), u.size()};
   }
 
+  // ---- Names ----
+
+  // What a name names: the catalog's unit (kind, origin) of that name, from the first of its tables that has it
+  // (catalog_table), else the program's own tag (every tag visible, but the catalog's once its tables have been
+  // read). Read once per name, where it is first read: the walk over the program's tags costs most of a lookup,
+  // and copying the catalog's tables much of the rest; both run once for each name, not for each text.
+  // Hits counts what has the name where it is found (more than one: several have this one).
+  template <class T>
+  struct name_found
+  {
+    T   Found{};
+    int Hits{0};
+  };
+  // (A template on the name read: a call that depends on nothing would run where it is written, once.)
+  template <symbol_text Name>
+  struct name_context
+  {
+  };
+
+  // The units u[0, n) (with prefixes p) that w names, counted into f: the last bytes first, a call per unit being
+  // most of a search.
+  consteval void count_units(const unit_def* const* u, const std::int8_t* p, std::size_t n, std::string_view w,
+                             name_found<unit_atom>& f)
+  {
+    const char last{w.back()};
+    for (std::size_t i = 0; i < n; ++i)
+    {
+      const unit_def& d{*u[i]};
+      if ((d.Utf8.back() == last || (!d.Ascii.empty() && d.Ascii.Text[d.Ascii.Size - 1] == last))
+          && names_unit(u[i], p[i], w) && f.Hits++ == 0)
+        f.Found = unit_atom{u[i], p[i], 1};
+    }
+  }
+  template <class Def>
+  consteval void count_defs(const Def* const* d, std::size_t n, std::string_view w, name_found<const Def*>& f)
+  {
+    for (std::size_t i = 0; i < n; ++i)
+      if (d[i]->Name == w && f.Hits++ == 0)
+        f.Found = d[i];
+  }
+
+  // (A function, not a lambda: an immediate call in a lambda runs twice, once to try it as a constant on its own.)
+  template <class T, symbol_text Name>
+  consteval name_found<T> find_named()
+  {
+    const std::string_view w{Name.view()};
+    const catalog_list     c{catalog_table<name_context<Name>>()};
+    name_found<T>          f;
+    for (std::size_t t = 0; t < c.Size && f.Hits == 0; ++t)
+      if constexpr (std::is_same_v<T, unit_atom>)
+        count_units(c.Sets[t].Units.Units, c.Sets[t].Units.Prefixes, c.Sets[t].Units.Size, w, f);
+      else if constexpr (std::is_same_v<T, const kind_def*>)
+        count_defs(c.Sets[t].Kinds.Data, c.Sets[t].Kinds.Size, w, f);
+      else
+        count_defs(c.Sets[t].Origins.Data, c.Sets[t].Origins.Size, w, f);
+    if (f.Hits != 0)
+      return f;
+    tag_vectors own;
+    collect_tags(^^::, own, c.Size != 0 ? ^^ins : std::meta::info{});
+    if constexpr (std::is_same_v<T, unit_atom>)
+    {
+      std::vector<const unit_def*> u;
+      std::vector<std::int8_t>     p;
+      for (const unit_atom& a : own.Units)
+      {
+        u.push_back(a.U);
+        p.push_back(a.Prefix);
+      }
+      count_units(u.data(), p.data(), u.size(), w, f);
+    }
+    else if constexpr (std::is_same_v<T, const kind_def*>)
+      count_defs(own.Kinds.data(), own.Kinds.size(), w, f);
+    else
+      count_defs(own.Origins.data(), own.Origins.size(), w, f);
+    return f;
+  }
+  template <symbol_text Name>
+  inline constexpr name_found<unit_atom> unit_named = find_named<unit_atom, Name>();
+  template <symbol_text Name>
+  inline constexpr name_found<const kind_def*> kind_named = find_named<const kind_def*, Name>();
+  template <symbol_text Name>
+  inline constexpr name_found<const origin_def*> origin_named = find_named<const origin_def*, Name>();
+
+  // What a name names (unit_named, kind_named or origin_named), read where it is asked; a name too long to be a
+  // template argument names none.
+  template <class T>
+  consteval name_found<T> named(std::meta::info cache, std::string_view w)
+  {
+    if (w.empty() || w.size() >= symbol_text::capacity)
+      return {};
+    symbol_text n;
+    for (std::size_t i = 0; i < w.size(); ++i)
+      n.Text[i] = w[i];
+    n.Size = static_cast<std::uint8_t>(w.size());
+    return std::meta::extract<name_found<T>>(std::meta::substitute(cache, {std::meta::reflect_constant(n)}));
+  }
+
   // ---- Reading ----
 
   // A quantity's text read into its reference and origin.
@@ -137,14 +235,11 @@ namespace ins::detail
   // False where it does not read, with what was expected.
   // A symbol is a whole one: a unit's own, or a prefixed unit's that a tag names (the catalog's km, ms, kHz, …;
   // a tag of your own, inline constexpr auto kftm = si::kilo(ftm)). No prefix is read into a symbol (rd is no
-  // ronto-day). A symbol or name is looked up in the catalog first (catalog_table, read once): one the catalog has
-  // names the catalog's. Only one it does not have reads every other tag visible here, once (the walk, which costs
-  // most of a lookup); inside the catalog, before its table, every one does.
+  // ronto-day). A symbol or name is looked up in the catalog first: one the catalog has names the catalog's. Only
+  // one it does not have reads the program's own tags; inside the catalog, before its table, every one does. Each
+  // name is looked up once (unit_named, kind_named, origin_named).
   struct quantity_key_reader
   {
-    catalog_list     Catalog;
-    tag_vectors      Others{};
-    bool             Walked{false};
     std::string_view Expected{};
 
     consteval bool fail(std::string_view expected)
@@ -152,39 +247,20 @@ namespace ins::detail
       Expected = expected;
       return false;
     }
-    consteval const tag_vectors& others()
-    {
-      if (!Walked) // every other tag (all of them before the catalog's table: ins is skipped only after it)
-      {
-        collect_tags(^^::, Others, Catalog.Size != 0 ? ^^ins : std::meta::info{});
-        Walked = true;
-      }
-      return Others;
-    }
 
-    // The one item of items[0, n) that matches, into found; ambiguous when several do.
-    template <class Items, class T, class Match>
-    static consteval bool unique_match(const Items& items, std::size_t n, T& found, bool& ambiguous, Match match)
+    // The one definition a name names (ambiguous: several have it).
+    template <class T>
+    static consteval bool match(std::meta::info cache, std::string_view w, T& found, bool& ambiguous)
     {
-      std::size_t hits{0};
-      for (std::size_t i = 0; i < n; ++i)
-        if (match(items[i]))
-        {
-          if (hits++ > 0)
-            ambiguous = true;
-          found = items[i];
-        }
-      return hits == 1;
+      const name_found<T> f{named<T>(cache, w)};
+      ambiguous = f.Hits > 1;
+      found     = f.Found;
+      return f.Hits == 1;
     }
-    // The unit a symbol names (unit_grammar.hpp: names_unit): the catalog's first (every table, so that a symbol
-    // names one unit wherever it is first read), then the program's own.
+    // The unit a symbol names (unit_grammar.hpp: names_unit).
     consteval bool match_symbol(std::string_view w, unit_atom& a, bool& ambiguous)
     {
-      const auto names = [&](const unit_atom& u) { return names_unit(u.U, u.Prefix, w); };
-      for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (unique_match(Catalog.Sets[t].Units, Catalog.Sets[t].Units.Size, a, ambiguous, names))
-          return true;
-      return !ambiguous && unique_match(others().Units, others().Units.size(), a, ambiguous, names);
+      return match(^^unit_named, w, a, ambiguous);
     }
 
     // A plain unit (unit_grammar.hpp's syntax), each symbol a visible unit's.
@@ -245,12 +321,8 @@ namespace ins::detail
     // The kind a name names, the catalog's first.
     consteval bool match_kind(std::string_view w, const kind_def*& k)
     {
-      bool       ambiguous{false};
-      const auto named = [&](const kind_def* d) { return d->Name == w; };
-      for (std::size_t t = 0; t < Catalog.Size && !ambiguous; ++t)
-        if (unique_match(Catalog.Sets[t].Kinds.Data, Catalog.Sets[t].Kinds.Size, k, ambiguous, named))
-          return true;
-      if (!ambiguous && unique_match(others().Kinds, others().Kinds.size(), k, ambiguous, named))
+      bool ambiguous{false};
+      if (match(^^kind_named, w, k, ambiguous))
         return true;
       return fail(ambiguous ? "a name one visible kind has (several have this one)" : "a kind visible here");
     }
@@ -319,12 +391,8 @@ namespace ins::detail
         o = &origin_def::none;
         return true;
       }
-      bool       ambiguous{false};
-      const auto named = [&](const origin_def* d) { return d->Name == t; };
-      for (std::size_t c = 0; c < Catalog.Size && !ambiguous; ++c)
-        if (unique_match(Catalog.Sets[c].Origins.Data, Catalog.Sets[c].Origins.Size, o, ambiguous, named))
-          return true;
-      if (!ambiguous && unique_match(others().Origins, others().Origins.size(), o, ambiguous, named))
+      bool ambiguous{false};
+      if (match(^^origin_named, t, o, ambiguous))
         return true;
       return fail(ambiguous ? "a name one visible origin has (several have this one)"
                             : "an origin visible here (its name, or 0)");
@@ -481,10 +549,9 @@ namespace ins::detail
     std::string_view Expected{};
     std::size_t      At{0}; // which part went wrong: 0 the unit, 1 the kind, 2 the origin
   };
-  template <class Context>
   consteval quantity_read read_quantity(std::string_view unit, std::string_view kind, std::string_view origin)
   {
-    quantity_key_reader r{catalog_table<Context>()};
+    quantity_key_reader r;
     quantity_read       q;
     unit_value          u;
     if (!r.read_unit(unit, u))
@@ -546,7 +613,7 @@ namespace ins::detail
   consteval bool canonical_quantity_text(units_reader<N>, const id_spec& s, quantity_name& q,
                                          std::string_view& expected, std::size_t& at)
   {
-    const quantity_read r{read_quantity<text_hook<N>>(s.Unit, s.Kind, s.Origin)};
+    const quantity_read r{read_quantity(s.Unit, s.Kind, s.Origin)};
     if (!r.Ok)
     {
       expected = r.Expected;
@@ -565,14 +632,9 @@ namespace ins::detail
     return true;
   }
 
-  // A canonical quantity text, read once where it is first used (the tags visible there).
+  // A canonical quantity text, read once where it is first used.
   template <quantity_name T>
-  struct quantity_name_context
-  {
-  };
-  template <quantity_name T>
-  inline constexpr quantity_read quantity_of_name =
-    read_quantity<quantity_name_context<T>>(T.Unit.view(), T.Kind.view(), T.Origin.view());
+  inline constexpr quantity_read quantity_of_name = read_quantity(T.Unit.view(), T.Kind.view(), T.Origin.view());
 
   // A key's quantity texts, as a quantity_name (without the origin: a point's quantity).
   consteval quantity_name quantity_name_of(const id_spec& s, bool origin = true)

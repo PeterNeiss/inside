@@ -145,22 +145,28 @@ namespace ins::detail
   // Whether w is the symbol of the unit u with the prefix p: the prefix's symbol (µ, μ or u for micro) and the
   // unit's ASCII symbol, or its symbol where that is not ASCII (µs, Ω, ℃). A plain symbol with an ASCII one of its
   // own is only printed: Boltzmann's k reads as k_B, so that k stays free (a quaternion's).
+  // (The symbol ends w: most units are told apart there, before a prefix is tried.)
   constexpr bool names_unit(const unit_def* u, std::int8_t p, std::string_view w)
   {
-    const auto rest = [&](std::string_view s)
+    const auto prefix_then = [&](std::string_view sym)
     {
-      if (s == u->ascii())
-        return true;
-      bool plain{true};
-      for (char c : u->Utf8)
-        plain = plain && static_cast<unsigned char>(c) < 0x80;
-      return !plain && s == u->Utf8;
+      if (!w.ends_with(sym))
+        return false;
+      const std::string_view before{w.substr(0, w.size() - sym.size())};
+      if (p == 0)
+        return before.empty();
+      for (const text_prefix& x : text_prefixes)
+        if (x.Pow == p && before == x.Sym)
+          return true;
+      return false;
     };
-    if (p == 0)
-      return rest(w);
-    for (const text_prefix& x : text_prefixes)
-      if (x.Pow == p && w.starts_with(x.Sym) && rest(w.substr(x.Sym.size())))
-        return true;
+    if (prefix_then(u->ascii()))
+      return true;
+    if (!w.ends_with(u->Utf8))
+      return false;
+    for (char c : u->Utf8)
+      if (static_cast<unsigned char>(c) >= 0x80)
+        return prefix_then(u->Utf8);
     return false;
   }
 
