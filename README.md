@@ -57,12 +57,9 @@ math::sqrt(id<"[0..10] 1/1000 round_half_away">{2});   // 1.414, correctly round
 The library needs **GCC 16** in C++26 mode with static reflection
 (`-std=c++26 -freflection`). It has no other dependencies.
 
-**One header.** Copy
-[`single_include/inside/inside.hpp`](single_include/inside/inside.hpp),
-which holds the whole library, and compile with
-`g++-16 -std=c++26 -freflection -I single_include app.cpp`. On Compiler
-Explorer, include it by URL; see
-[advanced/single-header.md](docs/advanced/single-header.md).
+**Header-only.** Put [`include/`](include) on the include path and compile
+with `g++-16 -std=c++26 -freflection -I include app.cpp`. Include only the
+headers you use (below): each feature is a header of its own.
 
 **CMake.** Install the library and link the `inside::inside` target, which
 adds `-freflection` for you:
@@ -82,6 +79,7 @@ target, without the tests and examples.
 
 | Header | Holds |
 |---|---|
+| `<inside/fwd.hpp>` | forward declarations: names the types, defines none |
 | `<inside/inside.hpp>` | the number `inside`, its arithmetic, policies, ranges |
 | `<inside/math.hpp>` | `ins::math`: correctly rounded functions and constants |
 | `<inside/units.hpp>` | quantities, the SI and ISQ catalog |

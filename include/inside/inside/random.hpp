@@ -5,7 +5,7 @@
 // The draw depends only on the generator's outputs, so a seed gives the same B on every standard library
 // (the std::*_distribution algorithms are each library's own).
 // Kept out of the umbrella because <random> is heavy, hosted-only and pulls <cmath>
-// (so the single header drops it under INSIDE_MATH_NO_FP).
+// (an INSIDE_MATH_NO_FP build that must stay free of <cmath> does not include it).
 #ifndef INSIDE_INSIDE_RANDOM_HPP
 #define INSIDE_INSIDE_RANDOM_HPP
 

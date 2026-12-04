@@ -3,8 +3,8 @@
 Every printed form, the format specs and how they round, and the grammar
 `parse` reads. [Conversions and text](../guide/conversions.md) has the
 everyday view. Text needs `<inside/inside/io.hpp>` (and
-`<inside/units/io.hpp>` for quantities); the single header includes
-both unless `INSIDE_NO_STRING` is defined.
+`<inside/units/io.hpp>` for quantities, which brings the units machinery;
+include `units.hpp` to read and print the catalog's units).
 
 ## Printed forms
 

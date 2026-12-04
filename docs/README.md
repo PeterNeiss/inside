@@ -39,7 +39,6 @@ The details behind the guides, and topics most programs never need.
 | [Certifying math](advanced/certify.md) | proving the math of your own grids correct by exhaustion |
 | [Freestanding and bare metal](advanced/freestanding.md) | no exceptions, no FPU, no text |
 | [Reading compiler errors](advanced/diagnostics.md) | decoding the types in a message, the named reasons, probing operations |
-| [The single header](advanced/single-header.md) | one file for everything, Compiler Explorer |
 
 ## Background
 
@@ -59,6 +58,7 @@ and the [certified math pairs](certified.md).
 
 | Header | Holds |
 |---|---|
+| `<inside/fwd.hpp>` | forward declarations: `id`, `key`, `grid`, the policies, `error`, `unit_t`, `reference_t`, `kind_t`, `origin_t` and their keys; names the types, defines none |
 | `<inside/inside.hpp>` | the number: `id`, grids, policies, arithmetic, casts, ranges, `cursor`, `std::hash` and `std::numeric_limits` |
 | `<inside/inside/io.hpp>` | text: `to_string`, `<<`, `>>`, `std::format`, `parse` of a `string_view` |
 | `<inside/inside/formats.hpp>` | the native formats `uint8` … `int64`, `unorm8` …, `uq8_8` …, and the counters |
@@ -68,15 +68,17 @@ and the [certified math pairs](certified.md).
 | `<inside/math/constants.hpp>` | the constants alone (`math::pi`, …), with the engine that computes them |
 | `<inside/units.hpp>` | quantities: the machinery and the SI and ISQ catalog |
 | `<inside/units/core.hpp>` | the machinery alone, enough for units of your own |
-| `<inside/units/io.hpp>` | text of quantities: `to_string`, `<<`, `std::format`, `parse<Q>` with the unit, `>>` into an expected |
+| `<inside/units/io.hpp>` | text of quantities: `to_string`, `<<`, `std::format`, `parse<Q>` with the unit, `>>` into an expected (with `units/core.hpp`; include `units.hpp` for the catalog's units) |
 | `<inside/units/math.hpp>` | math on quantities: roots of units, angles in degrees, `value_cast` across π |
 | `<inside/units/random.hpp>` | `uniform<Q>(rng)` |
-| `<inside/units/mdspan.hpp>` | `std::mdspan` of quantities, `view_in` |
+| `<inside/units/mdspan.hpp>` | `std::mdspan` of quantities, `view_in` (with `units/core.hpp`) |
 | `<inside/units/constants.hpp>` | the physical constants as quantities |
 | `<inside/units/geoalg.hpp>` | geometric algebra: `multivector`, `wedge`, the contractions, `reverse`, `grade<K>`, `inverse`, `dual`, `regressive` |
 | `<inside/units/polynomial.hpp>` | polynomials: `substitute`, `derivative`, `antiderivative`, `divmod` |
 
-The [single header](advanced/single-header.md) holds all of them.
+Each header includes what it needs and nothing more, so a translation unit
+pays only for the features it includes: `inside.hpp` parses in about 0.6 s,
+most of it the standard library, `units.hpp` and `math.hpp` in about 1.7 s.
 
 ## Examples
 

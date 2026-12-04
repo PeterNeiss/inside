@@ -23,10 +23,6 @@ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp   # no ma
 g++-16 -std=c++26 -freflection -O3 -mfma -DNDEBUG -I ../../include p04_math_cost.cpp -o p04
 ```
 
-The committed single header (`../../single_include`) holds `io.hpp`,
-`math.hpp` and `units.hpp` as well; to build a program against it, keep only the
-`#include <inside/inside.hpp>` line and use `-I ../../single_include`.
-
 ## Programs that are meant to fail
 
 `x01_bare_int_rejected.cpp` and `x02_range_rejected.cpp` are **expected not to

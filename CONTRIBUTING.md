@@ -56,7 +56,7 @@ math functions.
 | `fuzz` | the property fuzzer (in an optimized build only: `Release`, `RelWithDebInfo`, `MinSizeRel`) and the differential oracle (`tests/differential`), which recomputes arithmetic, stores and conversions exactly in Python |
 | `accuracy` | the math accuracy sweep |
 | `certify` | the certified math pairs of `docs/certified.md` |
-| `tooling` | the single header is up to date, and no pre-C++26 compatibility code or old name came back |
+| `tooling` | no pre-C++26 compatibility code or old name came back |
 | `perf` | the perf workload (with `INSIDE_BUILD_TOOLS=ON`) |
 
 ## Before a pull request
@@ -74,37 +74,34 @@ runs:
   (`const auto total{a + b};`); `=` stays where a value converts.
 - Comments break at clause and sentence boundaries.
 
-1. **Regenerate the single header** if a header under `include/` changed
-   ([below](#the-single-header)).
-2. **Run the configurations CI runs** (`.github/workflows/ci.yml`): Debug
+1. **Run the configurations CI runs** (`.github/workflows/ci.yml`): Debug
    with sanitizers (`gcc-debug`), Release, `-DINSIDE_MATH_NO_FP=ON`, and
    Debug with `-DINSIDE_WARNINGS_AS_ERRORS=ON`. A weekly CI run adds the
    slow tests (`-DINSIDE_SLOW_TESTS=ON`), `-DINSIDE_CERTIFY_FULL=ON` and
    TSan.
-3. **Update the docs and the changelog.** A user-visible change gets an entry
+2. **Update the docs and the changelog.** A user-visible change gets an entry
    under *Unreleased* in [CHANGELOG.md](CHANGELOG.md), and the pages that
    describe it change with it ([below](#documentation)).
 
-## The single header
+## Header smoke tests
 
-`single_include/inside/inside.hpp` is generated from `include/` by a
-pure-CMake amalgamator (`tools/amalgamate.cmake`) and committed; it is never
-edited by hand.
+Every header compiles on its own (`all_verify_interface_header_sets`, the
+interface header set of the `inside` target). Three translation units check
+what the headers promise together:
 
-```bash
-cmake --build build --target inside.amalgamate   # rewrites single_include/inside/inside.hpp
-ctest --test-dir build -L tooling                # amalgamate_up_to_date fails if it drifted
-ctest --test-dir build -R single_header          # translation units that see only single_include/
-```
+- `freestanding_smoke`: every header but the text ones, with exceptions off
+  and a custom `error_handler`.
+- `nofp_smoke`: every header but the text and random ones under
+  `INSIDE_MATH_NO_FP`, with a poisoned `<cmath>` first on the include path,
+  so no floating-point header comes in.
+- `fwd_only`: `<inside/fwd.hpp>` alone names the types and defines none.
 
-CI also builds `single_header_freestanding_smoke` (exceptions off,
-`INSIDE_NO_STRING`) and `single_header_nofp_smoke`, which puts a poisoned
-`<cmath>` first on the include path to prove that `INSIDE_MATH_NO_FP`
-pulls in no floating-point header.
+A new public header goes into `include/inside/CMakeLists.txt` and into the
+smoke tests that should see it.
 
 ## Developer tools
 
-`tools/` holds what no test runs: the amalgamator, the minimax generator, the
+`tools/` holds what no test runs: the minimax generator, the
 perf comparison scripts below, `symbol_lengths.sh` (how long the names of
 `inside` and quantity types are, mangled and printed) and
 `units_compile_time.sh`.

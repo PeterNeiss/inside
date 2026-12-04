@@ -172,9 +172,10 @@ pain of knowing.
 - **No price on the fast path.** Where the range proves a result fits, the
   generated code is the same as the `int` it replaces
   ([performance.md](performance.md)). Knowing does not cost cycles.
-- **Try it without asking anyone.** The [single header](advanced/single-header.md)
-  works on Compiler Explorer. You can find out what your formula really does in
-  five minutes, privately, before you raise it with anyone.
+- **Try it without asking anyone.** The library is header-only with no
+  dependencies: put `include/` on the include path. You can find out what your
+  formula really does in five minutes, privately, before you raise it with
+  anyone.
 - **Bring what you know.** If you think in Q formats, [the fixed-point page](advanced/fixed-point.md)
   maps them to grids. If you think in physical quantities,
   [units](guide/units.md) put the unit in the type, so the Mars Climate Orbiter

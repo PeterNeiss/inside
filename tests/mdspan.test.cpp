@@ -7,6 +7,7 @@
 #include <inside/inside/io.hpp>
 #include <inside/inside/mdspan.hpp>
 #include <inside/math.hpp>
+#include <inside/units.hpp>
 #include <inside/units/io.hpp>
 #include <inside/units/mdspan.hpp>
 

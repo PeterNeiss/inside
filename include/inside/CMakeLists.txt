@@ -5,6 +5,7 @@ target_sources(
     PUBLIC
         FILE_SET HEADERS
             FILES
+                fwd.hpp
                 inside.hpp
                 inside/arithmetic.hpp
                 inside/casts.hpp
@@ -65,6 +66,7 @@ target_sources(
                 units/detail/algebra.hpp
                 units/detail/geoalg_exp.hpp
                 units/detail/geoalg_log.hpp
+                units/detail/keys.hpp
                 units/detail/point.hpp
                 units/detail/define.hpp
                 units/detail/quantity.hpp

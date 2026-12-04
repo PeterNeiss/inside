@@ -454,8 +454,9 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `units/detail/quantity.hpp` | `id<quantity_key<R, Rep>>`: construction, arithmetic, casts, inside's algorithms on quantities |
 | `units/detail/point.hpp` | `id<point_key<R, O, Rep>>`: points from an origin, their shifts and comparisons |
 
-`single_include/inside/inside.hpp` amalgamates the whole tree
-([the single header](advanced/single-header.md)).
+`fwd.hpp` holds the forward declarations: `inside/key.hpp` (a key is a
+template argument of class type, so it is complete) and
+`units/detail/keys.hpp` (the unit and reference keys, the tag types declared).
 
 ---
 

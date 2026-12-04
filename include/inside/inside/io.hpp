@@ -3,8 +3,6 @@
 // The core (inside.hpp and everything it pulls) never includes this,
 // so a freestanding / bare-metal build that never includes "inside/inside/io.hpp"
 // pays zero <string>/<ostream>/<format> cost.
-// In the single-header amalgamation this whole region is wrapped in `#ifndef INSIDE_NO_STRING`,
-// so defining INSIDE_NO_STRING drops it (and its heavy includes) wholesale.
 //
 // Provides:
 //   * to_string(rational | interval | grid | insidable | arithmetic | error)
