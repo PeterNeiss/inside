@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Images and fields with std::mdspan: indices that are insides prove every access within the extents,
+// Images and fields with std::mdspan: indices that are nums prove every access within the extents,
 // a clamp index pads the edges of a blur,
 // and a sensor's raw codes are viewed as kelvin without copying.
 
@@ -10,22 +10,22 @@
 #include <ranges>
 #include <string>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/math.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
-#include <inside/units/mdspan.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/math.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
+#include <q/units/mdspan.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto DN = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
-} // namespace ins::units
+} // namespace q::units
 
-// Pixel values are quantities in DN; the indices stay plain insides.
+// Pixel values are quantities in DN; the indices stay plain nums.
 using pixel  = id<"[0..255] [DN]">;
 using smooth = id<"[0..255] [DN] round_half_away">; // a blurred pixel: rounded once
 using row    = id<"[0..7] clamp">;                           // clamp: an index past an edge is the edge

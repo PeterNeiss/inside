@@ -1,6 +1,6 @@
 # Storage
 
-An inside stores one private member, its **raw**. The raw's type follows from
+A num stores one private member, its **raw**. The raw's type follows from
 the grid alone; no flag chooses it. This page gives the rules, grids past 64
 bits, and raw access. [Grids](../guide/grids.md) has the short version;
 [internals.md](../internals.md#2-storage-encoding) the decision tree.
@@ -54,7 +54,7 @@ division by a point, which scales the dividend's lattice).
 **Wide raws** behave like any other: compare, `+ - * / %`, negate, every
 policy and hook, `sum`, print, parse, hash and sample, all exact. `+=` and a
 same-notch store are a raw add of the limbs. Read
-one with `numerator()`/`denominator()` (insides on wide raws) or `to<T>()`.
+one with `numerator()`/`denominator()` (nums on wide raws) or `to<T>()`.
 [`wei.cpp`](../../examples/wei.cpp) (10²⁷ points of 10⁻¹⁸ ETH) and
 [`solar_system.cpp`](../../examples/solar_system.cpp) (nanometres across
 ±10¹³ m) use wide raws, as quantities.
@@ -82,19 +82,19 @@ and `id<"[0..1] 1e-30">` has an exact decimal notch of 10⁻³⁰.
 `per<D>`, `_g` and `_q` take grid numbers of any size too
 (`per<0x1p70_g>`, `18446744073709551616_q`).
 
-Grid numbers past 64 bits exist only at compile time; the raw of such an
-inside is a fixed-width integer sized from them. A grid can hold huge values
+Grid numbers past 64 bits exist only at compile time; the raw of such a
+num is a fixed-width integer sized from them. A grid can hold huge values
 in few points (`{2¹⁰⁰, 2¹⁰⁰ + 10}` is a `uint8_t`). So grid numbers are
 formed during compilation only: their operators, and the grid queries that
 return one (`grid_of<B>.step_count()`, `value_unit()`), are `consteval`.
 `residue r = N - 1;` in run-time code works, since `N - 1` is evaluated while
-compiling; `N - n` with a run-time `n` does not compile. An inside takes a
+compiling; `N - n` with a run-time `n` does not compile. A num takes a
 grid number at run time, checked like any store; `B::try_make(N - 1)` reports
 instead of throwing.
 
 ### At run time
 
-Run-time values are insides. The type fixes the grid, and the raw holds any of
+Run-time values are nums. The type fixes the grid, and the raw holds any of
 its values, past 2⁶⁴ points too, so everything a program computes while it
 runs stays exact:
 
@@ -103,9 +103,9 @@ runs stays exact:
 | `x + y`, `x * y`, `x % m`, `divmod(x, m)`, … | exact results on wide raws; the result types are sized at compile time |
 | `x.step()` | the step (x − Lower)/Notch as a `step_t<T>` = `id<key{grid{0, step_count}}>`, with T's raw type |
 | `T::from_step(i)` | the value Lower + i·Notch: plain when `i`'s grid lies within the indices, else checked by T's policy (or `from_step(i, clamp)`, `from_step(i)`) |
-| `step_count_of<T>` | (Upper − Lower)/Notch as a point inside: 0 bytes, printable |
-| `x.numerator()`, `x.denominator()` | the value in lowest terms, as insides on the integers |
-| `std::numeric_limits<T>::min()`, `max()`, `std::cw<lower_of<T>>` | the limits as insides |
+| `step_count_of<T>` | (Upper − Lower)/Notch as a point num: 0 bytes, printable |
+| `x.numerator()`, `x.denominator()` | the value in lowest terms, as nums on the integers |
+| `std::numeric_limits<T>::min()`, `max()`, `std::cw<lower_of<T>>` | the limits as nums |
 
 ```cpp
 using huge = id<"[0..0x1p100]">;
@@ -148,21 +148,21 @@ The raw is private. The supported ways in and out:
 
 - **`b.raw()`**: a const reference to the raw, under every policy (for C
   interop, `&std::as_const(b).raw()`).
-- **`B::from_raw(raw, unsafe)`**: build an inside from a raw, without validation (the
+- **`B::from_raw(raw, unsafe)`**: build a num from a raw, without validation (the
   `unsafe` contract). The entry point for trusted raw transfer.
 - **Writing through `b.raw()`**: only under `unsafe`. Elsewhere it does not
   compile, because the library relies on the raw always being a valid point.
 
 A quantity stores its number and nothing else, so `sizeof(q)` is the size of
-its inside; read its raw in its own unit `u` with
+its num; read its raw in its own unit `u` with
 `q.numerical_value_in(u).raw()`. A unit conversion keeps the raw: km → mm on
 `id<"[0..10]">` is the same `uint8_t`, read on a rescaled grid.
 
 ## Why no representation flags
 
-Storage is not a policy: one grid always has one raw, so two insides on a
+Storage is not a policy: one grid always has one raw, so two nums on a
 grid share their encoding, and every result type finds its own. For a fixed
-wire layout, write the inside into the field (`b.to<std::uint16_t>()` where its
+wire layout, write the num into the field (`b.to<std::uint16_t>()` where its
 grid may not fit, checked) and read
 it back with `B{field}` or `B::try_make(field)`
 ([`storage.cpp`](../../examples/storage.cpp)).

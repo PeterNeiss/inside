@@ -3,22 +3,22 @@
 // inverse hyperbolics, grids rounding toward zero, angles over many turns,
 // sign/copysign, and the counting functions.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/math.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/random.hpp>
+#include <q/math.hpp>
+#include <q/units/math.hpp>
 
 #include <gtest/gtest.h>
 
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <cfloat>
 #include <cmath>
@@ -62,11 +62,11 @@ using ins::test::exact;
 //   pow(b, p/q)                           b^p a q-th power  rational root theorem
 //   sin, cos of a degree or a turn        sin, cos ∈ {0, ±1/2, ±1}    Niven
 namespace math_exact_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace am = ins::math;
-namespace un = ins;
+namespace am = q::math;
+namespace un = q;
 
 namespace {
 template <policy_flag M>
@@ -76,7 +76,7 @@ using halves = id<key{grid{{-64, 64}, per<2>}, M}>;
 template <policy_flag M>
 using quarters = id<key{grid{{-64, 64}, per<4>}, M}>;
 
-// A result as an exact value: an inside, an expected one, or a quantity's number.
+// A result as an exact value: a num, an expected one, or a quantity's number.
 template <class R>
 constexpr rational exact_value(const R& r) {
     if constexpr (requires { r.has_value(); })
@@ -233,8 +233,8 @@ TEST(MathExactTest, mode_on_the_deduced_call) {
 // math::asinh / acosh / atanh: shared domains, auto output grids, exact anchors,
 // and agreement with <cmath> within one output notch on every engine.
 namespace inverse_hyperbolic_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 using A                     = id<"[-64..64] 1/1024 round_half_away">;
@@ -289,13 +289,13 @@ TEST(InverseHyperbolicTest, explicit_output_and_decimal_grids) {
 } // namespace inverse_hyperbolic_tests
 
 // Transcendentals need rounding permission. This exercises
-// `ins::math` on rounding grids: integer-index storage and non-dyadic
+// `q::math` on rounding grids: integer-index storage and non-dyadic
 // (1/100) grids — using exact
 // special values that are bit-exact on both engines and any grid containing them.
 namespace math_snap_grids_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // transcendentals on integer and 1/100 grids
 TEST(MathRoundingTest, transcendentals_on_integer_and_hundredth_grids) {
@@ -338,8 +338,8 @@ TEST(MathRoundingTest, transcendentals_on_integer_and_hundredth_grids) {
 // span + notch (not 2π); an unwrapped radians angle and a turn phase converted
 // at the call do not drift.
 namespace math_turns_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 TEST(MathTurnsTest, a_wrapping_radians_grid_folds_modulo_span_plus_notch) {
     using wrapped = id<"[0..6.28125] 1/64 wrap|round_half_away">;
@@ -384,8 +384,8 @@ TEST(MathTurnsTest, an_unwrapped_radians_angle_stays_exact) {
 // values past 64 bits, the named-output forms and compile-time evaluation. Inputs
 // pass through a volatile, so the run-time paths run.
 namespace math_integer_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 using detail::big_int;
 
@@ -598,14 +598,14 @@ TEST(MathIntegerTest, fractional_lattices) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 template <typename X, typename Y>
 void expect_copysign_fmod_match_rational() {
-    for (const X x : inside_range<X>{})
-        for (const Y y : inside_range<Y>{}) {
+    for (const X x : num_range<X>{})
+        for (const Y y : num_range<Y>{}) {
             const rational rx{x}, ry{y};
             EXPECT_EQ(rational{math::copysign(x, y)}, ry < 0 ? -abs(rx) : abs(rx));
             if (ry != 0) {
@@ -620,7 +620,7 @@ void expect_copysign_fmod_match_rational() {
 }
 template <typename X>
 void expect_algebraic_matches_rational() {
-    for (const X x : inside_range<X>{}) {
+    for (const X x : num_range<X>{}) {
         const rational r{x};
         EXPECT_EQ(rational{math::abs(x)}, abs(r));
         EXPECT_EQ(rational{math::floor(x)}, rational{floor(r)});
@@ -820,7 +820,7 @@ TEST(MathTest, pow_base_with_a_builtin_base_past_int64) {
 }
 
 //---------------------------------------------------------------------------
-// raw_from_offset (inside/detail/storage.hpp) with a signed offset, reached from the
+// raw_from_offset (id/detail/storage.hpp) with a signed offset, reached from the
 // integer fast path of math::fmod (fmod_int_fast, math.hpp). Needs non-rational integer grids and a divisor
 // that excludes zero. math::fmod was otherwise only static_assert-tested.
 //---------------------------------------------------------------------------
@@ -883,8 +883,8 @@ TEST(MathTest, copysign_takes_the_magnitude_and_the_sign) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A bounded continuous Out takes the fraction nearest the result on its bound.
@@ -924,8 +924,8 @@ TEST(MathArmTest, pown_of_a_negative_exponent_is_undefined) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // Counts in [2^63, 2^64) read past int64; gcd and lcm on fractional lattices
@@ -944,8 +944,8 @@ TEST(MathArmTest, integer_functions_past_int64_and_on_fractions) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A fallible function (pow with 0 to a negative power possible) into an
 // unanchored Out passes its error on, through the integer bracket and, for
@@ -965,8 +965,8 @@ TEST(MathArmTest, fallible_function_into_an_unanchored_output) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A wrap output of pow over a base grid above 0 (3^2 = 9 folds to 1); a
@@ -1022,8 +1022,8 @@ TEST(MathArmTest, dd_tier_reads_a_rational_input) {
 // Counts of any size: n past 2^64 with a small k, and a count range past
 // 2^64 whose results stay small.
 namespace big_count_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 template <class N>
 constexpr bool binomial_defined = requires(N a) { math::binomial(a, a); };
@@ -1051,8 +1051,8 @@ TEST(MathIntegerTest, counts_past_64_bits) {
 // pow_base with a base past 64 bits: the integer engine (the double and dd
 // tiers hold ln Base in 64 bits), exact where the power is.
 namespace big_base_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 TEST(MathTest, pow_base_past_64_bits) {
     using X           = id<"[0..1] 1/70">;
@@ -1071,8 +1071,8 @@ TEST(MathTest, pow_base_past_64_bits) {
 // digits, Chudnovsky's π, Brent–McMillan's γ); in arithmetic the simplest
 // point x's resolution needs; compared exactly.
 namespace constant_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 constexpr grid_number two_200 = 1606938044258990275541962092341162602522202993782792835301376_g;
 
@@ -1143,8 +1143,8 @@ TEST(MathConstantsTest, compared_exactly) {
 // names; specs combine in any order; f<T>(x) always names the output.
 //---------------------------------------------------------------------------
 namespace call_form_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 using x_t = id<"[1/4..3/4] 1/64 round_half_away">;                                // every unary domain but acosh's
 using y_t = id<"[1..2] 1/64 round_half_away">;                                    // acosh's
@@ -1162,7 +1162,7 @@ inline constexpr bool range_on_notch = [] {
         return grid_of<S> == grid_of<math::detail::on_notch_t<D, grid_number{per<1 << 20>}>>;
 }();
 
-#define INSIDE_CALL_FORMS(fn, X, v, rounds)                                                                     \
+#define LIBQ_CALL_FORMS(fn, X, v, rounds)                                                                       \
     {                                                                                                           \
         const X x{v};                                                                                           \
         EXPECT_EQ((math::fn<o_t>(x)), (math::fn<o_t, X>(x))) << #fn;                                            \
@@ -1177,20 +1177,20 @@ inline constexpr bool range_on_notch = [] {
     }
 
 TEST(MathCallFormTest, named_spec_and_deduced_forms_agree){
-    INSIDE_CALL_FORMS(exp, x_t, 0.5, true) INSIDE_CALL_FORMS(exp2, x_t, 0.5, true)
-        INSIDE_CALL_FORMS(log, x_t, 0.5, true) INSIDE_CALL_FORMS(log2, x_t, 0.5, true)
-            INSIDE_CALL_FORMS(log10, x_t, 0.5, true) INSIDE_CALL_FORMS(sqrt, x_t, 0.5, true)
-                INSIDE_CALL_FORMS(cbrt, x_t, 0.5, true) INSIDE_CALL_FORMS(sin, x_t, 0.5, true)
-                    INSIDE_CALL_FORMS(cos, x_t, 0.5, true) INSIDE_CALL_FORMS(tan, x_t, 0.5, true)
-                        INSIDE_CALL_FORMS(asin, x_t, 0.5, true) INSIDE_CALL_FORMS(acos, x_t, 0.5, true)
-                            INSIDE_CALL_FORMS(atan, x_t, 0.5, true) INSIDE_CALL_FORMS(sinh, x_t, 0.5, true)
-                                INSIDE_CALL_FORMS(cosh, x_t, 0.5, true) INSIDE_CALL_FORMS(tanh, x_t, 0.5, true)
-                                    INSIDE_CALL_FORMS(asinh, x_t, 0.5, true) INSIDE_CALL_FORMS(acosh, y_t, 1.5, true)
-                                        INSIDE_CALL_FORMS(atanh, x_t, 0.5, true)
-                                            INSIDE_CALL_FORMS(abs, x_t, 0.5, false)
-                                                INSIDE_CALL_FORMS(floor, x_t, 0.5, false)
-                                                    INSIDE_CALL_FORMS(round, x_t, 0.5, false)}
-#undef INSIDE_CALL_FORMS
+    LIBQ_CALL_FORMS(exp, x_t, 0.5, true) LIBQ_CALL_FORMS(exp2, x_t, 0.5, true)
+        LIBQ_CALL_FORMS(log, x_t, 0.5, true) LIBQ_CALL_FORMS(log2, x_t, 0.5, true)
+            LIBQ_CALL_FORMS(log10, x_t, 0.5, true) LIBQ_CALL_FORMS(sqrt, x_t, 0.5, true)
+                LIBQ_CALL_FORMS(cbrt, x_t, 0.5, true) LIBQ_CALL_FORMS(sin, x_t, 0.5, true)
+                    LIBQ_CALL_FORMS(cos, x_t, 0.5, true) LIBQ_CALL_FORMS(tan, x_t, 0.5, true)
+                        LIBQ_CALL_FORMS(asin, x_t, 0.5, true) LIBQ_CALL_FORMS(acos, x_t, 0.5, true)
+                            LIBQ_CALL_FORMS(atan, x_t, 0.5, true) LIBQ_CALL_FORMS(sinh, x_t, 0.5, true)
+                                LIBQ_CALL_FORMS(cosh, x_t, 0.5, true) LIBQ_CALL_FORMS(tanh, x_t, 0.5, true)
+                                    LIBQ_CALL_FORMS(asinh, x_t, 0.5, true) LIBQ_CALL_FORMS(acosh, y_t, 1.5, true)
+                                        LIBQ_CALL_FORMS(atanh, x_t, 0.5, true)
+                                            LIBQ_CALL_FORMS(abs, x_t, 0.5, false)
+                                                LIBQ_CALL_FORMS(floor, x_t, 0.5, false)
+                                                    LIBQ_CALL_FORMS(round, x_t, 0.5, false)}
+#undef LIBQ_CALL_FORMS
 
 TEST(MathCallFormTest, two_argument_and_leading_argument_forms) {
     const x_t a{0.5}, b{0.25};

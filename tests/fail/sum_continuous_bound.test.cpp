@@ -3,11 +3,11 @@
 // A sum of continuous elements adds exactly over lcm(1..D), D their
 // denominator bound; past 4096 bits for that lcm it is rejected instead of
 // reporting overflow at run time.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <array>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     using fine = id<"[0..1] <100000>">;

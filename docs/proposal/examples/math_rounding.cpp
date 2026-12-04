@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: the output's rounding mode picks the point; exact values are exact;
 // compile time and run time agree.
-#include <inside/math.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

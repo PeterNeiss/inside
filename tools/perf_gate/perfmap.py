@@ -77,7 +77,7 @@ ROUNDING = ["trunc", "floor", "ceil", "half_away", "half_even"]
 
 def T(shape, policy="checked"):
     flags = POLICIES[policy][0]
-    return f"inside<{SHAPES[shape][0]}>" if flags == "checked" else f"inside<{SHAPES[shape][0]}, {flags}>"
+    return f"num<{SHAPES[shape][0]}>" if flags == "checked" else f"num<{SHAPES[shape][0]}, {flags}>"
 
 
 def twin_args(policy):
@@ -87,10 +87,10 @@ def twin_args(policy):
 
 # ---------------------------------------------------------------------------
 # A kernel pair. args: list of (kind, type) where kind is
-#   "x"   an inside of `type` (the twin receives its raw)
+#   "x"   a num of `type` (the twin receives its raw)
 #   "int" an int64 in [lo, hi] ("type" = (lo, hi) in C++ expressions)
 #   "dbl" a double in [lo, hi]
-#   "ref" an inside of `type`, passed by reference (compound ops)
+#   "ref" a num of `type`, passed by reference (compound ops)
 # real / ideal: C++ bodies over the parameters a, b, c …
 # ---------------------------------------------------------------------------
 class Pair:
@@ -125,9 +125,9 @@ def int_range(shape, wide):
     return (lo_hi[0] - span, lo_hi[1] + span)
 
 
-@family("store from an integer", ["inside::member (constructor)", "inside::member try_make", "inside::member with",
-                                   "inside::member operator=", "inside exact_cast", "inside conversion_overflows",
-                                   "inside conversion_rounds", "inside conversion_loses"])
+@family("store from an integer", ["num::member (constructor)", "num::member try_make", "num::member with",
+                                   "num::member operator=", "num exact_cast", "num conversion_overflows",
+                                   "num conversion_rounds", "num conversion_loses"])
 def f_store_int():
     for s in NOTCHED:
         for p in POLICIES:
@@ -157,7 +157,7 @@ def f_store_int():
                                f"return {base}::try_make<{POLICIES[p][0]}>(a);", tw)
 
 
-@family("store from a double", ["inside::member (constructor)", "inside::member try_make"])
+@family("store from a double", ["num::member (constructor)", "num::member try_make"])
 def f_store_double():
     for s in NOTCHED:
         lo, hi = int_range(s, False)
@@ -181,17 +181,17 @@ CROSS = [("u8", "s32"), ("s32", "u8"), ("idx", "u8"), ("u8", "q88"), ("q88", "u8
          ("n72", "q88"), ("un", "n60"), ("half", "u8"), ("u8", "half"), ("dec2", "n60"), ("q1616", "dec3")]
 
 
-@family("store from another inside", ["inside::member (constructor)", "inside::member operator=",
-                                      "inside::member try_make", "inside exact_cast"])
-def f_store_inside():
+@family("store from another num", ["num::member (constructor)", "num::member operator=",
+                                      "num::member try_make", "num exact_cast"])
+def f_store_num():
     for dst, src in CROSS:
         for p in ["checked", "clamp", "wrap", "floor", "half_away", "half_even", "clamp_floor"]:
             base = T(dst)
-            tw = f"return twin::store_inside<{base}, {T(src)}, {twin_args(p)}>(a);"
+            tw = f"return twin::store_num<{base}, {T(src)}, {twin_args(p)}>(a);"
             real = (f"return {base}::try_make(a);" if p == "checked"
                     else f"return {base}::try_make<{POLICIES[p][0]}>(a);" if POLICIES[p][1] == "check"
                     else f"return {base}{{a, {POLICIES[p][0]}}};")
-            yield Pair("store from another inside", f"store_inside/{src}->{dst}/{p}", [X(src)], real, tw)
+            yield Pair("store from another num", f"store_num/{src}->{dst}/{p}", [X(src)], real, tw)
 
 
 # --- arithmetic --------------------------------------------------------------
@@ -202,7 +202,7 @@ def res(expr):
     return f"std::remove_cvref_t<decltype({expr})>"
 
 
-@family("+ and -", ["inside operator+", "inside operator-", "math operator+", "math operator-"])
+@family("+ and -", ["num operator+", "num operator-", "math operator+", "math operator-"])
 def f_add():
     for a, b in PAIRS:
         for op, sign in (("+", 1), ("-", -1)):
@@ -211,21 +211,21 @@ def f_add():
                        f"return twin::add<{r}, {T(a)}, {T(b)}, {sign}>(a, b);")
 
 
-@family("×", ["inside operator*", "math operator*"])
+@family("×", ["num operator*", "math operator*"])
 def f_mul():
     for a, b in PAIRS:
         r = res(f"std::declval<{T(a)}>() * std::declval<{T(b)}>()")
         yield Pair("×", f"mul/{a}*{b}", [X(a), X(b)], "return a * b;", f"return twin::mul<{r}, {T(a)}, {T(b)}>(a, b);")
 
 
-@family("unary -", ["inside::member operator-", "inside operator-"])
+@family("unary -", ["num::member operator-", "num operator-"])
 def f_neg():
     for a in NOTCHED:
         r = res(f"-std::declval<{T(a)}>()")
         yield Pair("unary -", f"neg/{a}", [X(a)], "return -a;", f"return twin::neg<{r}, {T(a)}>(a);")
 
 
-@family("comparison", ["inside operator<=>", "inside operator==", "math operator<=>", "math operator=="])
+@family("comparison", ["num operator<=>", "num operator==", "math operator<=>", "math operator=="])
 def f_cmp():
     for a, b in PAIRS:
         yield Pair("comparison", f"less/{a}<{b}", [X(a), X(b)], "return a < b;",
@@ -238,12 +238,12 @@ DIVISORS = {"u8": "{1, 9}", "s32": "{1, 1000}", "q88": "{{1, 16}, per<256>}", "d
             "n60": "{{60, 600}, 60}", "q114": "{{1, 2}, per<16384>}"}
 
 
-@family("division", ["inside operator/", "inside div", "inside mod", "inside divmod", "inside operator%",
+@family("division", ["num operator/", "num div", "num mod", "num divmod", "num operator%",
                      "math operator/"])
 def f_div():
     for a in ["u8", "s32", "q88", "dec2", "n60", "q114", "idx"]:
         for b in ["u8", "s32", "q88", "dec2", "n60"]:
-            nz = f"inside<{DIVISORS[b]}>"
+            nz = f"num<{DIVISORS[b]}>"
             z = T(b)
             yield Pair("division", f"div_exact/{a}/{b}nz", [X(a), ("x", nz)], "return a / b;",
                        f"return twin::div_exact<{T(a)}, {nz}, false>(a, b);")
@@ -266,7 +266,7 @@ def f_div():
 OUTS = {"u8": "q88", "q88": "q88", "dec2": "dec2", "s32": "dec3", "n60": "dec2", "q114": "q114"}
 
 
-@family("mul<Out> and div<Out>", ["inside mul", "inside div", "inside mul_all"])
+@family("mul<Out> and div<Out>", ["num mul", "num div", "num mul_all"])
 def f_onto():
     for a, b in [("q88", "q88"), ("dec2", "q88"), ("dec2", "dec2"), ("u8", "u8"), ("s32", "q114"), ("q114", "q114"),
                  ("n60", "dec3")]:
@@ -277,40 +277,40 @@ def f_onto():
             rng = POLICIES[p][1]
             yield Pair("mul<Out> and div<Out>", f"mul_onto/{a}*{b}->{out}/{p}", [X(a), X(b)], f"return mul<{O}>(a, b);",
                        f"return twin::mul_onto<{O}, {T(a)}, {T(b)}, twin::range::{rng}, twin::mode::{mode}>(a, b);")
-            nz = f"inside<{DIVISORS.get(b, '{1, 9}')}>"
+            nz = f"num<{DIVISORS.get(b, '{1, 9}')}>"
             yield Pair("mul<Out> and div<Out>", f"div_onto/{a}/{b}nz->{out}/{p}", [X(a), ("x", nz)],
                        f"return div<{O}>(a, b);",
                        f"return twin::div_onto<{O}, {T(a)}, {nz}, twin::range::{rng}, twin::mode::{mode}>(a, b);")
 
 
 # --- compound assignment and steps -------------------------------------------
-@family("compound assignment", ["inside::member operator+=", "inside::member operator-=", "inside::member operator*=",
-                                "inside::member operator/=", "inside::member operator%=", "inside::member with",
-                                "inside::member on_clamp", "inside::member on_wrap", "inside::member on_error"])
+@family("compound assignment", ["num::member operator+=", "num::member operator-=", "num::member operator*=",
+                                "num::member operator/=", "num::member operator%=", "num::member with",
+                                "num::member on_clamp", "num::member on_wrap", "num::member on_error"])
 def f_compound():
     for s in NOTCHED:
         for p in ["clamp", "wrap", "unsafe", "clamp_floor", "wrap_half_even"]:
             D = T(s, p)
             for op, sign in (("+=", 1), ("-=", -1)):
                 tw = (f"auto n = twin::add<{T(s)}, {T(s)}, {T(s)}, {sign}>(a, b); (void)n; "
-                      f"return twin::store_inside<{D}, {res(f'std::declval<{T(s)}>() + std::declval<{T(s)}>()')}, "
+                      f"return twin::store_num<{D}, {res(f'std::declval<{T(s)}>() + std::declval<{T(s)}>()')}, "
                       f"{twin_args(p)}>(twin::add<{res(f'std::declval<{T(s)}>() + std::declval<{T(s)}>()')}, {T(s)}, {T(s)}, {sign}>(a, b));")
                 yield Pair("compound assignment", f"compound/{s}{op}/{p}", [("x", D), ("x", D)],
                            f"a {op} b; return a;", tw)
             yield Pair("compound assignment", f"compound/{s}*=/{p}", [("x", D), ("x", D)], "a *= b; return a;",
-                       f"return twin::store_inside<{D}, {res(f'std::declval<{T(s)}>() * std::declval<{T(s)}>()')}, "
+                       f"return twin::store_num<{D}, {res(f'std::declval<{T(s)}>() * std::declval<{T(s)}>()')}, "
                        f"{twin_args(p)}>(twin::mul<{res(f'std::declval<{T(s)}>() * std::declval<{T(s)}>()')}, {T(s)}, {T(s)}>(a, b));")
         # the channels of a checked type
         C = T(s)
         S = res(f"std::declval<{C}>() + std::declval<{C}>()")
-        tw = f"return twin::store_inside<{C}, {S}, twin::range::check, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));"
+        tw = f"return twin::store_num<{C}, {S}, twin::range::check, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));"
         yield Pair("compound assignment", f"compound/{s}+=/policy_ec", [X(s), X(s)],
                    "error ec{}; a.on_error(ec) += b; return std::pair{a, ec};", tw)
         yield Pair("compound assignment", f"compound/{s}+=/on_error", [X(s), X(s)],
                    "int n = 0; a.on_error([&](auto&&...) { ++n; }) += b; return std::pair{a, n};", tw)
         yield Pair("compound assignment", f"compound/{s}+=/on_clamp", [("x", T(s, 'clamp')), ("x", T(s, 'clamp'))],
                    "int n = 0; a.on_clamp([&](auto&&...) { ++n; }) += b; return std::pair{a, n};",
-                   f"return twin::store_inside<{T(s, 'clamp')}, {S}, twin::range::clamp, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));")
+                   f"return twin::store_num<{T(s, 'clamp')}, {S}, twin::range::clamp, twin::mode::trunc, false>(twin::add<{S}, {C}, {C}, 1>(a, b));")
         if s in INTEGER or s in ("q88", "dec2"):
             for p in ["clamp", "wrap"]:
                 yield Pair("compound assignment", f"compound/{s}+=int/{p}", [("x", T(s, p)), ("int", (-50, 50))],
@@ -318,7 +318,7 @@ def f_compound():
                            f"return twin::store_int<{T(s, p)}, {twin_args(p)}>(twin::to_int<{T(s, p)}, long long, twin::mode::trunc>(a).value() + b);")
 
 
-@family("++ and --", ["inside::member operator++", "inside::member operator--", "cursor::member operator++",
+@family("++ and --", ["num::member operator++", "num::member operator--", "cursor::member operator++",
                       "cursor::member operator--"])
 def f_step():
     for s in NOTCHED:
@@ -334,9 +334,9 @@ def f_step():
 
 
 # --- conversions out -----------------------------------------------------------
-@family("conversion out", ["inside::member to", "inside to", "inside::member (conversion)", "inside::member raw",
-                           "inside::member step", "inside::member from_step", "inside::member from_raw",
-                           "inside::member numerator", "inside::member denominator"])
+@family("conversion out", ["num::member to", "num to", "num::member (conversion)", "num::member raw",
+                           "num::member step", "num::member from_step", "num::member from_raw",
+                           "num::member numerator", "num::member denominator"])
 def f_out():
     for s in NOTCHED:
         C = T(s)
@@ -357,8 +357,8 @@ def f_out():
 
 
 # --- helpers ---------------------------------------------------------------------
-@family("min, max, midpoint, lerp, add_all, mul_all", ["inside min", "inside max", "inside midpoint", "inside lerp",
-                                                       "inside add_all", "inside mul_all"])
+@family("min, max, midpoint, lerp, add_all, mul_all", ["num min", "num max", "num midpoint", "num lerp",
+                                                       "num add_all", "num mul_all"])
 def f_helpers():
     for a, b in [(s, s) for s in NOTCHED] + CROSS[:8]:
         yield Pair("min, max, midpoint, lerp, add_all, mul_all", f"min/{a},{b}", [X(a), X(b)], "return min(a, b);",
@@ -376,7 +376,7 @@ def f_helpers():
         yield Pair("min, max, midpoint, lerp, add_all, mul_all", f"mul_all/{s}", [X(s), X(s), X(s)],
                    "return mul_all(a, b, c);", "return (__int128)a * b * c;", note="twin: raws only")
     for s in ["q88", "dec2", "q114", "u8"]:
-        t = "inside<{{0, 1}, per<256>}>"
+        t = "num<{{0, 1}, per<256>}>"
         yield Pair("min, max, midpoint, lerp, add_all, mul_all", f"lerp/{s}", [X(s), X(s), ("x", t)],
                    "return lerp(a, b, c);", "return (long long)a * 256 + ((long long)b - a) * c;",
                    note="twin: exact a + (b − a)·t in raw units")
@@ -384,8 +384,8 @@ def f_helpers():
 
 
 # --- loops: mdspan algorithms, ranges, cursors --------------------------------
-@family("mdspan and range loops", ["inside sum", "inside dot", "inside matrix_product", "inside matrix_vector_product",
-                                   "inside transform_into", "inside indices", "inside end", "range::member begin",
+@family("mdspan and range loops", ["num sum", "num dot", "num matrix_product", "num matrix_vector_product",
+                                   "num transform_into", "num indices", "num end", "range::member begin",
                                    "range::member end", "range::member size", "range::member (constructor)",
                                    "range::member operator=", "cursor::member (constructor)", "cursor::member operator+=",
                                    "cursor::member operator-=", "cursor::member operator+", "cursor::member operator-",
@@ -407,18 +407,18 @@ def f_loops():
                    f"__int128 s = 0; for (int i = 0; i < 1024; ++i) s += (__int128)(long long)a[i] * b[i]; return s;",
                    note="twin in raws (index raws need the Lower terms too)")
         yield Pair(F, f"sum_into/{s}/1024", [("arr", (t, 1024))],
-                   f"return sum<inside<{{0, 1000000000}}, clamp>>(std::mdspan{{a, std::extents<std::size_t, 1024>{{}}}});",
+                   f"return sum<num<{{0, 1000000000}}, clamp>>(std::mdspan{{a, std::extents<std::size_t, 1024>{{}}}});",
                    "long long s = 0; for (int i = 0; i < 1024; ++i) s += a[i]; return s;")
     m = T("q114")
     yield Pair(F, "matrix_product/q114/8x8", [("arr", (m, 64)), ("arr", (m, 64))],
-               "static std::array<inside<{{-8, 8}, per<16384>}, clamp | round_half_away>, 64> c; "
+               "static std::array<num<{{-8, 8}, per<16384>}, clamp | round_half_away>, 64> c; "
                "(void)matrix_product(std::mdspan{a, std::extents<std::size_t, 8, 8>{}}, std::mdspan{b, std::extents<std::size_t, 8, 8>{}}, "
                "std::mdspan{c.data(), std::extents<std::size_t, 8, 8>{}}); return c[5].raw();",
                "static std::array<int, 64> c; for (int i = 0; i < 8; ++i) for (int k = 0; k < 8; ++k) { long long s = 0; "
                "for (int j = 0; j < 8; ++j) s += (long long)(a[i * 8 + j] - 32768) * (b[j * 8 + k] - 32768); "
                "long long q = (s + (s < 0 ? -8192 : 8192)) / 16384 + 32768; c[i * 8 + k] = (int)(q < 0 ? 0 : q > 131072 ? 131072 : q); } return c[5];")
     yield Pair(F, "matrix_vector_product/q114/8", [("arr", (m, 64)), ("arr", (m, 8))],
-               "static std::array<inside<{{-16, 16}, per<16384>}, clamp | round_half_away>, 8> c; "
+               "static std::array<num<{{-16, 16}, per<16384>}, clamp | round_half_away>, 8> c; "
                "(void)matrix_vector_product(std::mdspan{a, std::extents<std::size_t, 8, 8>{}}, std::mdspan{b, std::extents<std::size_t, 8>{}}, "
                "std::mdspan{c.data(), std::extents<std::size_t, 8>{}}); return c[5].raw();",
                "static std::array<int, 8> c; for (int i = 0; i < 8; ++i) { long long s = 0; "
@@ -426,7 +426,7 @@ def f_loops():
                "c[i] = (int)((s + (s < 0 ? -8192 : 8192)) / 16384 + 262144); } return c[5];")
     u = T("u8")
     yield Pair(F, "transform_into/u8/1024", [("arr", (u, 1024)), ("arr", (u, 1024))],
-               "static std::array<inside<{0, 400}>, 1024> c; (void)transform_into(std::mdspan{a, std::extents<std::size_t, 1024>{}}, "
+               "static std::array<num<{0, 400}>, 1024> c; (void)transform_into(std::mdspan{a, std::extents<std::size_t, 1024>{}}, "
                "std::mdspan{b, std::extents<std::size_t, 1024>{}}, std::mdspan{c.data(), std::extents<std::size_t, 1024>{}}, "
                "[](auto x, auto y) { return x + y; }); return c[7].raw();",
                "static std::array<std::uint16_t, 1024> c; for (int i = 0; i < 1024; ++i) c[i] = (std::uint16_t)(a[i] + b[i]); return c[7];")
@@ -436,10 +436,10 @@ def f_loops():
                "long long s = 0; for (int r = 0; r < 32; ++r) for (int c = 0; c < 32; ++c) s += r * 32 + c + a; return s;")
     for s in ["u8", "q88", "s32"]:
         yield Pair(F, f"values_loop/{s}", [("custom", ("int a", "int a", "", "j", "j"))],
-                   f"long long n = 0; for (auto v : values<inside<{{0, 1000}}>>) n += v.raw() ^ a; return n;",
+                   f"long long n = 0; for (auto v : values<num<{{0, 1000}}>>) n += v.raw() ^ a; return n;",
                    "long long n = 0; for (int v = 0; v <= 1000; ++v) n += v ^ a; return n;")
     yield Pair(F, "cursor_loop/1000", [("custom", ("int a", "int a", "", "j", "j"))],
-               "long long n = 0; for (cursor<inside<{0, 1000}>> c; c != end(c); ++c) n += (*c).raw() ^ a; return n;",
+               "long long n = 0; for (cursor<num<{0, 1000}>> c; c != end(c); ++c) n += (*c).raw() ^ a; return n;",
                "long long n = 0; for (int v = 0; v < 1000; ++v) n += v ^ a; return n;")
 
 
@@ -461,66 +461,66 @@ def f_loops():
                        "point::member quantity_from_zero"])
 def f_units():
     F = "quantities"
-    m = "quantity<si::metre, inside<{0, 100000}>>"
-    km = "quantity<si::kilo(si::metre), inside<{{0, 100}, per<1000>}>>"
-    s_ = "quantity<si::second, inside<{1, 1000}>>"
-    mn = "quantity<si::minute, inside<{0, 600}>>"
-    deg = "quantity<si::degree, inside<{{0, 360}, per<64>}, round_half_away>>"
-    rad = "quantity<si::radian, inside<{{0, 8}, per<(1 << 20)>}, round_half_away>>"
-    yield Pair(F, "q_add/m+m", [("qn", m), ("qn", m)], "return a + b;", "return a + b;", "inside")
-    yield Pair(F, "q_add/m+km", [("qn", m), ("qn", km)], "return a + b;", "return a + b * 1000_q;", "inside")
-    yield Pair(F, "q_sub/km-m", [("qn", km), ("qn", m)], "return a - b;", "return a * 1000_q - b;", "inside")
-    yield Pair(F, "q_mul/m*s", [("qn", m), ("qn", s_)], "return a * b;", "return a * b;", "inside")
-    yield Pair(F, "q_div/m/s", [("qn", m), ("qn", s_)], "return a / b;", "return a / b;", "inside")
-    yield Pair(F, "q_less/m<km", [("qn", m), ("qn", km)], "return a < b;", "return a < b * 1000_q;", "inside")
-    yield Pair(F, "q_equal/m==km", [("qn", m), ("qn", km)], "return a == b;", "return a == b * 1000_q;", "inside")
-    yield Pair(F, "q_in/km->m", [("qn", km)], "return a.in(si::metre);", "return a * 1000_q;", "inside")
+    m = "quantity<si::metre, num<{0, 100000}>>"
+    km = "quantity<si::kilo(si::metre), num<{{0, 100}, per<1000>}>>"
+    s_ = "quantity<si::second, num<{1, 1000}>>"
+    mn = "quantity<si::minute, num<{0, 600}>>"
+    deg = "quantity<si::degree, num<{{0, 360}, per<64>}, round_half_away>>"
+    rad = "quantity<si::radian, num<{{0, 8}, per<(1 << 20)>}, round_half_away>>"
+    yield Pair(F, "q_add/m+m", [("qn", m), ("qn", m)], "return a + b;", "return a + b;", "num")
+    yield Pair(F, "q_add/m+km", [("qn", m), ("qn", km)], "return a + b;", "return a + b * 1000_q;", "num")
+    yield Pair(F, "q_sub/km-m", [("qn", km), ("qn", m)], "return a - b;", "return a * 1000_q - b;", "num")
+    yield Pair(F, "q_mul/m*s", [("qn", m), ("qn", s_)], "return a * b;", "return a * b;", "num")
+    yield Pair(F, "q_div/m/s", [("qn", m), ("qn", s_)], "return a / b;", "return a / b;", "num")
+    yield Pair(F, "q_less/m<km", [("qn", m), ("qn", km)], "return a < b;", "return a < b * 1000_q;", "num")
+    yield Pair(F, "q_equal/m==km", [("qn", m), ("qn", km)], "return a == b;", "return a == b * 1000_q;", "num")
+    yield Pair(F, "q_in/km->m", [("qn", km)], "return a.in(si::metre);", "return a * 1000_q;", "num")
     yield Pair(F, "q_numerical_value_in/km->m", [("qn", km)], "return a.numerical_value_in(si::metre);",
-               "return a * 1000_q;", "inside")
+               "return a * 1000_q;", "num")
     yield Pair(F, "q_ctor_other_unit/min<-s", [("int", (0, 36000))],
                f"return {mn}::try_make<round_floor>(a, si::second);",
-               "return inside<{{0, 36000}, 60}, round_floor>::try_make(a);", "inside")
+               "return num<{{0, 36000}, 60}, round_floor>::try_make(a);", "num")
     yield Pair(F, "q_ctor_clamp/m", [("int", (-1000, 101000))], f"return {m}{{a, si::metre, clamp}};",
-               "return inside<{0, 100000}>{a, clamp};", "inside")
-    yield Pair(F, "q_compound/m+=m/clamp", [("qn", f"quantity<si::metre, inside<{{0, 100000}}, clamp>>"),
-                                            ("qn", f"quantity<si::metre, inside<{{0, 100000}}, clamp>>")],
-               "a += b; return a;", "a += b; return a;", "inside")
-    yield Pair(F, "q_compound/m+=km/clamp", [("qn", f"quantity<si::metre, inside<{{0, 100000}}, clamp>>"), ("qn", km)],
-               "a += b; return a;", "a += b * 1000_q; return a;", "inside")
+               "return num<{0, 100000}>{a, clamp};", "num")
+    yield Pair(F, "q_compound/m+=m/clamp", [("qn", f"quantity<si::metre, num<{{0, 100000}}, clamp>>"),
+                                            ("qn", f"quantity<si::metre, num<{{0, 100000}}, clamp>>")],
+               "a += b; return a;", "a += b; return a;", "num")
+    yield Pair(F, "q_compound/m+=km/clamp", [("qn", f"quantity<si::metre, num<{{0, 100000}}, clamp>>"), ("qn", km)],
+               "a += b; return a;", "a += b * 1000_q; return a;", "num")
     yield Pair(F, "q_policy_ec/m+=m", [("qn", m), ("qn", m)], "error ec{}; a.on_error(ec) += b; return std::pair{a, ec};",
-               "error ec{}; a.on_error(ec) += b; return std::pair{a, ec};", "inside")
-    yield Pair(F, "q_scale/m*=n", [("qn", f"quantity<si::metre, inside<{{0, 100000}}, clamp>>"), ("int", (0, 9))],
-               "a *= b; return a;", "a *= b; return a;", "inside")
+               "error ec{}; a.on_error(ec) += b; return std::pair{a, ec};", "num")
+    yield Pair(F, "q_scale/m*=n", [("qn", f"quantity<si::metre, num<{{0, 100000}}, clamp>>"), ("int", (0, 9))],
+               "a *= b; return a;", "a *= b; return a;", "num")
     yield Pair(F, "q_value_cast/m->km", [("qn", m)],
-               f"return value_cast<quantity<si::kilo(si::metre), inside<{{0, 100}}, round_half_away>>>(a);",
-               "return inside<{0, 100}, round_half_away>{a / 1000_q};", "inside")
-    yield Pair(F, "q_value_cast_pi/deg->rad", [("qn", deg)], "return value_cast<si::radian, inside<{{0, 8}, per<(1 << 20)>}, round_half_away>>(a);",
-               "return inside<{{0, 8}, per<(1 << 20)>}, round_half_away>::try_make(double(a) * (std::numbers::pi / 180));",
-               "inside", note="ideal rounds a double product: not correctly rounded")
-    yield Pair(F, "q_kind_cast/height", [("qn", "quantity<isq::length[si::metre], inside<{0, 100000}>>")],
-               "return kind_cast<isq::height>(a);", "return a;", "inside")
-    yield Pair(F, "q_min/m,km", [("qn", m), ("qn", km)], "return min(a, b);", "return min(a, b * 1000_q);", "inside")
+               f"return value_cast<quantity<si::kilo(si::metre), num<{{0, 100}}, round_half_away>>>(a);",
+               "return num<{0, 100}, round_half_away>{a / 1000_q};", "num")
+    yield Pair(F, "q_value_cast_pi/deg->rad", [("qn", deg)], "return value_cast<si::radian, num<{{0, 8}, per<(1 << 20)>}, round_half_away>>(a);",
+               "return num<{{0, 8}, per<(1 << 20)>}, round_half_away>::try_make(double(a) * (std::numbers::pi / 180));",
+               "num", note="ideal rounds a double product: not correctly rounded")
+    yield Pair(F, "q_kind_cast/height", [("qn", "quantity<isq::length[si::metre], num<{0, 100000}>>")],
+               "return kind_cast<isq::height>(a);", "return a;", "num")
+    yield Pair(F, "q_min/m,km", [("qn", m), ("qn", km)], "return min(a, b);", "return min(a, b * 1000_q);", "num")
     yield Pair(F, "q_div_mode/m/s", [("qn", m), ("qn", s_)], "return div(a, b, round_floor);",
-               "return div(a, b, round_floor);", "inside")
+               "return div(a, b, round_floor);", "num")
     yield Pair(F, "q_to/m->int", [("qn", m)], "return a.numerical_value_in(si::metre).to<long long>();",
-               "return a.to<long long>();", "inside")
-    yield Pair(F, "q_pow2/m", [("qn", m)], "return pow<2>(a);", "return a * a;", "inside")
-    yield Pair(F, "q_incr/s", [("qn", f"quantity<si::second, inside<{{1, 1000}}, clamp>>")], "++a; return a;",
-               "++a; return a;", "inside")
+               "return a.to<long long>();", "num")
+    yield Pair(F, "q_pow2/m", [("qn", m)], "return pow<2>(a);", "return a * a;", "num")
+    yield Pair(F, "q_incr/s", [("qn", f"quantity<si::second, num<{{1, 1000}}, clamp>>")], "++a; return a;",
+               "++a; return a;", "num")
     # points: temperatures
-    kp = "quantity_point<si::kelvin, si::absolute_zero, inside<{{0, 400}, per<100>}>>"
-    yield Pair(F, "point_plus/K+dK", [("custom", (f"{kp} a", f"inside<{{{{0, 400}}, per<100>}}> a",
-               f"std::vector<{kp}> xa(1024); std::vector<inside<{{{{0, 400}}, per<100>}}>> ra(1024); "
-               f"for (int j = 0; j < 1024; ++j) {{ ra[j] = sample<inside<{{{{0, 400}}, per<100>}}>>(g); "
-               f"xa[j] = {kp}{{iu::detail::quantity_access::make<quantity<si::kelvin, inside<{{{{0, 400}}, per<100>}}>>>(ra[j])}}; }}",
+    kp = "quantity_point<si::kelvin, si::absolute_zero, num<{{0, 400}, per<100>}>>"
+    yield Pair(F, "point_plus/K+dK", [("custom", (f"{kp} a", f"num<{{{{0, 400}}, per<100>}}> a",
+               f"std::vector<{kp}> xa(1024); std::vector<num<{{{{0, 400}}, per<100>}}>> ra(1024); "
+               f"for (int j = 0; j < 1024; ++j) {{ ra[j] = sample<num<{{{{0, 400}}, per<100>}}>>(g); "
+               f"xa[j] = {kp}{{iu::detail::quantity_access::make<quantity<si::kelvin, num<{{{{0, 400}}, per<100>}}>>>(ra[j])}}; }}",
                "xa[j]", "ra[j]"))],
-               "return a + 1_q * si::kelvin;", "return a + 1_q;", "inside")
-    yield Pair(F, "point_in/K->degC", [("custom", (f"{kp} a", f"inside<{{{{0, 400}}, per<100>}}> a",
-               f"std::vector<{kp}> xa(1024); std::vector<inside<{{{{0, 400}}, per<100>}}>> ra(1024); "
-               f"for (int j = 0; j < 1024; ++j) {{ ra[j] = sample<inside<{{{{0, 400}}, per<100>}}>>(g); "
-               f"xa[j] = {kp}{{iu::detail::quantity_access::make<quantity<si::kelvin, inside<{{{{0, 400}}, per<100>}}>>>(ra[j])}}; }}",
+               "return a + 1_q * si::kelvin;", "return a + 1_q;", "num")
+    yield Pair(F, "point_in/K->degC", [("custom", (f"{kp} a", f"num<{{{{0, 400}}, per<100>}}> a",
+               f"std::vector<{kp}> xa(1024); std::vector<num<{{{{0, 400}}, per<100>}}>> ra(1024); "
+               f"for (int j = 0; j < 1024; ++j) {{ ra[j] = sample<num<{{{{0, 400}}, per<100>}}>>(g); "
+               f"xa[j] = {kp}{{iu::detail::quantity_access::make<quantity<si::kelvin, num<{{{{0, 400}}, per<100>}}>>>(ra[j])}}; }}",
                "xa[j]", "ra[j]"))],
-               "return a.quantity_from(si::ice_point);", "return a - 273.15_q;", "inside")
+               "return a.quantity_from(si::ice_point);", "return a - 273.15_q;", "num")
 
 
 # --- geometric algebra -----------------------------------------------------------
@@ -533,7 +533,7 @@ def f_ga():
     F = "geometric algebra"
     pre = ("inline constexpr auto e1 = iu::basis_vector<\"e1\", +1>; inline constexpr auto e2 = iu::basis_vector<\"e2\", +1>; "
            "inline constexpr auto e3 = iu::basis_vector<\"e3\", +1>;")
-    P = "inside<{-100, 100}>"
+    P = "num<{-100, 100}>"
     cx = f"iu::multivector<{P}, iu::quantity<e1 * e2, {P}>>"
     vec = f"iu::multivector<iu::quantity<e1, {P}>, iu::quantity<e2, {P}>, iu::quantity<e3, {P}>>"
     def mk(t, n):
@@ -545,11 +545,11 @@ def f_ga():
     two = [("custom", (f"{cx} a", f"std::array<{P}, 2> a", cx_setup, "xa[j]", "ra[j]")),
            ("custom", (f"{cx} b", f"std::array<{P}, 2> b", "", "xb[j]", "rb[j]"))]
     yield Pair(F, "ga_mul/complex", two, "return a * b;",
-               "return std::pair{a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]};", "inside", note=pre)
-    yield Pair(F, "ga_add/complex", two, "return a + b;", "return std::pair{a[0] + b[0], a[1] + b[1]};", "inside", note=pre)
+               "return std::pair{a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]};", "num", note=pre)
+    yield Pair(F, "ga_add/complex", two, "return a + b;", "return std::pair{a[0] + b[0], a[1] + b[1]};", "num", note=pre)
     yield Pair(F, "ga_squared_norm/complex", two[:1], "return squared_norm(a);",
-               "return a[0] * a[0] + a[1] * a[1];", "inside", note=pre)
-    yield Pair(F, "ga_reverse/complex", two[:1], "return reverse(a);", "return std::pair{a[0], -a[1]};", "inside", note=pre)
+               "return a[0] * a[0] + a[1] * a[1];", "num", note=pre)
+    yield Pair(F, "ga_reverse/complex", two[:1], "return reverse(a);", "return std::pair{a[0], -a[1]};", "num", note=pre)
     v_setup = (f"std::vector<{vec}> xa(1024), xb(1024); std::vector<std::array<{P}, 3>> ra(1024), rb(1024); "
                f"for (int j = 0; j < 1024; ++j) {{ for (int k = 0; k < 3; ++k) {{ ra[j][k] = sample<{P}>(g); rb[j][k] = sample<{P}>(g); }} "
                f"xa[j] = {vec}{{ra[j][0] * e1, ra[j][1] * e2, ra[j][2] * e3}}; xb[j] = {vec}{{rb[j][0] * e1, rb[j][1] * e2, rb[j][2] * e3}}; }}")
@@ -557,16 +557,16 @@ def f_ga():
           ("custom", (f"{vec} b", f"std::array<{P}, 3> b", "", "xb[j]", "rb[j]"))]
     yield Pair(F, "ga_wedge/vec3", vv, "return wedge(a, b);",
                "return std::tuple{a[0] * b[1] - a[1] * b[0], a[1] * b[2] - a[2] * b[1], a[0] * b[2] - a[2] * b[0]};",
-               "inside", note=pre)
+               "num", note=pre)
     yield Pair(F, "ga_scalar_product/vec3", vv, "return scalar_product(a, b);",
-               "return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];", "inside", note=pre)
+               "return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];", "num", note=pre)
     yield Pair(F, "ga_mul/vec3", vv, "return a * b;",
                "return std::tuple{a[0] * b[0] + a[1] * b[1] + a[2] * b[2], a[0] * b[1] - a[1] * b[0], "
-               "a[1] * b[2] - a[2] * b[1], a[0] * b[2] - a[2] * b[0]};", "inside", note=pre)
+               "a[1] * b[2] - a[2] * b[1], a[0] * b[2] - a[2] * b[0]};", "num", note=pre)
 
 
 # --- text ------------------------------------------------------------------------
-@family("text", ["inside to_string", "inside parse", "inside parse_exact", "inside operator<<", "inside operator>>",
+@family("text", ["num to_string", "num parse", "num parse_exact", "num operator<<", "num operator>>",
                  "units to_string", "units parse", "units parse_exact", "units operator<<"])
 def f_text():
     F = "text"
@@ -597,9 +597,9 @@ def f_text():
                    "format", note="ideal formats the raw integer")
         yield Pair(F, f"ostream/{s}", [X(s)], "static std::ostringstream os; os.str({}); os << a; return os.tellp();",
                    "static std::ostringstream os; os.str({}); os << (long long)a; return os.tellp();", "ostream")
-    m = "quantity<si::metre, inside<{{0, 100000}, per<100>}>>"
+    m = "quantity<si::metre, num<{{0, 100000}, per<100>}>>"
     yield Pair(F, "to_string/quantity", [("qn", m)], "return to_string(a);",
-               "auto s = to_string(a); s += \" m\"; return s;", "inside")
+               "auto s = to_string(a); s += \" m\"; return s;", "num")
 
 
 # --- grids past 64 bits ---------------------------------------------------------
@@ -607,7 +607,7 @@ def f_text():
 def f_wide():
     F = "grids past 64 bits"
     for bits in [100, 200, 1000]:
-        t = f"inside<{{0, bd::grid_rational{{bd::big_int{{1}} << {bits}}}}}>"
+        t = f"num<{{0, bd::grid_rational{{bd::big_int{{1}} << {bits}}}}}>"
         mp = ("custom", (f"{t} a", "const __mpz_struct* a",
                          f"std::vector<{t}> xa(1024); std::vector<mpz_t> ra(1024); for (int j = 0; j < 1024; ++j) {{ "
                          f"xa[j] = sample<{t}>(g); mpz_init(ra[j]); mpz_import(ra[j], sizeof(xa[j].raw()) / 8, -1, 8, 0, 0, &xa[j].raw()); }}",
@@ -627,7 +627,7 @@ def f_wide():
         yield Pair(F, f"wide_to_string/{bits}", [mp], "return to_string(a);",
                    "static char buf[400]; mpz_get_str(buf, 10, a); return std::string(buf);", "gmp")
     for bits in [65, 100, 127]:
-        t = f"inside<{{0, bd::grid_rational{{bd::big_int{{1}} << {bits}}}}}>"
+        t = f"num<{{0, bd::grid_rational{{bd::big_int{{1}} << {bits}}}}}>"
         u = ("custom", (f"{t} a", "unsigned __int128 a",
                         f"std::vector<{t}> xa(1024); std::vector<unsigned __int128> ra(1024); for (int j = 0; j < 1024; ++j) {{ "
                         f"xa[j] = sample<{t}>(g); std::memcpy(&ra[j], &xa[j].raw(), 16); }}", "xa[j]", "ra[j]"))
@@ -644,31 +644,31 @@ def f_wide():
                               "math multinomial", "math gcd", "math lcm"])
 def f_integer():
     F = "integer functions"
-    n20 = "inside<{0, 20}>"
+    n20 = "num<{0, 20}>"
     yield Pair(F, "factorial/0..20", [("xn", n20)], "return math::factorial(a);",
                "static constexpr auto t = [] { std::array<unsigned long long, 21> f{1}; for (int i = 1; i < 21; ++i) f[i] = f[i - 1] * i; return f; }(); "
                "return t[a.raw()];", "table")
-    n60 = "inside<{0, 60}>"
-    yield Pair(F, "binomial/60", [("xn", n60), ("xn", "inside<{0, 30}>")], "return math::binomial(a, b);",
+    n60 = "num<{0, 60}>"
+    yield Pair(F, "binomial/60", [("xn", n60), ("xn", "num<{0, 30}>")], "return math::binomial(a, b);",
                "unsigned long long n = a.raw(), k = b.raw(); if (k > n) return 0ULL; unsigned long long r = 1; "
                "for (unsigned long long i = 1; i <= k; ++i) r = r * (n - k + i) / i; return r;", "loop")
-    yield Pair(F, "falling_factorial/20,5", [("xn", n20), ("xn", "inside<{0, 5}>")], "return math::falling_factorial(a, b);",
+    yield Pair(F, "falling_factorial/20,5", [("xn", n20), ("xn", "num<{0, 5}>")], "return math::falling_factorial(a, b);",
                "unsigned long long r = 1; for (int i = 0; i < (int)b.raw(); ++i) r *= a.raw() - i; return r;", "loop")
-    yield Pair(F, "rising_factorial/20,5", [("xn", n20), ("xn", "inside<{0, 5}>")], "return math::rising_factorial(a, b);",
+    yield Pair(F, "rising_factorial/20,5", [("xn", n20), ("xn", "num<{0, 5}>")], "return math::rising_factorial(a, b);",
                "unsigned long long r = 1; for (int i = 0; i < (int)b.raw(); ++i) r *= a.raw() + i; return r;", "loop")
-    yield Pair(F, "multinomial/3x10", [("xn", "inside<{0, 10}>"), ("xn", "inside<{0, 10}>"), ("xn", "inside<{0, 10}>")],
+    yield Pair(F, "multinomial/3x10", [("xn", "num<{0, 10}>"), ("xn", "num<{0, 10}>"), ("xn", "num<{0, 10}>")],
                "return math::multinomial(a, b, c);",
                "auto bin = [](unsigned long long n, unsigned long long k) { unsigned long long r = 1; "
                "for (unsigned long long i = 1; i <= k; ++i) r = r * (n - k + i) / i; return r; }; "
                "return bin(a.raw() + b.raw(), b.raw()) * bin(a.raw() + b.raw() + c.raw(), c.raw());", "loop")
-    s32 = "inside<{-100000, 100000}>"
+    s32 = "num<{-100000, 100000}>"
     yield Pair(F, "gcd/s32", [("xn", s32), ("xn", s32)], "return math::gcd(a, b);",
                "return std::gcd((long long)a.raw(), (long long)b.raw());", "std::gcd")
-    yield Pair(F, "lcm/1..1000", [("xn", "inside<{1, 1000}>"), ("xn", "inside<{1, 1000}>")], "return math::lcm(a, b);",
+    yield Pair(F, "lcm/1..1000", [("xn", "num<{1, 1000}>"), ("xn", "num<{1, 1000}>")], "return math::lcm(a, b);",
                "return std::lcm((long long)a.raw(), (long long)b.raw());", "std::lcm")
 
 
-@family("random", ["inside uniform", "units uniform"])
+@family("random", ["num uniform", "units uniform"])
 def f_random():
     F = "random"
     rng = ("custom", ("int a", "int a", "", "j", "j"))
@@ -681,8 +681,8 @@ def f_random():
                    f"if (l < n) {{ const unsigned long long th = -n % n; while (l < th) {{ m = (unsigned __int128)e() * n; l = (unsigned long long)m; }} }} "
                    f"return (long long)(m >> 64) + twin::enc<{t}>::lo;", "Lemire")
     yield Pair(F, "uniform/quantity", [rng],
-               "static std::mt19937_64 e{a}; return uniform<quantity<si::metre, inside<{0, 1000}>>>(e);",
-               "static std::mt19937_64 e{a}; return uniform<inside<{0, 1000}>>(e);", "inside")
+               "static std::mt19937_64 e{a}; return uniform<quantity<si::metre, num<{0, 1000}>>>(e);",
+               "static std::mt19937_64 e{a}; return uniform<num<{0, 1000}>>(e);", "num")
 
 
 # --- math ------------------------------------------------------------------------
@@ -718,7 +718,7 @@ MATH_OUT = [("2^-20", "per<(1 << 20)>"), ("2^-40", "per<(std::int64_t{1} << 40)>
 def f_math():
     F = "math functions"
     for name, grid, glibc, cr in MATH1:
-        t = f"inside<{grid}, round_half_away>"
+        t = f"num<{grid}, round_half_away>"
         refs = [("glibc", glibc)] + ([("core-math", cr)] if cr else [])
         outs = [("deduced", None)] + MATH_OUT
         for out_name, spec in outs:
@@ -734,7 +734,7 @@ def f_math():
     for name, a_grid, b_grid, glibc, cr in [("atan2", "{{-1, 1}, per<16384>}", "{{-1, 1}, per<16384>}", "std::atan2", "cr_atan2"),
                                             ("hypot", "{{-8, 8}, per<16384>}", "{{0, 4}, per<16384>}", "std::hypot", "cr_hypot"),
                                             ("pow", "{{1, 16}, per<65536>}", "{{-2, 2}, per<16384>}", "std::pow", "cr_pow")]:
-        ta, tb = f"inside<{a_grid}, round_half_away>", f"inside<{b_grid}, round_half_away>"
+        ta, tb = f"num<{a_grid}, round_half_away>", f"num<{b_grid}, round_half_away>"
         for out_name, spec in [("deduced", None), ("2^-20", "per<(1 << 20)>"), ("2^-52", "per<(std::int64_t{1} << 52)>")]:
             call = f"math::{name}(a, b)" if spec is None else f"math::{name}<{spec}>(a, b)"
             O = f"unexp_t<decltype({call.replace('(a, b)', f'(std::declval<{ta}>(), std::declval<{tb}>())')})>"
@@ -742,7 +742,7 @@ def f_math():
                 yield Pair(F, f"{name}/{out_name}/half_away/{ref}", [("x", ta), ("x", tb)], f"return {call};",
                            f"return twin::store_double<{O}, twin::range::none, twin::mode::half_away>("
                            f"{fn}(twin::to_double<{ta}>(a), twin::to_double<{tb}>(b)));", ref)
-    alg = "inside<{{-8, 8}, per<16384>}, round_half_away>"
+    alg = "num<{{-8, 8}, per<16384>}, round_half_away>"
     for name, tw in [("abs", "return a < 131072 ? 262144 - a : a;"), ("floor", "return (a >> 14);"),
                      ("ceil", "return (a + 16383) >> 14;"), ("round", "return (a + 8192) >> 14;"),
                      ("trunc", "return a < 131072 ? (a + 16383) >> 14 : a >> 14;"),
@@ -752,20 +752,20 @@ def f_math():
                "long long v = (long long)a - 131072; return v * v * v;", "twin")
     yield Pair(F, "copysign/q114x", [("x", alg), ("x", alg)], "return math::copysign(a, b);",
                "long long m = (long long)a - 131072; m = m < 0 ? -m : m; return b < 131072 ? -m : m;", "twin")
-    yield Pair(F, "fmod/q114x", [("x", alg), ("x", "inside<{{1, 4}, per<16384>}, round_half_away>")],
+    yield Pair(F, "fmod/q114x", [("x", alg), ("x", "num<{{1, 4}, per<16384>}, round_half_away>")],
                "return math::fmod(a, b);", "long long x = (long long)a - 131072; return x % (long long)b;", "twin")
-    yield Pair(F, "pow_base10/q114x", [("x", "inside<{{-4, 4}, per<16384>}, round_half_away>")],
+    yield Pair(F, "pow_base10/q114x", [("x", "num<{{-4, 4}, per<16384>}, round_half_away>")],
                "return math::pow_base<10>(a);",
-               "return twin::store_double<unexp_t<decltype(math::pow_base<10>(std::declval<inside<{{-4, 4}, per<16384>}, round_half_away>>()))>, "
-               "twin::range::none, twin::mode::half_away>(std::pow(10.0, twin::to_double<inside<{{-4, 4}, per<16384>}, round_half_away>>(a)));",
+               "return twin::store_double<unexp_t<decltype(math::pow_base<10>(std::declval<num<{{-4, 4}, per<16384>}, round_half_away>>()))>, "
+               "twin::range::none, twin::mode::half_away>(std::pow(10.0, twin::to_double<num<{{-4, 4}, per<16384>}, round_half_away>>(a)));",
                "glibc")
-    deg = "quantity<si::degree, inside<{{0, 360}, per<64>}, round_half_away>>"
+    deg = "quantity<si::degree, num<{{0, 360}, per<64>}, round_half_away>>"
     yield Pair(F, "sin_degrees/2^-20", [("q", deg)], "return math::sin<per<(1 << 20)>>(a);",
-               "return twin::store_double<inside<{{-1, 1}, per<(1 << 20)>}, round_half_away>, twin::range::none, twin::mode::half_away>("
+               "return twin::store_double<num<{{-1, 1}, per<(1 << 20)>}, round_half_away>, twin::range::none, twin::mode::half_away>("
                "std::sin(static_cast<double>(a) * (std::numbers::pi / (64 * 180))));", "glibc")
-    area = "quantity<si::metre * si::metre, inside<{{0, 10000}, per<256>}, round_half_away>>"
+    area = "quantity<si::metre * si::metre, num<{{0, 10000}, per<256>}, round_half_away>>"
     yield Pair(F, "sqrt_quantity/area", [("q", area)], "return math::sqrt(a);",
-               "return twin::store_double<inside<{{0, 100}, per<256>}, round_half_away>, twin::range::none, twin::mode::half_away>("
+               "return twin::store_double<num<{{0, 100}, per<256>}, round_half_away>, twin::range::none, twin::mode::half_away>("
                "std::sqrt(static_cast<double>(a) / 256));", "glibc")
 
 GENERATORS = list(FAMILIES)
@@ -773,19 +773,19 @@ GENERATORS = list(FAMILIES)
 # ---------------------------------------------------------------------------
 # Code generation
 # ---------------------------------------------------------------------------
-PRELUDE = r'''#include <inside/inside.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/math.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/mdspan.hpp>
-#include <inside/units/random.hpp>
-#include <inside/math/integer.hpp>
+PRELUDE = r'''#include <q/id.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/id/random.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/math.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
+#include <q/units/mdspan.hpp>
+#include <q/units/random.hpp>
+#include <q/math/integer.hpp>
 #include "tools/perf_gate/twins.hpp"
 #include <array>
 #include <charconv>
@@ -812,17 +812,17 @@ double cr_cbrt(double); double cr_pow(double, double); double cr_hypot(double, d
 #include <random>
 #include <utility>
 #include <vector>
-using namespace ins;
+using namespace q;
 // The kernels keep the old spellings: names of the ids they mean.
-template <ins::grid G, ins::policy_flag P = ins::checked>
-using inside = ins::id<ins::key{G, P}>;
-template <ins::reference R, class Rep>
-using quantity = ins::id<ins::quantity_key<R, Rep>>;
-template <ins::reference R, ins::origin_ref O, class Rep>
-using quantity_point = ins::id<ins::point_key<R, O, Rep>>;
-namespace bd = ins::detail;
-namespace iu = ins;
-namespace math = ins::math;
+template <q::grid G, q::policy_flag P = q::checked>
+using num = q::id<q::key{G, P}>;
+template <q::reference R, class Rep>
+using quantity = q::id<q::quantity_key<R, Rep>>;
+template <q::reference R, q::origin_ref O, class Rep>
+using quantity_point = q::id<q::point_key<R, O, Rep>>;
+namespace bd = q::detail;
+namespace iu = q;
+namespace math = q::math;
 #define K extern "C" [[gnu::noinline]]
 // The raw a twin gets: an integer raw as long long, a fraction as twin::fraction.
 template <class X>
@@ -910,20 +910,20 @@ def cpp_args(p):
                          f"raw_arg(iu::detail::value_of(x{v}[j])); }}")
             real_call.append(f"x{v}[j]")
             ideal_call.append(f"r{v}[j]")
-        elif kind == "qn":  # a quantity; the twin gets its number (an inside)
+        elif kind == "qn":  # a quantity; the twin gets its number (a num)
             real.append(f"{ty} {v}")
             ideal.append(f"typename {ty}::rep {v}")
             setup.append(f"std::vector<{ty}> x{v}(1024); std::vector<typename {ty}::rep> r{v}(1024); "
                          f"for (int j = 0; j < 1024; ++j) {{ x{v}[j] = qsample<{ty}>(g); r{v}[j] = iu::detail::value_of(x{v}[j]); }}")
             real_call.append(f"x{v}[j]")
             ideal_call.append(f"r{v}[j]")
-        elif kind == "xn":  # an inside for both
+        elif kind == "xn":  # a num for both
             real.append(f"{ty} {v}")
             ideal.append(f"{ty} {v}")
             setup.append(f"std::vector<{ty}> x{v}(1024); for (auto& e : x{v}) e = sample<{ty}>(g);")
             real_call.append(f"x{v}[j]")
             ideal_call.append(f"x{v}[j]")
-        elif kind == "arr":  # N insides; the twin gets their raws
+        elif kind == "arr":  # N nums; the twin gets their raws
             t, n = ty
             real.append(f"const {t}* {v}")
             ideal.append(f"const raw_arg_t<{t}>* {v}")
@@ -1060,7 +1060,7 @@ def shorten(name):
             out.append(ch)
     s = "".join(out)
     s = re.sub(r"\(.*$", "", s)
-    s = s.replace("ins::", "").replace("detail::", "d::")
+    s = s.replace("q::", "").replace("detail::", "d::")
     return s.strip()
 
 
@@ -1179,30 +1179,30 @@ def run(pattern=None):
 # ---------------------------------------------------------------------------
 # Inventory and coverage
 # ---------------------------------------------------------------------------
-MEMBER_FILES = {"inside::member": "include/inside/inside/detail/core.hpp",
-                "quantity::member": "include/inside/units/detail/quantity.hpp",
-                "point::member": "include/inside/units/detail/point.hpp",
-                "multivector::member": "include/inside/units/geoalg.hpp"}
-CLASS_OF = {"inside::member": "inside", "quantity::member": "quantity", "point::member": "quantity_point",
+MEMBER_FILES = {"num::member": "include/q/id/detail/core.hpp",
+                "quantity::member": "include/q/units/detail/quantity.hpp",
+                "point::member": "include/q/units/detail/point.hpp",
+                "multivector::member": "include/q/units/geoalg.hpp"}
+CLASS_OF = {"num::member": "num", "quantity::member": "quantity", "point::member": "quantity_point",
             "multivector::member": "multivector"}
 
 # Names with no run-time cost of their own, and why.
 NOT_RUNTIME = {
-    "inside add": "consteval grid-number arithmetic", "inside sub": "consteval grid-number arithmetic",
-    "inside excludes": "interval predicate, compile time", "inside includes": "interval predicate, compile time",
-    "inside overlaps": "interval predicate, compile time", "inside hull": "interval function, compile time",
-    "inside has_flag": "policy query, compile time", "inside make_policy": "builds an empty or one-reference policy",
-    "inside error_message": "a table lookup of string literals", "inside get_error_handler": "an atomic load",
-    "inside set_error_handler": "an atomic store", "units dimension_of": "compile time",
+    "num add": "consteval grid-number arithmetic", "num sub": "consteval grid-number arithmetic",
+    "num excludes": "interval predicate, compile time", "num includes": "interval predicate, compile time",
+    "num overlaps": "interval predicate, compile time", "num hull": "interval function, compile time",
+    "num has_flag": "policy query, compile time", "num make_policy": "builds an empty or one-reference policy",
+    "num error_message": "a table lookup of string literals", "num get_error_handler": "an atomic load",
+    "num set_error_handler": "an atomic store", "units dimension_of": "compile time",
     "units kind_of": "compile time", "units magnitude_of": "compile time", "units reference_of": "compile time",
     "units unit_symbol": "compile time", "units square": "unit arithmetic, compile time",
     "units cubic": "unit arithmetic, compile time", "units add": "consteval grid-number arithmetic",
-    "units sub": "consteval grid-number arithmetic", "inside operator&": "policy flags, compile time",
-    "inside operator|": "policy flags, compile time", "inside operator^": "deleted on insides",
-    "inside operator~": "deleted on insides", "inside operator&=": "deleted on insides",
-    "inside operator|=": "deleted on insides", "inside operator^=": "deleted on insides",
-    "inside operator<<=": "deleted on insides", "inside operator>>=": "deleted on insides",
-    "inside to_string_debug": "a debugging aid",
+    "units sub": "consteval grid-number arithmetic", "num operator&": "policy flags, compile time",
+    "num operator|": "policy flags, compile time", "num operator^": "deleted on nums",
+    "num operator~": "deleted on nums", "num operator&=": "deleted on nums",
+    "num operator|=": "deleted on nums", "num operator^=": "deleted on nums",
+    "num operator<<=": "deleted on nums", "num operator>>=": "deleted on nums",
+    "num to_string_debug": "a debugging aid",
 }
 
 
@@ -1259,7 +1259,7 @@ CAUSES = [
      "test the range first, as the plain clamp store does"),
     (r"^divmod/", None, "fixable", "divmod divides on 64-bit fractions (quotient_remainder)",
      "integer quotient and remainder on value indices"),
-    (r"^(compound|store_int|store_inside|store_double)/.*wrap", None, "fixable",
+    (r"^(compound|store_int|store_num|store_double)/.*wrap", None, "fixable",
      "a wrap that rounds onto an unanchored lattice, or folds a 128-bit product, still folds exact fractions",
      "the integer fold for these cases"),
     (r"^compound/s64\*=|^mul_all/s64", None, "fixable", "a 128-bit product stored back goes through the exact wide path",
@@ -1285,10 +1285,10 @@ CAUSES = [
     (r"^div_mode/", None, "fixable", "div with a mode reduces the exact quotient (gcd) before rounding",
      "one rounded integer division of the scaled operands"),
     (r"^div_exact/", None, "semantic", "the exact quotient is stored reduced: a gcd is the definition of the raw", ""),
-    (r"^(store_int|store_inside)/", "rational_slot|rounded_raw|raw_if_rounds", "fixable",
+    (r"^(store_int|store_num)/", "rational_slot|rounded_raw|raw_if_rounds", "fixable",
      "a rounded store onto an unanchored lattice (Lower off the notch's multiples) takes 64-bit fractions",
      "value-space integer rounding for unanchored targets"),
-    (r"^(store_int|store_inside|compound|incr)/", "canary", "fixable",
+    (r"^(store_int|store_num|compound|incr)/", "canary", "fixable",
      "a cold path takes a local's address: stack frame and protector on the hot path", "pass by value to the cold call"),
     (r"^(to_string|format|ostream)/", None, "fixable", "the text is built through fraction_to_string (and copied for format/streams)",
      "integer digits by to_chars, the fraction by multiplying by 10"),

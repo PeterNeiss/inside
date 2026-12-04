@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-# How long the names of inside and quantity types are: for a fixed set of
+# How long the names of num and quantity types are: for a fixed set of
 # types, the mangled name of one function instantiated on the type, and the
 # type as a diagnostic prints it. Compiles through stdin; writes no files.
 # Not a ctest (the numbers are compiler output, not pass/fail);
@@ -15,9 +15,9 @@ FLAGS=(-std=c++26 -freflection -O0 -I "$INC")
 
 # name|type
 TYPES=(
-  'inside {0, 100}|id<"[0..100]">'
-  'inside 1/100, half away|id<"[0..1] 1/100 round_half_away">'
-  'inside continuous|id<"[0..1] <1000>">'
+  'num {0, 100}|id<"[0..100]">'
+  'num 1/100, half away|id<"[0..1] 1/100 round_half_away">'
+  'num continuous|id<"[0..1] <1000>">'
   'm|id<"[0..100] [m]">'
   'km|id<"[0..100] [km]">'
   'km/h|id<"[0..100] [km/h]">'
@@ -39,11 +39,11 @@ TYPES=(
   'reference height[m]|decltype(isq::height[si::metre])'
 )
 
-# Units of your own (in ins::units, where a text reads them): one-line (content-keyed) and named (defined_by).
+# Units of your own (in q::units, where a text reads them): one-line (content-keyed) and named (defined_by).
 prologue() {
-  printf '#include <inside/units.hpp>\n'
-  printf 'using namespace ins;\n'
-  printf 'namespace ins::units {\n'
+  printf '#include <q/units.hpp>\n'
+  printf 'using namespace q;\n'
+  printf 'namespace q::units {\n'
   printf 'inline constexpr auto     ftm_line = unit<"ftm", 1.8288_q * si::metre>;\n'
   printf 'inline constexpr unit_def ftm_def{"ftm", 1.8288_q * si::metre};\n'
   printf 'inline constexpr auto     ftm = defined_by<ftm_def>;\n'

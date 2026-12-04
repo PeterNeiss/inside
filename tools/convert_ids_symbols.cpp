@@ -2,8 +2,8 @@
 // Every unit, kind and origin tag of the catalog with the text a key spells it by ("unit si::metre m"), the table
 // tools/convert_ids.py reads:
 //   g++-16 -std=c++26 -freflection -I include tools/convert_ids_symbols.cpp -o symtab && ./symtab > symtab.txt
-#include <inside/units.hpp>
-#include <inside/units/constants.hpp>
+#include <q/units.hpp>
+#include <q/units/constants.hpp>
 #include <cstdio>
 
 template <std::meta::info Ns>
@@ -20,21 +20,21 @@ void dump()
       if constexpr (std::meta::has_template_arguments(t))
       {
         constexpr std::meta::info of{std::meta::template_of(t)};
-        if constexpr (of == ^^ins::unit_t)
+        if constexpr (of == ^^q::unit_t)
         {
-          constexpr ins::unit_value u{std::meta::extract<ins::unit_value>(std::meta::template_arguments_of(t)[0])};
-          constexpr auto n{ins::detail::quantity_name_for(ins::reference_of(u), &ins::origin_def::none, false)};
+          constexpr q::unit_value u{std::meta::extract<q::unit_value>(std::meta::template_arguments_of(t)[0])};
+          constexpr auto n{q::detail::quantity_name_for(q::reference_of(u), &q::origin_def::none, false)};
           if constexpr (n.Ok)
             std::printf("unit %.*s%s%.*s %s\n", int(ns.size()), ns.data(), "::", int(id.size()), id.data(), n.Name.Unit.Text);
         }
-        else if constexpr (of == ^^ins::kind_t)
+        else if constexpr (of == ^^q::kind_t)
         {
-          constexpr ins::kind_ref k{std::meta::extract<ins::kind_ref>(std::meta::template_arguments_of(t)[0])};
+          constexpr q::kind_ref k{std::meta::extract<q::kind_ref>(std::meta::template_arguments_of(t)[0])};
           std::printf("kind %.*s::%.*s %.*s\n", int(ns.size()), ns.data(), int(id.size()), id.data(), int(k->Name.size()), k->Name.data());
         }
-        else if constexpr (of == ^^ins::origin_t)
+        else if constexpr (of == ^^q::origin_t)
         {
-          constexpr ins::origin_ref o{std::meta::extract<ins::origin_ref>(std::meta::template_arguments_of(t)[0])};
+          constexpr q::origin_ref o{std::meta::extract<q::origin_ref>(std::meta::template_arguments_of(t)[0])};
           std::printf("origin %.*s::%.*s %.*s\n", int(ns.size()), ns.data(), int(id.size()), id.data(), int(o->Name.size()), o->Name.data());
         }
       }
@@ -43,6 +43,6 @@ void dump()
 }
 int main()
 {
-  dump<^^ins>(); dump<^^ins::si>(); dump<^^ins::isq>(); dump<^^ins::international>();
-  dump<^^ins::si2019>(); dump<^^ins::codata2022>();
+  dump<^^q>(); dump<^^q::si>(); dump<^^q::isq>(); dump<^^q::international>();
+  dump<^^q::si2019>(); dump<^^q::codata2022>();
 }

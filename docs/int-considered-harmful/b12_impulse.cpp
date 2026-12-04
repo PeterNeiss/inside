@@ -6,11 +6,11 @@
 
 #include <iostream>
 
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 constexpr auto lbf_s = international::pound_force * si::second;
 constexpr auto n_s   = si::newton * si::second;
@@ -20,15 +20,15 @@ concept addable = requires(A a, B b) { a + b; };
 
 int main()
 {
-  quantity<lbf_s, inside<{0, 100}>> reported{10, lbf_s};   // ground software: lbf·s
-  quantity<n_s, inside<{0, 1000}>>  budget{100, n_s};      // navigation: N·s
+  quantity<lbf_s, num<{0, 100}>> reported{10, lbf_s};   // ground software: lbf·s
+  quantity<n_s, num<{0, 1000}>>  budget{100, n_s};      // navigation: N·s
 
   // The sum runs in a common unit; both conversions are exact rescales.
   auto total = budget + reported;
   std::cout << "100 N·s + 10 lbf·s = " << total.in(n_s) << "\n";
 
   // An impulse and a length do not add: the expression is ill-formed.
-  quantity<si::metre, inside<{0, 1000}>> d{5, si::metre};
+  quantity<si::metre, num<{0, 1000}>> d{5, si::metre};
   static_assert(!addable<decltype(budget), decltype(d)>);
   std::cout << "N·s + m            : does not compile\n";
   return 0;

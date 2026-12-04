@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Out of an inside: to<T>, the conversion predicates and casts,
+// Out of a num: to<T>, the conversion predicates and casts,
 // numerator/denominator, points (5_q, "2/3"_q, std::cw<V>) and their stores.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/random.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
+#include <q/units/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -33,16 +33,16 @@
 
 #include "support.hpp"
 
-// inside_to
-namespace inside_to_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+// num_to
+namespace num_to_tests {
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
-// inside::to<unsigned T>
+// id::to<unsigned T>
 // to<T>() is an expected only where it can fail: a grid of integers within
 // T's limits, a requested rounding, and every floating T give a plain T.
-TEST(InsideToTest, to_is_plain_where_it_cannot_fail) {
+TEST(NumToTest, to_is_plain_where_it_cannot_fail) {
     using digits = id<"[0..9]">;
     using money  = id<"[0..100] 1/100">;
     static_assert(std::same_as<decltype(digits{}.to<std::uint8_t>()), std::uint8_t>);
@@ -55,7 +55,7 @@ TEST(InsideToTest, to_is_plain_where_it_cannot_fail) {
     EXPECT_EQ(digits{7}.to<int>(), 7);
 }
 
-TEST(InsideToTest, inside_to_unsigned_t) {
+TEST(NumToTest, num_to_unsigned_t) {
     {
         SCOPED_TRACE("trivially-fits grid takes the fast path");
         using B = id<"[0..100]">;
@@ -73,7 +73,7 @@ TEST(InsideToTest, inside_to_unsigned_t) {
     }
 
     {
-        SCOPED_TRACE("negative inside to unsigned -> overflow");
+        SCOPED_TRACE("negative num to unsigned -> overflow");
         using B = id<"[-10..10]">;
         auto r  = B{-5}.to<std::uint8_t>();
         ASSERT_FALSE(r.has_value());
@@ -95,8 +95,8 @@ TEST(InsideToTest, inside_to_unsigned_t) {
     }
 }
 
-// inside::to<signed T>
-TEST(InsideToTest, inside_to_signed_t) {
+// id::to<signed T>
+TEST(NumToTest, num_to_signed_t) {
     {
         SCOPED_TRACE("trivially-fits grid takes the fast path");
         using B = id<"[-50..50]">;
@@ -121,8 +121,8 @@ TEST(InsideToTest, inside_to_signed_t) {
     }
 }
 
-// inside::to<floating T>
-TEST(InsideToTest, inside_to_floating_t) {
+// id::to<floating T>
+TEST(NumToTest, num_to_floating_t) {
     {
         SCOPED_TRACE("ordinary value");
         using B = id<"[0..1] 1/2">;
@@ -130,14 +130,14 @@ TEST(InsideToTest, inside_to_floating_t) {
     }
 
     {
-        SCOPED_TRACE("to<double> works even on a strict-policy inside (no policy gate)");
+        SCOPED_TRACE("to<double> works even on a strict-policy num (no policy gate)");
         using B = id<"[0..10]">;
         ASSERT_TRUE(B{3}.to<double>() == 3.0);
     }
 }
 
-// inside -> rational conversion
-TEST(InsideToTest, inside_to_rational_conversion) {
+// num -> rational conversion
+TEST(NumToTest, num_to_rational_conversion) {
     {
         SCOPED_TRACE("ordinary value");
         using B = id<"[0..10]">;
@@ -153,7 +153,7 @@ TEST(InsideToTest, inside_to_rational_conversion) {
 
 // The implicit integer conversion is an index's alone (non-negative integers
 // within int64, mdspan.test.cpp); to<T>() / to<T>() read every other grid.
-TEST(InsideToTest, integers_are_read_with_as_or_to) {
+TEST(NumToTest, integers_are_read_with_as_or_to) {
     using narrow = id<"[-100..100]">;
     using wide   = id<key{grid{0, std::numeric_limits<std::uint64_t>::max()}}>;
     static_assert(std::is_convertible_v<id<"[0..100]">, std::int64_t>);
@@ -170,7 +170,7 @@ TEST(InsideToTest, integers_are_read_with_as_or_to) {
 
 // An index reads as a size_t: to<std::size_t>() keeps no check on an
 // index-shaped grid.
-TEST(InsideToTest, as_size_t_indexes_a_container) {
+TEST(NumToTest, as_size_t_indexes_a_container) {
     using idx_t = id<"[0..9]">;
     std::vector<int> v{0, 10, 20, 30, 40, 50, 60, 70, 80, 90};
     idx_t            i{3};
@@ -181,7 +181,7 @@ TEST(InsideToTest, as_size_t_indexes_a_container) {
 
 // A double is read with to<double>() (rounded once), under every policy; there is no operator double, so
 // static_cast<double>(x) names to<double>() in its diagnostic.
-TEST(InsideToTest, a_double_is_read_with_to_double) {
+TEST(NumToTest, a_double_is_read_with_to_double) {
     using B_round  = id<"[0..1] 1/2 round_half_away">;
     using B_ignore = id<"[0..1] 1/2 round_toward_zero">;
     using B_strict = id<"[0..1] 1/2">;
@@ -199,7 +199,7 @@ TEST(InsideToTest, a_double_is_read_with_to_double) {
 }
 
 // to<T>() is a non-expected shortcut for to<T>().value()
-TEST(InsideToTest, as_t_is_a_non_expected_shortcut_for_to_t_value) {
+TEST(NumToTest, as_t_is_a_non_expected_shortcut_for_to_t_value) {
     using narrow = id<"[0..100]">;
     using frac   = id<"[0..100] 1/10 round_half_away">;
 
@@ -210,7 +210,7 @@ TEST(InsideToTest, as_t_is_a_non_expected_shortcut_for_to_t_value) {
     // Fractional notch: extracting to int64 rounds by the type's mode (matches to<std::int64_t>()).
     ASSERT_TRUE(frac{7.5}.to<std::int64_t>() == 8);
 
-    // Double target behaves the same as `to<T>().value()`; the inside -> rational
+    // Double target behaves the same as `to<T>().value()`; the num -> rational
     // conversion is the implicit operator.
     ASSERT_TRUE(static_cast<rational>(narrow{42}) == 42);
     ASSERT_TRUE(frac{7.5}.to<double>() == 7.5);
@@ -229,8 +229,8 @@ TEST(InsideToTest, as_t_is_a_non_expected_shortcut_for_to_t_value) {
 template <typename B, typename T>
 concept has_member_to = requires(B b) { b.template to<T>(); };
 
-// A double is read from every inside, rounded once, by to<double>() (the only spelling: no operator double).
-TEST(InsideToTest, double_is_read_from_every_inside) {
+// A double is read from every num, rounded once, by to<double>() (the only spelling: no operator double).
+TEST(NumToTest, double_is_read_from_every_num) {
     using strict_b  = id<"[0..100]">; // no rounding flag
     using rounded_b = id<"[0..100] round_half_away">;
     static_assert(has_member_to<strict_b, double> && has_member_to<rounded_b, double>);
@@ -242,30 +242,30 @@ TEST(InsideToTest, double_is_read_from_every_inside) {
 
 // to<T>() takes only a conversion the grid proves total; where a value may
 // not convert, to<T>() reports it as an expected.
-TEST(InsideToTest, to_is_total_or_reports) {
+TEST(NumToTest, to_is_total_or_reports) {
     using s = id<"[-5..5]">;
     static_assert(!std::same_as<decltype(s{}.to<unsigned>()), unsigned>);
     ASSERT_EQ(s{-1}.to<unsigned>().error(), error::overflow); // does not fit
     ASSERT_EQ(s{3}.to<int>(), 3);
 }
-} // namespace inside_to_tests
+} // namespace num_to_tests
 
 // constant
 namespace constant_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
-// Regression: a single-point source inside (e.g. `0_q`, any `std::cw<N>`) must
+// Regression: a single-point source num (e.g. `0_q`, any `std::cw<N>`) must
 // assign into ANY grid that can exactly represent the value — including grids
 // with a non-unit notch, where the whole-range notch mapping is inexact. Before
-// the fix, `inside_assignable`'s notch clause rejected these even though the one
+// the fix, `num_assignable`'s notch clause rejected these even though the one
 // value lands on a notch. The integer path (`b = 0`) already worked, so the
-// insidable path was simply inconsistent with it.
+// num_like path was simply inconsistent with it.
 //---------------------------------------------------------------------------
-// point-inside assignment onto non-unit notch grids
-TEST(ConstantTest, point_inside_assignment_onto_non_unit_notch_grids) {
+// point-num assignment onto non-unit notch grids
+TEST(ConstantTest, point_num_assignment_onto_non_unit_notch_grids) {
     // values {0,3,6,9}
     static_assert([] {
         id<"[0..9] 3"> b = 0_q;
@@ -294,7 +294,7 @@ TEST(ConstantTest, point_inside_assignment_onto_non_unit_notch_grids) {
         return b == 6;
     }());
 
-    // The insidable path now matches the integer path for the same grid.
+    // The num_like path now matches the integer path for the same grid.
     static_assert([] {
         id<"[0..9] 3"> b = 0;
         return b == 0;
@@ -305,18 +305,18 @@ TEST(ConstantTest, point_inside_assignment_onto_non_unit_notch_grids) {
     }());
 }
 
-// point-inside assignment rejected when not representable
-TEST(ConstantTest, point_inside_assignment_rejected_when_not_representable) {
+// point-num assignment rejected when not representable
+TEST(ConstantTest, point_num_assignment_rejected_when_not_representable) {
     // not on a notch
-    static_assert(!inside_assignable<id<"[0..9] 3">, decltype(1_q)>);
-    static_assert(!inside_assignable<id<"[0..10] 2">, decltype(3_q)>);
+    static_assert(!num_assignable<id<"[0..9] 3">, decltype(1_q)>);
+    static_assert(!num_assignable<id<"[0..10] 2">, decltype(3_q)>);
     // out of range (valid grids: Lower divisible by notch)
-    static_assert(!inside_assignable<id<"[3..9] 3">, decltype(0_q)>);
-    static_assert(!inside_assignable<id<"[6..12]">, decltype(0_q)>);
+    static_assert(!num_assignable<id<"[3..9] 3">, decltype(0_q)>);
+    static_assert(!num_assignable<id<"[6..12]">, decltype(0_q)>);
 
     // still admitted where representable
-    static_assert(inside_assignable<id<"[0..9] 3">, decltype(0_q)>);
-    static_assert(inside_assignable<id<"[3..9] 3">, decltype(6_q)>);
+    static_assert(num_assignable<id<"[0..9] 3">, decltype(0_q)>);
+    static_assert(num_assignable<id<"[3..9] 3">, decltype(6_q)>);
 }
 
 //---------------------------------------------------------------------------
@@ -365,8 +365,8 @@ TEST(ConstantTest, just_0_and_just_1_assign_across_storage_kinds) {
 
 // 0_q / 1_q rejected where not representable
 TEST(ConstantTest, just_0_and_just_1_rejected_where_not_representable) {
-    static_assert(!inside_assignable<id<"[5..10]">, decltype(0_q)>);       // 0 out of range
-    static_assert(!inside_assignable<id<"[0..9] 3">, decltype(1_q)>);      // 1 not on notch
+    static_assert(!num_assignable<id<"[5..10]">, decltype(0_q)>);       // 0 out of range
+    static_assert(!num_assignable<id<"[0..9] 3">, decltype(1_q)>);      // 1 not on notch
 }
 
 // 0_q / 1_q in comparison and arithmetic
@@ -381,7 +381,7 @@ TEST(ConstantTest, just_0_and_just_1_in_comparison_and_arithmetic) {
     static_assert(0_q < B{5});
     static_assert(B{0} < 1_q);
 
-    // arithmetic (forwards through the ordinary inside operators)
+    // arithmetic (forwards through the ordinary num operators)
     static_assert((B{5} + 1_q) == 6);
     static_assert((1_q + B{5}) == 6);
     static_assert((B{5} - 0_q) == 5);
@@ -409,9 +409,9 @@ TEST(ConstantTest, fraction_literals) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 #define WIDE_LONG_DOUBLE (LDBL_MANT_DIG > DBL_MANT_DIG)
 
@@ -521,7 +521,7 @@ TEST(ConversionTest, continuous_predicates_see_the_rational_store) {
 }
 
 // numerator() returned int64 whenever the values fit it, and wrapped a
-// reduced numerator past it. It is an inside on the numerators' grid now.
+// reduced numerator past it. It is a num on the numerators' grid now.
 TEST(ConversionTest, numerator_past_int64) {
     using I64             = std::int64_t;
     constexpr I64 I64_MAX = std::numeric_limits<I64>::max();
@@ -554,7 +554,7 @@ TEST(ConversionTest, casts_override_the_declared_policy) {
     EXPECT_EQ((id<"[0..100] round_floor">{7.9, clamp}), 7); // the type's rounding stays
 }
 
-TEST(ConversionTest, inside_against_long_double) {
+TEST(ConversionTest, num_against_long_double) {
     using Q = id<"[-100..100] 1/4">;
     static_assert(!compares_with_fp<Q, long double> && !compares_with_fp<Q, double>);
 }
@@ -594,8 +594,8 @@ TEST(ConversionTest, to_float_rounds_once) {
 
 // The noexcept conversion predicates classify non-finite input instead of raising.
 TEST(ConversionTest, predicates_handle_non_finite_input) {
-    using namespace ins;
-    using namespace ins::formats;
+    using namespace q;
+    using namespace q::formats;
     using B          = id<"[0..10]">;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double inf = std::numeric_limits<double>::infinity();
@@ -634,15 +634,15 @@ TEST(ConversionTest, conversion_rounds_is_false_out_of_range) {
 }
 
 //---------------------------------------------------------------------------
-// inside -> inside store into a dyadic target.
+// num -> num store into a dyadic target.
 //---------------------------------------------------------------------------
-// inside -> dyadic conversion lands on the grid
+// num -> dyadic conversion lands on the grid
 TEST(ConversionTest, to_a_dyadic_grid_lands_on_the_grid) {
     using src_t = id<"[-2..2]">;                                 // integer-backed source
     using rb    = id<"[-2..2] 1/1024 round_half_away">;          // dyadic target
 
     src_t src{1};
-    rb    dst = src; // insidable -> dyadic store
+    rb    dst = src; // num_like -> dyadic store
     ASSERT_EQ(to<double>(dst), 1.0);
 
     src_t neg{-2};
@@ -738,8 +738,8 @@ TEST(ConversionTest, fraction_and_to_value_fast_paths_match_rational) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // The exact paths of the conversion predicates: a double past the 64-bit
@@ -771,14 +771,14 @@ TEST(ConversionsArmTest, rounds_on_a_point_and_past_the_64_bit_steps) {
 TEST(ConversionsArmTest, rational_of_a_value_past_64_bits) {
     using T = id<"[-12000000000000000000..12000000000000000000] 3/2">;
     static_assert(detail::rational_readable<T>);
-    const T t = T::from_step(15333333333333333333_q);                                // 10999999999999999999.5
-    EXPECT_DEATH((void)rational{t}, "ins: inside: value past the 64-bit rationals"); // a precondition
+    const T t = T::from_step(15333333333333333333_q);                         // 10999999999999999999.5
+    EXPECT_DEATH((void)rational{t}, "libq: value past the 64-bit rationals"); // a precondition
 }
 } // namespace reached_arms_tests
 
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A continuous grid whose bound passes 64 bits (small limits, a fraction raw)
 // takes the predicates' exact path: the 64-bit one read the bound as a 64-bit
@@ -796,8 +796,8 @@ TEST(ConversionsPinnedTest, predicates_on_a_bound_past_64_bits) {
 } // namespace pinned_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // to<long double>() and to<float>() of exact values past the type's range
@@ -815,7 +815,7 @@ TEST(ConversionsArmTest, floats_of_values_past_the_range) {
 
 // rational{long double}: |v| ≥ 2^64 raises; finer than 2^-62 is truncated.
 TEST(ConversionsArmTest, rational_of_a_long_double) {
-    EXPECT_DEATH((void)rational{test::at_run_time(1e30L)}, "ins"); // (detail) a precondition
+    EXPECT_DEATH((void)rational{test::at_run_time(1e30L)}, "libq"); // (detail) a precondition
     EXPECT_EQ(rational{test::at_run_time(1e-30L)}, 0);
     EXPECT_EQ(rational{test::at_run_time(1.0L + 0x1p-63L)}, 1);
     EXPECT_EQ(rational{test::at_run_time(0.0)}, 0);
@@ -823,8 +823,8 @@ TEST(ConversionsArmTest, rational_of_a_long_double) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A notch-0 point (id<"[5]">; {5, 5} derives notch 1) rounds nothing,
@@ -839,8 +839,8 @@ TEST(ConversionsArmTest, notch_zero_point_and_reversed_comparison) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A rational against a long double finer than a double.
@@ -857,10 +857,10 @@ TEST(ConversionsArmTest, rational_against_a_long_double) {
 // std::integral): stored, compared and read exactly, never through int64 or
 // the 64-bit rational.
 //---------------------------------------------------------------------------
-#if INSIDE_HAS_INT128
+#if LIBQ_HAS_INT128
 namespace wide_builtin_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 template <class S, class U>
@@ -908,7 +908,7 @@ void check_wide_builtins() {
     EXPECT_TRUE(W::from_step(big) == W{big});
 
     // A 64-bit rational has no such integer.
-    EXPECT_DEATH((void)rational{test::at_run_time(big)}, "ins"); // (detail) a precondition
+    EXPECT_DEATH((void)rational{test::at_run_time(big)}, "libq"); // (detail) a precondition
     EXPECT_FALSE((conversion_overflows<id<"[0..2361183241434822606848]">>(big)));
     EXPECT_TRUE((conversion_overflows<id<"[0..100]">>(big)));
 }
@@ -943,8 +943,8 @@ TEST(ConversionTest, uniform_from_a_generator_past_64_bits) {
 
 // int64 is std::int64_t's whole range; its negation and |x| reach 2^63.
 namespace int64_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 TEST(ConversionTest, int64_full_range) {
     static_assert(lower_of<int64> == -9223372036854775808_g && upper_of<int64> == 9223372036854775807_g);
     static_assert(std::is_same_v<int64::raw_type, std::int64_t>);
@@ -963,7 +963,7 @@ TEST(ConversionTest, int64_full_range) {
 // and of a wrap within one period, each against plain integer arithmetic
 // over every value.
 namespace integer_fast_path_tests {
-using namespace ins;
+using namespace q;
 
 // n / d rounded by a mode, in long long: the reference.
 enum class ref_mode { trunc, floor, ceil, half_away, half_even };

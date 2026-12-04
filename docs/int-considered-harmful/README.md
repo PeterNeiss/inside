@@ -14,7 +14,7 @@ g++-16 -std=c++26 -O2 h01_overflow_ub.cpp -o h01
 g++-16 -std=c++26 -O0 h01_overflow_ub.cpp -o h01_O0    # folded even at -O0
 ```
 
-The `b*` (inside), `m_after`, `m2_after` and `p*` programs need the library on
+The `b*` (libq), `m_after`, `m2_after` and `p*` programs need the library on
 the include path, and the library needs C++26 static reflection (GCC 16):
 
 ```bash
@@ -26,7 +26,7 @@ g++-16 -std=c++26 -freflection -O3 -mfma -DNDEBUG -I ../../include p04_math_cost
 ## Programs that are meant to fail
 
 `x01_bare_int_rejected.cpp` and `x02_range_rejected.cpp` are **expected not to
-compile** — they demonstrate errors that `inside` moves to build time. Their
+compile** — they demonstrate errors that `libq` moves to build time. Their
 diagnostics are quoted in the paper.
 
 ## Programs that crash or hang, on purpose
@@ -45,13 +45,13 @@ x86-64 Linux.
 
 ## Benchmarks
 
-`p02_fair_bench.cpp` compares `inside<checked>` against native code providing
+`p02_fair_bench.cpp` compares `num<checked>` against native code providing
 the *same* guarantee (clamped, and a hand-rolled checked struct), not against
-unchecked native. `p03_check_elision.cpp` shows where `inside`'s compile-time
+unchecked native. `p03_check_elision.cpp` shows where `libq`'s compile-time
 range information actually pays: on a chain of operations it emits zero runtime
 checks where the native checked type needs three.
 
-`p04_math_cost.cpp` measures what correct rounding costs: `ins::math`
+`p04_math_cost.cpp` measures what correct rounding costs: `q::math`
 onto the output grid deduced from a 2^-14 input, and onto grids as fine as a
 `double` (2^-40 to 2^-52), against `<cmath>`.
 
@@ -68,9 +68,9 @@ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp -o p01.o
 objdump -d --no-show-raw-insn -C p01.o
 ```
 
-`inside_add` (checked, returning the widened sum) and `native_add` lower to
+`num_add` (checked, returning the widened sum) and `native_add` lower to
 identical instructions, and `to_mm` (a km quantity in mm) is a single `mov`.
-The `inside_loop` element is `unsafe`: a checked `+=` is checked per element
+The `num_loop` element is `unsafe`: a checked `+=` is checked per element
 and keeps the loop scalar. The repository
 enforces the same property in CI via `tests/check_codegen.sh`.
 

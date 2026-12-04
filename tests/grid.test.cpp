@@ -2,14 +2,14 @@
 // Grids: construction and validation (grid, interval, bounds),
 // the grid operators, and the literals _r, _g and _q.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -28,9 +28,9 @@
 
 // grid
 namespace grid_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // grid structured binding
 TEST(GridTest, grid_structured_binding) {
@@ -51,14 +51,14 @@ TEST(GridTest, grid_construction_and_max_notch) {
                   detail::grid_int{std::numeric_limits<std::uint64_t>::max()});
 }
 
-// _q points and inside values work as grid corners
-TEST(GridTest, just_inside_values_work_as_grid_corners) {
-    // Corners are `rational`, so an inside converts via its implicit operator rational().
+// _q points and num values work as grid corners
+TEST(GridTest, just_num_values_work_as_grid_corners) {
+    // Corners are `rational`, so a num converts via its implicit operator rational().
     static_assert(grid{0, 30_q} == grid{0, 30});
     static_assert(grid{5_q, 10_q} == grid{5, 10});
     static_assert(grid{2_q} == grid{2}); // 1-arg point grid
     static_assert(grid{0_q, 8_q, 2_q} == grid{0, 8, 2});
-    // ...and as inside<> grid-spec corners (the rifle.cpp use case).
+    // ...and as num<> grid-spec corners (the rifle.cpp use case).
     static_assert(grid_of<id<key{grid{0, 30_q}, wrap}>> == grid_of<id<key{grid{0, 30}, wrap}>>);
 }
 
@@ -242,7 +242,7 @@ constexpr bool max_index_matches() {
 } // namespace
 
 // grid{lo, hi} with fractional limits: the notch is 1/lcm of the limits'
-// denominators (after reduction), the grid validates, and inside works on it.
+// denominators (after reduction), the grid validates, and libq works on it.
 TEST(GridTest, derived_notch_of_fraction_pairs) {
     // {13/16, 3/10} in valid order: lcm(16, 10) = 80 → slots 24/80 .. 65/80.
     constexpr grid a{0.3_q, 0.8125_q};
@@ -297,7 +297,7 @@ TEST(GridTest, derived_notch_of_fraction_pairs) {
     static_assert(i.step_count() == detail::grid_int{4}); // 1013 − 1009
     static_assert(grid::validate<i>() && derived_notch_is_coarsest<i>() && max_index_matches<i>());
 
-    // inside on derived fractional grids: storage, exact values, assignment.
+    // num on derived fractional grids: storage, exact values, assignment.
     using eightieths = id<"[3/10..13/16]">;
     static_assert(std::is_same_v<eightieths::raw_type, std::uint8_t>);
     EXPECT_EQ(rational{eightieths{0.5}}, (rational{1, 2})); // 40/80
@@ -397,9 +397,9 @@ TEST(GridTest, bounded_storage_holds_every_value) {
 
 // grid construction (the rejected grids are compile errors: tests/fail)
 namespace grid_construction_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 TEST(GridConstructionTest, well_formed_grids) {
     static_assert(grid{interval{0, 100}, 1_r}.interval() == interval{0, 100} && grid{interval{0, 100}, 1_r}.Notch == 1);
@@ -426,9 +426,9 @@ TEST(GridConstructionTest, bounds_move_open_limits_in) {
 
 // interval
 namespace interval_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // interval structured binding
 TEST(IntervalTest, interval_structured_binding) {
@@ -548,9 +548,9 @@ TEST(IntervalTest, interval_rational_notch) {
 
 // literals
 namespace literals_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // _r literal: integer forms
 TEST(LiteralsTest, r_literal_integer_forms) {
@@ -589,8 +589,8 @@ TEST(LiteralsTest, r_literal_hex_float_binary_exponent_p) {
     static_assert(0x1p-14_r == rational{1, 16384}); // Q14 notch
 }
 
-// _q literal: produces point inside (std::cw<value>)
-TEST(LiteralsTest, ins_literal_produces_point_inside_just_value) {
+// _q literal: produces point num (std::cw<value>)
+TEST(LiteralsTest, q_literal_produces_point_num_just_value) {
     constexpr auto five = 5_q;
     static_assert(lower_of<decltype(five)> == 5);
     static_assert(upper_of<decltype(five)> == 5);
@@ -606,7 +606,7 @@ TEST(LiteralsTest, ins_literal_produces_point_inside_just_value) {
 // a_b / b_b ~= rational{a,b} - value-equivalent (expected-wrapped)
 TEST(LiteralsTest, a_b_b_b_rational_a_b_value_equivalent_expected_wrapped) {
     // Point bounds: the divisor is a nonzero point and the quotient provably
-    // fits, so `inside / inside` is a plain point inside with grid {a/b, a/b}.
+    // fits, so `num / num` is a plain point num with grid {a/b, a/b}.
     constexpr auto three_quarters = 3_q / 4_q;
     static_assert(three_quarters == rational{3, 4});
     static_assert(!is_expected_v<decltype(three_quarters)>);
@@ -626,9 +626,9 @@ TEST(LiteralsTest, r_and_ins_agree) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 #define WIDE_LONG_DOUBLE (LDBL_MANT_DIG > DBL_MANT_DIG)
 
@@ -744,8 +744,8 @@ TEST(GridTest, grid_plus_reports_gcd_lcm_overflow) {
 // Every spelling of a grid number takes values past 64 bits: per<D>,
 // _g and _q in every form ("N/D"_q too), the counters and unit_amplitude.
 namespace big_spelling_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 constexpr grid_number two_70 = 1180591620717411303424_g;
 
 TEST(GridTest, spellings_past_64_bits) {

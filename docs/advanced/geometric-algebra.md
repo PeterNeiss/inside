@@ -1,6 +1,6 @@
 # Geometric algebra
 
-`<inside/units/geoalg.hpp>` adds the geometric algebra of the units: a
+`<q/units/geoalg.hpp>` adds the geometric algebra of the units: a
 basis vector is a unit of your own, and you state only its square. Sums of
 different blades are multivectors, and the products, involutions, duals and
 inverses of the algebra work on them, with physical units and exact numbers.
@@ -12,7 +12,7 @@ and the variables of [polynomials](polynomials.md).
 ## Basis vectors
 
 ```cpp
-namespace ins::units   // where units of your own live
+namespace q::units   // where units of your own live
 {
   inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;   // e₁ e₁ = 1
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
@@ -41,7 +41,7 @@ is a multivector over e₊ and e₋.
 ## Two other rules: `inner` and `polynomial`
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto R = basis_vector<"R", inner>;        // R·R = 1, R·G = 0
   inline constexpr auto G = basis_vector<"G", inner>;
@@ -119,13 +119,13 @@ auto z = 3_q + 4_q * i;                                        // 3 + 4 i
 auto v = 2_q * si::metre * e1 + si::metre * e2;                // 2 m·e₁ + 1 m·e₂
 ```
 
-- Its **parts** are insides (the scalar part, when it is a plain number) and
+- Its **parts** are nums (the scalar part, when it is a plain number) and
   quantities, in canonical order: by grade, then by the names of the basis
-  vectors. Each part keeps its own inside, so each part's range is proved, and
+  vectors. Each part keeps its own num, so each part's range is proved, and
   the arithmetic is exact.
 - All parts have **one dimension but for their blades**: a vector in metres has
   no part in seconds.
-- A result with **one part** is that quantity or inside, and one with **none** is
+- A result with **one part** is that quantity or num, and one with **none** is
   the zero `multivector<>`, which adds to anything.
 - A **declared type** fixes the parts' grids:
   `multivector<id<"[-10..10]">, id<"[-10..10] [i]">>`. It takes any
@@ -173,7 +173,7 @@ a deleted overload that says so.
 
 ## exp
 
-`math::exp(x)` (from `<inside/units/math.hpp>`) takes a multivector,
+`math::exp(x)` (from `<q/units/math.hpp>`) takes a multivector,
 or a quantity of one blade, and gives every part of its output (its
 CoDomain) correctly rounded, each onto its own grid by its own mode. Write
 x = a + y,
@@ -194,10 +194,10 @@ blade of y, in x's units, every part's range a bound computed at compile time
 (so its value needs no range check), on x's notch, or the one you name:
 `math::exp<per<(1 << 20)>>(x)`. `math::exp<C>(x)` names it: a multivector that
 holds the scalar part and every blade of y (a part it has beyond them is 0,
-and a part spelled with a sign, j = e₃e₁, gets its sign), or one inside, the
+and a part spelled with a sign, j = e₃e₁, gets its sign), or one num, the
 number of every part. Where a part of C may not hold its value, the result is
 a `std::expected<C, error>` (`error::overflow` when one misses), as `f<C>(x)`
-of an inside is; a rotor's parts on [−1, 1] hold every value, so `rotor`
+of a num is; a rotor's parts on [−1, 1] hold every value, so `rotor`
 below stays plain.
 
 ```cpp
@@ -292,7 +292,7 @@ auto r  = v * i;                     // -1 m·e₁ + 2 m·e₂: a quarter turn
   N·m does not.
 - **exp, log and sqrt only.** They need the closed form: their argument's
   non-scalar parts must anticommute.
-- **No hooks on whole multivectors.** inside's store hooks (`on_wrap`, …) and
+- **No hooks on whole multivectors.** num's store hooks (`on_wrap`, …) and
   the algorithms on quantities work on the parts, not on a whole multivector.
 - **Compile time.** Each multivector operation forms its result type part by
   part. A product of two quaternions is 16 quantity products and their sums.

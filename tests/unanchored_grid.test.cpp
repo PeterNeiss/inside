@@ -10,17 +10,17 @@
 // itself), and `half_even` picks the even lattice point, counted from the
 // lattice's anchor.
 
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/inside/range.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
+#include <q/id/io.hpp>
+#include <q/id/random.hpp>
+#include <q/id/range.hpp>
 
 #include <gtest/gtest.h>
 
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <cmath>
 #include <random>
@@ -32,8 +32,8 @@ concept has_epsilon = requires { std::numeric_limits<T>::epsilon(); };
 template <class T>
 concept has_round_error = requires { std::numeric_limits<T>::round_error(); };
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 
 namespace {
 // The grids under test (all values and rounding results are exact rationals).
@@ -282,14 +282,14 @@ TEST(UnanchoredGridTest, assignability) {
     using ints    = id<"[0..10]">;
     using on_half = id<"[1.5..3.5] 1">; // on half's lattice
     using fine    = id<"[0..10] 0.5">;
-    static_assert(inside_assignable<half, on_half>);
-    static_assert(inside_assignable<half, decltype(1.5_q)>);
-    static_assert(!inside_assignable<half, decltype(1_q)>);
-    static_assert(!inside_assignable<half, ints>); // different lattice
-    static_assert(!inside_assignable<half, fine>); // finer
-    static_assert(inside_assignable<fine, half>);  // half's lattice lies on fine's
-    static_assert(!inside_assignable<ints, half>);
-    static_assert(inside_assignable<half, ints, round_half_away>);
+    static_assert(num_assignable<half, on_half>);
+    static_assert(num_assignable<half, decltype(1.5_q)>);
+    static_assert(!num_assignable<half, decltype(1_q)>);
+    static_assert(!num_assignable<half, ints>); // different lattice
+    static_assert(!num_assignable<half, fine>); // finer
+    static_assert(num_assignable<fine, half>);  // half's lattice lies on fine's
+    static_assert(!num_assignable<ints, half>);
+    static_assert(num_assignable<half, ints, round_half_away>);
     EXPECT_EQ(static_cast<rational>(test::store<fine>(half{2.5})), 2.5_r);
     EXPECT_EQ(static_cast<rational>(half{on_half{3.5}}), 3.5_r);
 }
@@ -450,12 +450,12 @@ TEST(UnanchoredGridTest, text) {
 //---------------------------------------------------------------------------
 TEST(UnanchoredGridTest, range_limits_random) {
     std::vector<rational> got;
-    for (auto x : inside_range<id<key{quarter_off}>>{})
+    for (auto x : num_range<id<key{quarter_off}>>{})
         got.push_back(static_cast<rational>(x));
     EXPECT_EQ(got, slots<quarter_off>());
 
     std::vector<rational> from_mid;
-    for (auto x : inside_range<id<key{half_off}>>{id<key{half_off}>{8.5}})
+    for (auto x : num_range<id<key{half_off}>>{id<key{half_off}>{8.5}})
         from_mid.push_back(static_cast<rational>(x));
     ASSERT_EQ(from_mid.size(), 11u);
     EXPECT_EQ(from_mid.front(), 8.5_r);
@@ -522,7 +522,7 @@ TEST(UnanchoredGridTest, sum) {
 // double lies too close to a rounding boundary of Out to decide.
 //---------------------------------------------------------------------------
 namespace {
-template <insidable Out>
+template <num_like Out>
 void expect_rounded(rational got, double value, round_mode m) {
     constexpr grid g = grid_of<Out>;
     const double   pos =

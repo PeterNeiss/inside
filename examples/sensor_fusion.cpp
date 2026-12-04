@@ -6,13 +6,13 @@
 #include <iostream>
 #include <type_traits>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 constexpr auto deg_C = si::degree_Celsius;
 

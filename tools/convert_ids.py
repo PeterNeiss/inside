@@ -14,7 +14,7 @@
 #   quantity<R, Rep>      -> id<quantity_key<R, Rep>>
 #   quantity_point<R, O, Rep> -> id<point_key<R, O, Rep>>
 #
-# --check writes ins::detail::checked_same<OLD, NEW> for code (not comments; checked_old<OLD>::as<NEW> in a macro's
+# --check writes q::detail::checked_same<OLD, NEW> for code (not comments; checked_old<OLD>::as<NEW> in a macro's
 # argument), so that a build proves every rewrite names the same type; the plain run then writes NEW.
 #
 # --computed writes the computed forms only: for tests of what the old spellings name.
@@ -36,8 +36,8 @@ PREFIXES = {'quecto': 'q', 'ronto': 'r', 'yocto': 'y', 'zepto': 'z', 'atto': 'a'
 
 def strip_ins(s):
     s = s.strip()
-    while s.startswith('ins::'):
-        s = s[5:]
+    while s.startswith('q::'):
+        s = s[3:]
     return s
 
 
@@ -406,7 +406,7 @@ class Units:
 
 # ---- The rewrite ----
 
-WORD = re.compile(r'(?<![\w:.])((?:ins::)?)(inside|quantity|quantity_point)<')
+WORD = re.compile(r'(?<![\w:.])((?:q::)?)(inside|quantity|quantity_point)<')
 
 
 def aliases_of(text):
@@ -415,7 +415,7 @@ def aliases_of(text):
     for m in re.finditer(r'\busing\s+(\w+)\s*=\s*([^;]*);', text):
         seen.setdefault(m.group(1), set()).add(re.sub(r'\s+', ' ', m.group(2).strip()))
     return {k: next(iter(v)) for k, v in seen.items()
-            if len(v) == 1 and re.fullmatch(r'(?:ins::)?inside<.*>', next(iter(v)), re.S)}
+            if len(v) == 1 and re.fullmatch(r'(?:q::)?inside<.*>', next(iter(v)), re.S)}
 
 
 COMPUTED = False  # --computed: the computed forms only (for tests of what the old spellings name)
@@ -508,15 +508,15 @@ def convert(text, units, check):
             n += k
             i = gt + 1
             continue
-        if m.group(1):  # ins::inside<…>: the computed form's names qualified too
-            new = re.sub(r'^id<(key|quantity_key|point_key)\b', r'id<ins::\1', new)
-            new = re.sub(r'^id<ins::key\{grid\{', 'id<ins::key{ins::grid{', new)
+        if m.group(1):  # q::inside<…>: the computed form's names qualified too
+            new = re.sub(r'^id<(key|quantity_key|point_key)\b', r'id<q::\1', new)
+            new = re.sub(r'^id<q::key\{grid\{', 'id<q::key{q::grid{', new)
         new = m.group(1) + new
         old = text[m.start():gt + 1]
         if check and not in_comment(text, m.start()):
             # (In a macro's argument without a comma: checked_old<OLD>::as<NEW>.)
-            new = (f'ins::detail::checked_old<{old}>::as<{new}>' if in_macro(text, m.start())
-                   else f'ins::detail::checked_same<{old}, {new}>')
+            new = (f'q::detail::checked_old<{old}>::as<{new}>' if in_macro(text, m.start())
+                   else f'q::detail::checked_same<{old}, {new}>')
         out.append(text[i:m.start()] + new)
         n += 1
         i = gt + 1

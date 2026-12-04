@@ -2,18 +2,18 @@
 // Quantities spelled as text: id<"[0..100] [km/h]">, the unit read by its symbol among the units visible where the
 // type is named, the canonical text of the unit, the types the operators give, and "42 [1..100) [km/h]"_q.
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/constants.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/constants.hpp>
+#include <q/units/io.hpp>
 
 #include <gtest/gtest.h>
 
 #include <string_view>
 #include <type_traits>
 
-namespace ins::units::id_quantity_tests {
-using namespace ins;
+namespace q::units::id_quantity_tests {
+using namespace q;
 
 inline constexpr auto cts = base_unit<"cts", "count">;
 constexpr auto        km  = si::kilo(si::metre);
@@ -90,7 +90,7 @@ TEST(IdQuantityTest, every_spelling_of_a_unit_is_one_type) {
 
 TEST(IdQuantityTest, the_types_hold_their_unit_and_number) {
     using Q = id<"[0..100] [km/h]">;
-    static_assert(quantity_like<Q> && !insidable<Q>);
+    static_assert(quantity_like<Q> && !num_like<Q>);
     static_assert(Q::unit == (km / si::hour).value);
     static_assert(std::is_same_v<Q::rep, id<"[0..100]">>);
     constexpr Q v{42, km / si::hour};
@@ -162,7 +162,7 @@ TEST(IdQuantityTest, kinds_and_origins_in_the_text) {
 // A point is an id too: its origin after the unit, @0 for the implicit zero of the dimension.
 TEST(IdQuantityTest, points_are_ids) {
     using C = id<"[-40..125] [deg_C] @ice_point">;
-    static_assert(point_like<C> && !quantity_like<C> && !insidable<C>);
+    static_assert(point_like<C> && !quantity_like<C> && !num_like<C>);
     static_assert(std::is_same_v<id<point_key<si::degree_Celsius, si::ice_point.value, id<key{grid{-40, 125}}>>>, C>);
     static_assert(std::is_same_v<decltype(point<si::degree_Celsius>(id<key{grid{-40, 125}}>{20})), C>);
     static_assert(std::is_same_v<C::quantity_type, id<"[-40..125] [deg_C]">>);
@@ -196,4 +196,4 @@ TEST(IdQuantityTest, a_literal_with_a_unit) {
     static_assert("7 [0..4095] [cts]"_q == 7_q * cts);
     EXPECT_EQ(to_string("42 [1..100) [km/h]"_q), "42 km/h");
 }
-} // namespace ins::units::id_quantity_tests
+} // namespace q::units::id_quantity_tests

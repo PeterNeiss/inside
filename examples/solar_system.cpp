@@ -6,13 +6,13 @@
 #include <cstdio>
 #include <iostream>
 
-#include <inside/math.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 // Positions to the nanometre:
 using position_metres = id<"[-10'000'000'000'000..10'000'000'000'000] 1/1'000'000'000 [m]">;          // ±10^13 m

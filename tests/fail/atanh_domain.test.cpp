@@ -1,10 +1,10 @@
 // EXPECT: atanh: input must be in
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // atanh(±1) is infinite: an input grid reaching ±1 is rejected at compile time.
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     using unit_value = id<"[-1..1] 1/1024 round_half_away">;

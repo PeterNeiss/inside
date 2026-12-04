@@ -3,22 +3,22 @@
 // A level is a quantity in dB, a unit of our own on a dimensionless kind:
 // levels add, but a level is no plain number; L / 20 dB is one, and 10^x takes it.
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
 #include <print>
 using std::println;
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   // A level: dimensionless, but a kind of its own, so it never turns into a plain number by itself.
   inline constexpr auto level_kind = kind<"level", isq::dimensionless, {.distinct = true}>;
   inline constexpr auto dB         = unit<"dB", one, {.kind = level_kind}>;
-} // namespace ins::units
+} // namespace q::units
 
 using decibels    = id<"[-24..12] 1/2 [dB] round_half_away">;                   // a fader: 0.5 dB steps
 using linear_gain = id<"[0x1p-8..4] 1/65536 round_half_away">;                  // 10^(dB/20) ≈ [0.063, 3.98]
@@ -40,7 +40,7 @@ static constexpr decibels linear_to_db(linear_gain amp)
 
 int main()
 {
-  // std::println works on insides: io.hpp has their std::formatter, which writes what << writes.
+  // std::println works on nums: io.hpp has their std::formatter, which writes what << writes.
   println("dB → linear → dB round-trip:");
   println("    dB       linear         round-trip dB");
 

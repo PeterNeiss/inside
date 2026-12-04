@@ -1,10 +1,10 @@
 // EXPECT: _g/_q literal: a leading 0 makes an octal literal
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A leading 0 would make an octal literal: the _g literal rejects it.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     constexpr auto x = 010_g;
     (void)x;
 }

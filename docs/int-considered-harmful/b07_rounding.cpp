@@ -6,15 +6,15 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {
-  using val = inside<{-100, 100}>;
-  using pos = inside<{1, 100}>;   // divisor grid excludes zero
+  using val = num<{-100, 100}>;
+  using pos = num<{1, 100}>;   // divisor grid excludes zero
 
   val n{-7};
   pos d{2};

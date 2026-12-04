@@ -5,15 +5,15 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
@@ -23,7 +23,7 @@ namespace ins::units
   inline constexpr auto j = unit<"j", e3 * e1>; // -e₁e₃: the unit tracks the sign
   inline constexpr auto k = unit<"k", e2 * e3>;
 
-} // namespace ins::units
+} // namespace q::units
 
 int main()
 {

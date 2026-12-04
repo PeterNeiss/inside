@@ -1,9 +1,9 @@
 // EXPECT: continuous grid .notch 0. needs a denominator bound
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A continuous grid names how far its fractions go: max_denominator.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     id<key{grid{{0, 10}, 0}}> x{1};

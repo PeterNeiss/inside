@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// STL and ranges algorithms on insides and quantities: every value with a meaning carries its unit,
+// STL and ranges algorithms on nums and quantities: every value with a meaning carries its unit,
 // so a predicate compares with a quantity of its kind, never with a bare number.
 
 #include <algorithm>
@@ -10,19 +10,19 @@
 #include <ranges>
 #include <vector>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
 namespace rng = std::ranges;
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto DN  = base_unit<"DN", "pixel_value">; // a digital number: a raw pixel value
   inline constexpr auto pts = base_unit<"pts", "score">;
-} // namespace ins::units
+} // namespace q::units
 
 constexpr auto deg_C = si::degree_Celsius;
 constexpr auto m     = si::metre;
@@ -250,7 +250,7 @@ int main()
     show("iota", iota_v);
   }
 
-  std::cout << "\n--- values<T> / inside_range / cursor ---\n";
+  std::cout << "\n--- values<T> / num_range / cursor ---\n";
   {
     std::cout << "values<digit>:   ";
     for (digit i : values<digit>)
@@ -258,7 +258,7 @@ int main()
     std::cout << "\n";
 
     std::cout << "wrap from 7:     ";
-    for (digit i : inside_range<digit>{digit{7}})
+    for (digit i : num_range<digit>{digit{7}})
       std::cout << i << " ";
     std::cout << "\n";
 

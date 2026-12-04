@@ -8,13 +8,13 @@
 #include <format>
 #include <iostream>
 
-#include <inside/units/constants.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/units/constants.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
-namespace pc = ins::constants;
+using namespace q;
+namespace pc = q::constants;
 
 int main()
 {
@@ -28,7 +28,7 @@ int main()
   std::cout << std::format("k    = {:.6e}\n", pc::boltzmann_constant.in(si::joule / si::kelvin));
 
   // E = h·nu for green light, 540 THz: an exact product.
-  const quantity<si::tera(si::hertz), inside<{0, 1000}>> nu{540, si::tera(si::hertz)};
+  const quantity<si::tera(si::hertz), num<{0, 1000}>> nu{540, si::tera(si::hertz)};
   std::cout << std::format("h nu = {:.9e}\n", (pc::planck_constant * nu).in(si::joule));
 
   // R = N_A·k and F = N_A·e: every digit.
@@ -36,7 +36,7 @@ int main()
   std::cout << "F    = " << pc::faraday_constant.in(si::coulomb / si::mole) << "\n";
 
   // hbar = h/2pi: the factor of pi rounds once, onto a 10^-45 grid.
-  using fine = inside<{{0, 1}, 1e-45_g}, round_half_away>;
+  using fine = num<{{0, 1}, 1e-45_g}, round_half_away>;
   std::cout << std::format("hbar = {:.9e}\n", value_cast<si::joule * si::second, fine>(pc::reduced_planck_constant));
   return 0;
 }

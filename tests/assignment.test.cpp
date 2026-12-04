@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Stores into an inside: from every source kind (integers, doubles,
-// rationals, other insides), try_make, the casts and predicates, wrap
+// Stores into a num: from every source kind (integers, doubles,
+// rationals, other nums), try_make, the casts and predicates, wrap
 // arithmetic, rounding of negative values, and the compound assignments.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/numbers.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/numbers.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
@@ -29,14 +29,14 @@
 
 #include "support.hpp"
 
-// inside_assign
-namespace inside_assign_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+// num_assign
+namespace num_assign_tests {
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // conversion between bounds with compatible grids
-TEST(InsideAssignTest, conversion_between_bounds_with_compatible_grids) {
+TEST(NumAssignTest, conversion_between_bounds_with_compatible_grids) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     f30t40 smaller{34};
@@ -50,7 +50,7 @@ TEST(InsideAssignTest, conversion_between_bounds_with_compatible_grids) {
 }
 
 // rounding requires opt-in / with<round_toward_zero>() rounds (truncates toward zero on positive)
-TEST(InsideAssignTest, rounding_requires_opt_in__round_toward_zero_truncates_a_positive_value) {
+TEST(NumAssignTest, rounding_requires_opt_in__round_toward_zero_truncates_a_positive_value) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -66,7 +66,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__round_toward_zero_truncates_a_p
 }
 
 // rounding requires opt-in / with<round_toward_zero>() is the alias
-TEST(InsideAssignTest, rounding_requires_opt_in__a_value_on_the_grid_stores_exactly) {
+TEST(NumAssignTest, rounding_requires_opt_in__a_value_on_the_grid_stores_exactly) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -83,7 +83,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__a_value_on_the_grid_stores_exac
 }
 
 // rounding requires opt-in / with<round_half_away>() rounds half up to grid
-TEST(InsideAssignTest, rounding_requires_opt_in__round_half_away_rounds_a_tie_up) {
+TEST(NumAssignTest, rounding_requires_opt_in__round_half_away_rounds_a_tie_up) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -112,7 +112,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__round_half_away_rounds_a_tie_up
 }
 
 // rounding requires opt-in / type-level round_toward_zero
-TEST(InsideAssignTest, rounding_requires_opt_in__type_level_round_toward_zero) {
+TEST(NumAssignTest, rounding_requires_opt_in__type_level_round_toward_zero) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -129,7 +129,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__type_level_round_toward_zero) {
 }
 
 // rounding requires opt-in / type-level round_half_away
-TEST(InsideAssignTest, rounding_requires_opt_in__type_level_round_half_away) {
+TEST(NumAssignTest, rounding_requires_opt_in__type_level_round_half_away) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -163,7 +163,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__type_level_round_half_away) {
 }
 
 // rounding requires opt-in / compatible notches require no opt-in
-TEST(InsideAssignTest, rounding_requires_opt_in__compatible_notches_require_no_opt_in) {
+TEST(NumAssignTest, rounding_requires_opt_in__compatible_notches_require_no_opt_in) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -180,7 +180,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__compatible_notches_require_no_o
 }
 
 // rounding requires opt-in / wide compatible interval needs no opt-in
-TEST(InsideAssignTest, rounding_requires_opt_in__wide_compatible_interval_needs_no_opt_in) {
+TEST(NumAssignTest, rounding_requires_opt_in__wide_compatible_interval_needs_no_opt_in) {
     using f30t40 = id<"[30..40] 2">;
     using f20t50 = id<"[20..50] 1">;
     [[maybe_unused]] f20t50 bigger{39};
@@ -198,7 +198,7 @@ TEST(InsideAssignTest, rounding_requires_opt_in__wide_compatible_interval_needs_
 }
 
 // with<clamp> / with<wrap> per-operation
-TEST(InsideAssignTest, with_clamp_with_wrap_per_operation) {
+TEST(NumAssignTest, with_clamp_with_wrap_per_operation) {
     using u100 = id<"[0..100]">;
     u100 x{50};
 
@@ -209,8 +209,8 @@ TEST(InsideAssignTest, with_clamp_with_wrap_per_operation) {
     ASSERT_EQ(x, 2);
 }
 
-// clamp during insidable assignment
-TEST(InsideAssignTest, clamp_during_insidable_assignment) {
+// clamp during num_like assignment
+TEST(NumAssignTest, clamp_during_num_assignment) {
     using wide   = id<"[0..200]">;
     using narrow = id<"[0..100] clamp">;
     wide   w{150};
@@ -220,7 +220,7 @@ TEST(InsideAssignTest, clamp_during_insidable_assignment) {
 }
 
 // unsafe relaxes domain and round checks
-TEST(InsideAssignTest, unsafe_relaxes_domain_and_round_checks) {
+TEST(NumAssignTest, unsafe_relaxes_domain_and_round_checks) {
     // Notch-incompatible assignment compiles under unsafe.
     using src = id<"[0..100] 2 unsafe">;
     using dst = id<"[0..100] 1 unsafe">;
@@ -238,9 +238,9 @@ TEST(InsideAssignTest, unsafe_relaxes_domain_and_round_checks) {
 
     // Under unsafe the div-by-zero check is skipped entirely:
     // binary `a / 0` is undefined behavior, consistent with the compound
-    // `/= zero-inside` no-op below. UB is not testable at runtime, so no assertion.
+    // `/= zero-num` no-op below. UB is not testable at runtime, so no assertion.
 
-    // Compound /= by a zero inside: unsafe skips the zero check -> silent no-op.
+    // Compound /= by a zero num: unsafe skips the zero check -> silent no-op.
     u100u y{50};
     y /= u100u{0};
     ASSERT_EQ(y, 50);
@@ -254,14 +254,14 @@ TEST(InsideAssignTest, unsafe_relaxes_domain_and_round_checks) {
 }
 
 // disjoint-interval assignment is allowed under wrap/clamp
-TEST(InsideAssignTest, disjoint_interval_assignment_is_allowed_under_wrap_clamp) {
-    // An inside whose interval is wholly outside the target is rejected for strict
+TEST(NumAssignTest, disjoint_interval_assignment_is_allowed_under_wrap_clamp) {
+    // A num whose interval is wholly outside the target is rejected for strict
     // policies but allowed under wrap/clamp (they bring any value into range —
     // matching the integral-RHS path, whose unbounded interval always overlaps).
     using src = id<"[25..34]">;
-    static_assert(inside_assignable<id<"[0..9] wrap">, src>);
-    static_assert(inside_assignable<id<"[0..9] clamp">, src>);
-    static_assert(!(inside_assignable<id<"[0..9]">, src>)); // checked: rejected
+    static_assert(num_assignable<id<"[0..9] wrap">, src>);
+    static_assert(num_assignable<id<"[0..9] clamp">, src>);
+    static_assert(!(num_assignable<id<"[0..9]">, src>)); // checked: rejected
 
     id<"[0..9] wrap"> w{0};
     w = src{27};
@@ -271,10 +271,10 @@ TEST(InsideAssignTest, disjoint_interval_assignment_is_allowed_under_wrap_clamp)
     ASSERT_EQ(c, 9); // clamped to upper
 }
 
-// Every inside is trivially copyable and destructible; its default ctor
+// Every num is trivially copyable and destructible; its default ctor
 // stores the default value (0, else Lower), so none is trivially
 // default-constructible.
-TEST(InsideAssignTest, trivial_copy_guarantees) {
+TEST(NumAssignTest, trivial_copy_guarantees) {
     static_assert(std::is_trivially_copyable_v<id<"[0..0] unsafe">>);
     static_assert(std::is_trivially_copyable_v<id<"[0..100]">>);
     static_assert(std::is_trivially_copyable_v<id<key{grid{{0, 10}, rational{1u, 2}}, unsafe}>>);
@@ -285,7 +285,7 @@ TEST(InsideAssignTest, trivial_copy_guarantees) {
 }
 
 // type-alias smoke checks
-TEST(InsideAssignTest, type_alias_smoke_checks) {
+TEST(NumAssignTest, type_alias_smoke_checks) {
     using test0_t = id<"[1..3] 1">;
     using test4_t = id<key{grid{{0u, std::numeric_limits<std::uint64_t>::max()}, 1}}>;
     using test5_t = id<"[1]">;
@@ -294,8 +294,8 @@ TEST(InsideAssignTest, type_alias_smoke_checks) {
     static_assert(std::is_same_v<test5_t::raw_type, detail::point_slot>); // a point stores nothing
 }
 
-// integer rhs into non-integer-interval inside
-TEST(InsideAssignTest, integer_rhs_into_non_integer_interval_inside) {
+// integer rhs into non-integer-interval num
+TEST(NumAssignTest, integer_rhs_into_non_integer_interval_num) {
     // Lower/Upper are non-integer: integer-interval fast path is skipped,
     // exercising the rational-aware out-of-range branch in handle_out_of_range.
     using halfgrid = id<"[0.5..5.5] 0.5 clamp">;
@@ -311,7 +311,7 @@ TEST(InsideAssignTest, integer_rhs_into_non_integer_interval_inside) {
 }
 
 // checked policy reports a float out of range
-TEST(InsideAssignTest, checked_policy_reports_a_float_out_of_range) {
+TEST(NumAssignTest, checked_policy_reports_a_float_out_of_range) {
     using c10 = id<"[0..10]">;
     ASSERT_EQ(test::store_error<c10>(test::at_run_time(100.0)), error::overflow);
     ASSERT_EQ(test::store_error<c10>(test::at_run_time(-1.0)), error::overflow);
@@ -321,7 +321,7 @@ TEST(InsideAssignTest, checked_policy_reports_a_float_out_of_range) {
 }
 
 // checked policy reports a rounding error
-TEST(InsideAssignTest, checked_policy_reports_a_rounding_error) {
+TEST(NumAssignTest, checked_policy_reports_a_rounding_error) {
     using coarse = id<"[0..10] 2">;
     coarse c;
 
@@ -338,7 +338,7 @@ TEST(InsideAssignTest, checked_policy_reports_a_rounding_error) {
 }
 
 // round_toward_zero truncates an off-notch double at run time
-TEST(InsideAssignTest, round_toward_zero_truncates_an_off_notch_double) {
+TEST(NumAssignTest, round_toward_zero_truncates_an_off_notch_double) {
     using coarse = id<"[0..10] 2 round_toward_zero">;
     coarse c;
     c = 3.0;
@@ -348,8 +348,8 @@ TEST(InsideAssignTest, round_toward_zero_truncates_an_off_notch_double) {
     ASSERT_EQ(c, 6);
 }
 
-// checked inside-to-inside out-of-range throws
-TEST(InsideAssignTest, checked_inside_to_inside_out_of_range_throws) {
+// checked num-to-num out-of-range throws
+TEST(NumAssignTest, checked_num_to_num_out_of_range_throws) {
     using src = id<"[0..100]">;
     using dst = id<"[0..50]">;
     src s{75};
@@ -357,8 +357,8 @@ TEST(InsideAssignTest, checked_inside_to_inside_out_of_range_throws) {
     ASSERT_EQ(test::store_error<dst>(s), error::overflow);
 }
 
-// non-integer-mapping inside-to-inside clamp / range_fail
-TEST(InsideAssignTest, non_integer_mapping_inside_to_inside_clamp_domain_fail) {
+// non-integer-mapping num-to-num clamp / range_fail
+TEST(NumAssignTest, non_integer_mapping_num_to_num_clamp_domain_fail) {
     // Source has notch 1 to a destination with notch 1/3 — Factor=3, integer.
     // To force the non-integer-mapping path we use a fractional-notch source
     // with a destination that doesn't cleanly align: notch 1/2 -> notch 1/3.
@@ -376,10 +376,10 @@ TEST(InsideAssignTest, non_integer_mapping_inside_to_inside_clamp_domain_fail) {
     ASSERT_EQ(d2, 4);
 }
 
-// wrap on fractional / notch grids (insidable rhs)
-TEST(InsideAssignTest, wrap_on_fractional_notch_grids_insidable_rhs) {
-    using namespace ins;
-    using namespace ins::formats;
+// wrap on fractional / notch grids (num_like rhs)
+TEST(NumAssignTest, wrap_on_fractional_notch_grids_num_rhs) {
+    using namespace q;
+    using namespace q::formats;
     // {0,1} notch 1/4 — integer interval but fractional notch. Wrap period is
     // (Upper - Lower) + Notch = 1.25; slots {0, .25, .5, .75, 1.0}.
     using dst = id<"[0..1] 1/4 wrap|round_half_away">;
@@ -405,7 +405,7 @@ TEST(InsideAssignTest, wrap_on_fractional_notch_grids_insidable_rhs) {
 
 // A continuous source (an exact quotient) between the target's notches is a
 // rounding_error under checked, and rounds under a rounding policy.
-TEST(InsideAssignTest, continuous_source_off_the_lattice_is_checked) {
+TEST(NumAssignTest, continuous_source_off_the_lattice_is_checked) {
     using any        = id<"[0..100]">;
     using strict     = id<"[-1..1] 1/1000">;
     using near       = id<"[-1..1] 1/1000 round_half_away">;
@@ -422,8 +422,8 @@ TEST(InsideAssignTest, continuous_source_off_the_lattice_is_checked) {
 }
 
 // Mixed-sign integer sources and scalars compare by value: a uint64_t past
-// INT64_MAX is not −1, and a negative inside is below every unsigned.
-TEST(InsideAssignTest, mixed_sign_integers_compare_by_value) {
+// INT64_MAX is not −1, and a negative num is below every unsigned.
+TEST(NumAssignTest, mixed_sign_integers_compare_by_value) {
     constexpr std::uint64_t big        = std::numeric_limits<std::uint64_t>::max();
     constexpr std::uint64_t past_int64 = std::uint64_t{1} << 63;
     using neg                          = id<"[-10..10]">;
@@ -450,16 +450,16 @@ TEST(InsideAssignTest, mixed_sign_integers_compare_by_value) {
     EXPECT_EQ(neg{0}, false);
     static_assert(neg{-1} != big && neg{-1} < past_int64);
 }
-} // namespace inside_assign_tests
+} // namespace num_assign_tests
 
 // Fallible construction is `B::try_make(value)` → std::expected<B, error>: a
 // value the policy cannot bring into the grid is an error value, not a throw.
-// (The former `inside(value, error&)` constructor is gone; assigning with an error
+// (The former `id(value, error&)` constructor is gone; assigning with an error
 // code stays `b.on_error(ec) = value`.)
 namespace try_make_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // out of range → overflow
 TEST(TryMakeTest, out_of_range_is_overflow) {
@@ -513,9 +513,9 @@ TEST(TryMakeTest, errors_are_values_at_compile_time) {
 
 // casts
 namespace casts_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // numeric_limits handles signed and wrapping bounds
 TEST(CastsTest, numeric_limits_handles_signed_and_wrapping_bounds) {
@@ -528,7 +528,7 @@ TEST(CastsTest, numeric_limits_handles_signed_and_wrapping_bounds) {
 }
 
 //---------------------------------------------------------------------------
-// std::hash<inside>
+// std::hash<num>
 //---------------------------------------------------------------------------
 // hash specialization works with unordered_set
 TEST(CastsTest, hash_specialization_works_with_unordered_set) {
@@ -685,12 +685,12 @@ TEST(CastsTest, clamp_cast_with_rounding_compose_clamp_plus_round) {
 }
 
 //---------------------------------------------------------------------------
-// clamp_* accept a notch-incompatible *inside* source. The one-shot rounding
+// clamp_* accept a notch-incompatible *num* source. The one-shot rounding
 // policy widens the value+policy constructor's assignable check, so a finer
 // grid rounds onto the target (not just arithmetic sources).
 //---------------------------------------------------------------------------
-// the clamp constructor with a rounding mode accept an inside source
-TEST(CastsTest, clamp_cast_with_rounding_accept_an_inside_source) {
+// the clamp constructor with a rounding mode accept a num source
+TEST(CastsTest, clamp_cast_with_rounding_accept_a_num_source) {
     using small = id<"[0..10] 1/10 clamp">;          // 1/10 grid
     small a     = 2.5;                               // exact on the 1/10 grid
     auto  sq    = a * a;                             // exact 6.25 on the 1/100 grid
@@ -717,9 +717,9 @@ TEST(CastsTest, clamp_cast_with_rounding_accept_an_inside_source) {
 // The oracle is an independent __int128 modular wrap, so values are checked, not
 // pinned to magic constants.
 namespace wrap_overflow_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 // Reference: reduce v into [lo, hi] by wrapping (range = hi - lo + 1).
@@ -822,9 +822,9 @@ TEST(WrapOverflowTest, wrap_still_correct_on_a_small_symmetric_grid) {
 //   * round_toward_zero truncated toward -inf instead of toward zero.
 // The fix rounds in value space, so assignment and division now agree.
 namespace round_negative_ties_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // round_half_away assignment is half-away-from-zero on negatives
 TEST(RoundNegativeTiesTest, round_half_away_assignment_is_half_away_from_zero_on_negatives) {
@@ -879,7 +879,7 @@ TEST(RoundNegativeTiesTest, round_floor_round_ceil_assignment_stay_direction_cor
     ASSERT_TRUE((static_cast<rational>(C(rational{3, 2})) == 2));   // ceil( 1.5)
 }
 
-// Cross-grid inside->inside conversion has its own rounding path (assignment.hpp
+// Cross-grid num->num conversion has its own rounding path (assignment.hpp
 // store()). It used to special-case only round_half_away (offset half-up) and let
 // round_ceil / round_half_even fall through to truncation; it now routes through
 // the shared round_quotient so every mode rounds in value space.
@@ -909,9 +909,9 @@ TEST(RoundNegativeTiesTest, cross_grid_conversion_rounds_every_mode_in_value_spa
 
 // compound_assign
 namespace compound_assign_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // Raw int/float/double are no longer arithmetic-mutation operands: `b += 1`,
 // `b *= 2.0` are ill-formed (guidance static_assert in arithmetic.hpp). As with
@@ -928,8 +928,8 @@ TEST(CompoundAssignTest, compound_assignment_names_its_channel) {
     static_assert(requires(u100 b) { b += id<"[0..0]">{}; });                // proven
 }
 
-// compound assignment: insidable RHS
-TEST(CompoundAssignTest, compound_assignment_insidable_rhs) {
+// compound assignment: num_like RHS
+TEST(CompoundAssignTest, compound_assignment_num_rhs) {
     using u100 = id<"[0..100] clamp">; // (the results stay in range)
     static_assert([] {
         u100 a{50}, d{20};
@@ -976,7 +976,7 @@ TEST(CompoundAssignTest, compound_and_by_a_grid_holding_zero_report) {
     ASSERT_EQ(ec, error::division_by_zero);
 }
 
-// compound assignment: constant RHS (a point inside)
+// compound assignment: constant RHS (a point num)
 TEST(CompoundAssignTest, compound_assignment_constant_rhs) {
     using rn = id<"[0..100] 1/100 clamp|round_half_away">; // (in range throughout)
 
@@ -1148,9 +1148,9 @@ TEST(CompoundAssignTest, compound_non_fast_storages_still_route_through_plus_rhs
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 // Integer raw mapping into a full-width int64 target: the old map_raw added
 // trunc(Offset) (up to 2^63) before raw_lo<L>, overflowing on the way.
@@ -1289,7 +1289,7 @@ TEST(AssignmentTest, add_a_large_constant_on_a_large_q_format_grid) {
     EXPECT_EQ(to_string(w), "1152921504606846975.75");
 }
 
-// An inside stored into a point grid skipped the range check: the raw map
+// A num stored into a point grid skipped the range check: the raw map
 // sends every raw onto the point's one raw, so 4 and 3.5 both "fit" {3}.
 TEST(AssignmentTest, point_grid_checks_the_value) {
     using three  = id<"[3]">;                // a point grid
@@ -1386,9 +1386,9 @@ TEST(AssignmentTest, failed_fine_double_store_keeps_the_value) {
     EXPECT_EQ(w, rational(1, 2));
 }
 
-// A double finer than 2^-62 stored into a default-constructed inside copied
+// A double finer than 2^-62 stored into a default-constructed num copied
 // its uninitialized raw (not a constant expression; indeterminate at run time).
-TEST(AssignmentTest, fine_double_into_an_uninitialized_inside) {
+TEST(AssignmentTest, fine_double_into_an_uninitialized_num) {
     constexpr grid sevenths{interval{0, 1}, max_denominator{7}};
     using M          = id<key{sevenths, round_half_away}>;
     constexpr auto f = [] {
@@ -1528,10 +1528,10 @@ TEST(AssignmentTest, double_on_a_wide_rounding_grid_takes_the_exact_path) {
 }
 
 TEST(AssignmentTest, dyadic_source_into_integer_grid_reads_the_value) {
-    using RealWide = ins::id<"[-8..8] 1/4">;
-    using Int10    = ins::id<"[0..10]">;
-    using namespace ins;
-    using namespace ins::formats;
+    using RealWide = q::id<"[-8..8] 1/4">;
+    using Int10    = q::id<"[0..10]">;
+    using namespace q;
+    using namespace q::formats;
     const RealWide half = RealWide{2.5};
     EXPECT_EQ(detail::to_value(Int10{half, clamp | round_half_away}), 3);
     Int10 i{0};
@@ -1544,9 +1544,9 @@ TEST(AssignmentTest, dyadic_source_into_integer_grid_reads_the_value) {
 }
 
 TEST(AssignmentTest, try_make_reports_on_checked_dyadic_target) {
-    using RealWide = ins::id<"[-8..8] 1/4">;
-    using namespace ins;
-    using namespace ins::formats;
+    using RealWide = q::id<"[-8..8] 1/4">;
+    using namespace q;
+    using namespace q::formats;
     using Checked = id<"[0..4] 1/4">;
     EXPECT_EQ(Checked::try_make(RealWide{7.5}).error(), error::overflow);
 }
@@ -1573,7 +1573,7 @@ TEST(AssignmentTest, uint64_source_above_int64_max) {
     static_assert(id<"[5..9] 1">{big, wrap}.to<long>() == static_cast<long>((big - 5) % 5) + 5);
     static_assert(id<"[5..9] 1">{-7, wrap}.to<int>() == 8);
 
-    // The on_clamp overshoot is an inside over the source type's limits minus
+    // The on_clamp overshoot is a num over the source type's limits minus
     // the target's, so it is exact (it saturated at int64 before).
     id<"[-10..10] 1"> c{0};
     bool                   exact                                = false;
@@ -1698,7 +1698,7 @@ TEST(AssignmentTest, store_rounds_the_exact_value_not_its_double) {
     f48 a{0};
     a = rational{4096, 961};
     EXPECT_EQ(rational{a}, want);
-    // An inside source whose values are not doubles exactly takes the same route.
+    // A num source whose values are not doubles exactly takes the same route.
     using thirds = id<"[0..8] 1/961">;
     a            = thirds{rational{4096, 961}};
     EXPECT_EQ(rational{a}, want);
@@ -1714,11 +1714,11 @@ TEST(AssignmentTest, store_rounds_the_exact_value_not_its_double) {
 }
 
 //---------------------------------------------------------------------------
-// inside::operator/= and operator%= (inside/detail/core.hpp) with an inside rhs
+// id::operator/= and operator%= (id/detail/core.hpp) with a num rhs
 //---------------------------------------------------------------------------
-// compound /= and %= with a rounding inside rhs (run time)
-TEST(AssignmentTest, compound_and_policy_handle_with_a_rounding_inside) {
-    // Integer division/modulo now flow through the insidable path; `round_toward_zero`
+// compound /= and %= with a rounding num rhs (run time)
+TEST(AssignmentTest, compound_and_policy_handle_with_a_rounding_num) {
+    // Integer division/modulo now flow through the num_like path; `round_toward_zero`
     // gives the same C++ trunc-toward-zero / dividend-signed-remainder semantics
     // the old raw-int compound assigns had.
     using sb = id<"[-100..100] round_toward_zero">;
@@ -1752,7 +1752,7 @@ TEST(AssignmentTest, double_store_out_of_range_checked_policy) {
 }
 
 //---------------------------------------------------------------------------
-// an inside -> inside store (assignment.hpp) on the rational
+// a num -> num store (assignment.hpp) on the rational
 // (non-integer-mapping) path where the target offset is NEGATIVE, so
 // raw_from_offset() is reached through the negated branch.
 //---------------------------------------------------------------------------
@@ -1861,8 +1861,8 @@ TEST(AssignmentTest, rounding_on_an_unanchored_grid_past_the_64_bit_lower_index)
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A non-negative rational is past an all-negative grid.
@@ -1934,8 +1934,8 @@ TEST(AssignmentArmTest, wrap_of_an_exact_value_off_the_grid) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // round_half_even onto a bound: a tie goes to the even numerator (1/4 → 0),
@@ -1948,8 +1948,8 @@ TEST(AssignmentArmTest, half_even_tie_onto_a_bound) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // A fraction raw past 64 bits rounds an exact value off its bound onto it

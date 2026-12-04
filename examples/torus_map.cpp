@@ -7,20 +7,20 @@
 #include <iostream>
 #include <ranges>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto px       = base_unit<"px", "screen">;
   inline constexpr auto crossing = base_unit<"crossing", "edge_crossings">;
-} // namespace ins::units
+} // namespace q::units
 
 // [0, 64) px in 1/16-pixel steps, so wrap's period is 64 px.
 using pixels = id<"[0..64) 1/16 [px] wrap|round_half_away">;

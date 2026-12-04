@@ -1,6 +1,6 @@
 # The units model
 
-How `<inside/units.hpp>` represents units, dimensions, kinds and
+How `<q/units.hpp>` represents units, dimensions, kinds and
 origins, the full list of operations on quantities, the catalog, and what the
 header costs to compile. [Units](../guide/units.md) has the everyday view.
 
@@ -13,7 +13,7 @@ header costs to compile. [Units](../guide/units.md) has the everyday view.
 | unit | named units to integer powers, with prefixes and a magnitude | `si::kilo(si::metre) / si::hour` |
 | kind | a kind of quantity in the ISQ tree: `height` → `altitude` → `length` | `isq::height` |
 | reference | a unit and a kind | `isq::height[si::metre]`, or a bare unit |
-| quantity | a number (an inside) of a reference | `id<"[0..10] [m]">` |
+| quantity | a number (a num) of a reference | `id<"[0..10] [m]">` |
 | quantity point | a quantity counted from an origin | `point<si::degree_Celsius>(t)` |
 
 Units, kinds and references are **values**, combined by `consteval`
@@ -22,11 +22,11 @@ names you write (`si::metre`, `isq::height`) are empty tags whose type carries
 the value. `si::metre * si::second / si::second` is `si::metre`, and m·s is
 the same unit as s·m.
 
-The number is always an inside, and it goes in and out with its unit named:
+The number is always a num, and it goes in and out with its unit named:
 `Q{42, si::metre}` and `q.numerical_value_in(si::metre)`, so the unit is
 visible wherever a number becomes a quantity or a quantity a number. A
 number in another unit of the quantity is scaled: `minutes{120, si::second}`
-is 2 min. An inside converts exactly first; a plain number is stored once,
+is 2 min. A num converts exactly first; a plain number is stored once,
 onto Q's grid in the unit named, so `minutes{90, si::second, round_floor}` is
 1 min and a run-time number takes a channel as any store does
 (`minutes::try_make(n, si::second)`). `Q{42}` and `q.numerical_value()` name no unit and do not compile. A
@@ -35,7 +35,7 @@ and the message says to write `42_q`.
 
 An operation that cannot happen is a constraint failure: `requires { a + b; }`
 is false for a length and a duration, for Hz and Bq, for `q * 2`, for
-`q.in(si::second)` on a length, and for any number operation inside rejects. A
+`q.in(si::second)` on a length, and for any number operation libq rejects. A
 call says why: each reason is a deleted overload with a message
 ([diagnostics](diagnostics.md#named-reasons-for-a-unit-mismatch)).
 
@@ -50,7 +50,7 @@ inch → mm is ×25.4. All exact. The rescaled number keeps its policy.
 | Function | Gives |
 |---|---|
 | `q.in(u)`, `q.in<u>()` | the same quantity in unit `u`, exact |
-| `q.numerical_value_in(u)` | the inside, in unit `u` (the stored one in q's own unit) |
+| `q.numerical_value_in(u)` | the num, in unit `u` (the stored one in q's own unit) |
 | `value_cast<Rep2>(q)`, `value_cast<Rep2, F>(q)` | another number type, through Rep2's constructor or `try_make<F>` |
 | `value_cast<u, Rep2>(q)`, `value_cast<u, Rep2, F>(q)` | in unit `u`, into Rep2 |
 | `value_cast<Q>(q)`, `value_cast<Q, F>(q)` | into the quantity type Q, whose kind must take q's |
@@ -81,10 +81,10 @@ grow with every product.
 
 ### Dimensionless quantities are numbers
 
-A quantity of dimension one converts to an inside: implicitly when its number
+A quantity of dimension one converts to a num: implicitly when its number
 does, explicitly when the target must round. The number is its value in unit
 one: (21 kg) / (6 kg) is 3.5, (3 km) / (2 m) is 1500, and 8 % is 2/25;
-`q.to<T>()` reads it as a built-in, as on an inside. An angle
+`q.to<T>()` reads it as a built-in, as on a num. An angle
 stays a quantity: radians and steradians are distinct kinds, and so is
 a π-scaled ratio; read their number with `numerical_value_in(u)`. A dimensionless
 kind of your own works the same way: a level in dB is no plain number, but
@@ -96,11 +96,11 @@ L / (20 dB) is one.
 whose magnitude is the gcd of the two. km + m runs in m; ft + m runs in
 1/1250 m, printed `[1/381·ft]`, and m + ft is the same type. Two spellings of
 one size (J and N·m) add in the shorter one. Both conversions are exact
-rescales, then inside's `+` runs, so the result is exact and its grid is the
+rescales, then num's `+` runs, so the result is exact and its grid is the
 tight hull of the operands. (mp-units forms the sum from the unscaled
 numbers; here a valid mixed-unit sum cannot overflow.)
 
-`*` and `/` multiply the units and kinds, and inside's `*` and `/` the
+`*` and `/` multiply the units and kinds, and num's `*` and `/` the
 numbers. A divisor whose grid holds 0 gives `std::expected<quantity, error>`.
 `pow<N>(q)` is a repeated exact product.
 
@@ -132,7 +132,7 @@ common ancestor: width + height is a length.
 absolute (`si::absolute_zero`) or at an exact offset from one: `si::ice_point`
 is absolute zero + 273.15 K, `international::zeroth_degree_Fahrenheit` is
 45967/180 K. Changing the origin shifts the grid by the offset in the point's
-unit, and inside's offset grids keep that exact:
+unit, and num's offset grids keep that exact:
 
 ```cpp
 auto room = point<si::degree_Celsius>(id<"[-50..50] 1/10">{20});
@@ -166,16 +166,16 @@ argument, so a declaration is its own identity: the same declaration in two
 places is the same unit.
 
 Units, kinds, origins and basis vectors of your own are declared in
-`namespace ins::units` or a namespace in it, as the catalog is
-(`ins::units::si`, `ins::units::isq`, …). A quantity's type names its unit,
+`namespace q::units` or a namespace in it, as the catalog is
+(`q::units::si`, `q::units::isq`, …). A quantity's type names its unit,
 kind and origin by text, and a text is read there and nowhere else: the
-catalog first, then the rest of `ins::units` (each name once, where it is
-first read). `ins` sees all of it (`using namespace units;`), so
-`si::metre` and `ins::si::metre` still name the metre, and your `fathom`
-reads like it after `using namespace ins;`.
+catalog first, then the rest of `q::units` (each name once, where it is
+first read). `q` sees all of it (`using namespace units;`), so
+`si::metre` and `q::si::metre` still name the metre, and your `fathom`
+reads like it after `using namespace q;`.
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto fathom    = unit<"ftm", 1.8288_q * si::metre>;
   inline constexpr auto depth     = kind<"depth", isq::length>;
@@ -206,7 +206,7 @@ siblings (activity and frequency are both 1/s), and `.recipe` for a child with
 a recipe of its own (velocity: displacement / duration, under speed).
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto rankine = unit<"°R", "5/9"_q * si::kelvin, {.ascii = "deg_R", .origin = si::absolute_zero}>;
   inline constexpr auto rpm     = unit<"rpm", one / si::minute, {.kind = isq::frequency}>;
@@ -229,12 +229,12 @@ A quantity's type prints as its text however its unit is declared
 A unit's value, though, is spelled by its content where it is a template
 argument: diagnostics that show a reference, and the symbols of functions
 that take one. The catalog declares each entry as a named definition object
-and its name, so these spell `si::volt` as `(& ins::units::si::volt_def)`. Yours can be declared the
+and its name, so these spell `si::volt` as `(& q::units::si::volt_def)`. Yours can be declared the
 same way; `unit_def`, `kind_def`, `origin_def` and `basis_vector_def` take the
 arguments of `unit<…>`, `kind<…>`, `origin<…>` and `basis_vector<…>`:
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
   inline constexpr auto     fathom = defined_by<fathom_def>;
@@ -271,11 +271,11 @@ division can fail ([`adc_calibration.cpp`](../../examples/adc_calibration.cpp)).
 basis vectors anticommute, so a unit's magnitude carries a sign
 (`e2 * e1` is −1 times e₁ e₂), and a product of quantities moves that sign to
 the number. Sums of different blades are multivectors, in
-`<inside/units/geoalg.hpp>`;
+`<q/units/geoalg.hpp>`;
 [geometric algebra](geometric-algebra.md) has the model and the operations.
 
 ```cpp
-namespace ins::units { inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>; }
+namespace q::units { inline constexpr auto e1 = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>; }
 ```
 
 ### Identity and limits
@@ -294,10 +294,10 @@ different types. A unit holds at most 6 named units, a recipe at most 6
 kinds; a unit's text, and so a unit type, holds an exponent up to ±9 per
 symbol and 12 in all; past that is a compile error.
 
-## inside's algorithms on quantities
+## num's algorithms on quantities
 
-The rest of inside's vocabulary works on quantities. Each one converts its
-operands exactly into the target's unit, then calls the inside function on
+The rest of num's vocabulary works on quantities. Each one converts its
+operands exactly into the target's unit, then calls the num function on
 the numbers, so it still rounds once and checks once.
 
 | Spelling | Does |
@@ -311,15 +311,15 @@ the numbers, so it still rounds once and checks once.
 | `min(a, b)`, `max(a, b)`, `midpoint(a, b)` | in the common unit, as `+`; `midpoint` is exact |
 | `q.to<T>()` | a dimensionless quantity's number as a built-in |
 | `++q`, `q--` | one notch of the number up or down, under its policy |
-| `mul<C>(a, b)`, `div<C>(a, b)` (a flag may follow: `mul<C>(a, b, round_floor)`) | a·b or a/b rounded once into `C`: a quantity type, or its number (the unit is the product's; a plain inside for a dimensionless result); the factor between units folds into the exact product |
+| `mul<C>(a, b)`, `div<C>(a, b)` (a flag may follow: `mul<C>(a, b, round_floor)`) | a·b or a/b rounded once into `C`: a quantity type, or its number (the unit is the product's; a plain num for a dimensionless result); the factor between units folds into the exact product |
 | `add_all(…)`, `mul_all(…)`, `sum<Q>(range)` | the folds; `sum<Q>` takes quantities in any unit that converts to Q's |
-| `add(a, b, args…)`, `sub`, `mod`, `mul`, `div` | inside's free arithmetic with a per-call flag or `error&`: sums in the common unit, products and quotients with the units multiplied |
+| `add(a, b, args…)`, `sub`, `mod`, `mul`, `div` | num's free arithmetic with a per-call flag or `error&`: sums in the common unit, products and quotients with the units multiplied |
 | `divmod(a, b, args…)` | in the common unit: the quotient a number, the remainder a quantity |
 | `lerp` | on quantities in their common unit; `lerp`'s t is a number |
-| `ins::parse<Q, F>(text)`, `parse<Q, F>(number, unit)`, `parse<Q, F>(number, u)`, `ins::parse_exact<Q>(…)`, `>>` into `std::expected<Q, error>` | the number with its unit, in any unit in `ins::units` that converts exactly ([text](text.md#reading-a-quantity-with-its-unit)) |
+| `q::parse<Q, F>(text)`, `parse<Q, F>(number, unit)`, `parse<Q, F>(number, u)`, `q::parse_exact<Q>(…)`, `>>` into `std::expected<Q, error>` | the number with its unit, in any unit in `q::units` that converts exactly ([text](text.md#reading-a-quantity-with-its-unit)) |
 | `conversion_overflows<Q>(v, u)`, `conversion_rounds<Q>`, `conversion_loses<Q>` | a number `v` in unit `u` against Q's grid |
 | `values<Q>`, `cursor<Q, Step>` | the number's grid, as quantities; `Step` is a number in Q's unit |
-| `ins::uniform<Q>(rng)` | units/random.hpp: a number drawn from Q's grid, in Q's unit |
+| `q::uniform<Q>(rng)` | units/random.hpp: a number drawn from Q's grid, in Q's unit |
 | `std::hash<Q>`, `std::numeric_limits<Q>` | the number's, with the limits as quantities |
 
 ```cpp
@@ -328,7 +328,7 @@ auto [h, rest] = divmod(t, si::hour);             // 1, 125 s: the remainder kee
 ```
 
 An `expected` quantity, from a division by a grid that holds 0, chains
-through `+ - * / %` as an `expected` inside does; the first error wins.
+through `+ - * / %` as an `expected` num does; the first error wins.
 
 ## The catalog
 
@@ -338,7 +338,7 @@ through `+ - * / %` as an `expected` inside does; the first error wins.
 | `si` | the base units, the 22 named derived units, the prefixes quecto … quetta, the accepted non-SI units min, h, d, au, °, ′, ″, a, ha, L, t; the eV and the Da; the origins `absolute_zero` and `ice_point` |
 | `si2019` | the defining constants as units (Δν_Cs, c, K_cd, h, e, k, N_A) and g₀: `1_q * si2019::speed_of_light_in_vacuum` is c exactly |
 | `international` | yd, ft, in, mi, nmi, lb, oz, lbf, kn, ℉ |
-| `ins` | `percent` (%) and `per_mille` (‰): dimensionless; `one`, the unit of a number |
+| `q` | `percent` (%) and `per_mille` (‰): dimensionless; `one`, the unit of a number |
 
 [Constants](constants.md) adds the constants that follow from the SI ones
 (ħ, R, F, K_J, R_K, G₀, Φ₀, σ, c₁, c₂), the standard atmosphere and the
@@ -358,11 +358,11 @@ the products of geometric algebra. They are separate headers so that
 (`units/core.hpp`), not the catalog: a translation unit that names `si::metre`
 includes `units.hpp`.
 
-`units.hpp` needs no text support; `units/io.hpp` includes `inside/io.hpp`,
+`units.hpp` needs no text support; `units/io.hpp` includes `id/io.hpp`,
 `<ostream>` and `<string>`, so printing needs a hosted standard library
 ([freestanding](freestanding.md)). `units/random.hpp` needs a hosted build
-without `INSIDE_MATH_NO_FP`, as `inside/random.hpp` does. Under
-`INSIDE_MATH_NO_FP` on a hosted build everything else works: no units
+without `LIBQ_MATH_NO_FP`, as `id/random.hpp` does. Under
+`LIBQ_MATH_NO_FP` on a hosted build everything else works: no units
 header uses floating point.
 
 ## Compile time
@@ -370,20 +370,20 @@ header uses floating point.
 `tools/units_compile_time.sh <cxx> include [<std>]` times four
 translation units (best of three). On the maintainer's machine:
 
-| Compiler | inside | units.hpp | 200 inside expressions | as quantities |
+| Compiler | id.hpp | units.hpp | 200 num expressions | as quantities |
 |---|---:|---:|---:|---:|
 | GCC 16, C++26 | 0.59 s | 1.83 s | 5.37 s | 11.04 s |
 
 The header adds about 1.2 s; printing (`units/io.hpp`, through
-`inside/io.hpp`) adds another 0.4 s. Units of your own need only
+`id/io.hpp`) adds another 0.4 s. Units of your own need only
 `units/core.hpp`, without the catalog, which saves about 1.0 s of it: the
 catalog defines and indexes each of its kinds and units, so a text can read
 them. Each of the 200 expressions uses its own grid, so half of the time is
-inside's arithmetic on those grids; units add about 22 ms per expression.
+num's arithmetic on those grids; units add about 22 ms per expression.
 
 ## Differences from mp-units
 
-- The number is always an inside: no `double` or `int` representations, and
+- The number is always a num: no `double` or `int` representations, and
   no vector or tensor characters. Vectors are multivectors over basis vectors
   of your own instead ([geometric algebra](geometric-algebra.md)): 2 m·e₁ +
   1 m·e₂ is a sum of two quantities, each with its own grid.
@@ -398,7 +398,7 @@ inside's arithmetic on those grids; units add about 22 ms per expression.
   π-scaled angle reduces it exactly.
 - The kind rules are a simplified form of mp-units': a recipe matches factor
   by factor, and other recipes need `kind_cast`.
-- inside's policies, hooks and algorithms (`on_wrap`, `sum`, `mul<C>`,
+- num's policies, hooks and algorithms (`on_wrap`, `sum`, `mul<C>`,
   `parse`) work on quantities.
 - A number names its unit going in and coming out, as in mp-units
   (`Q{42, si::metre}`, `q.numerical_value_in(si::metre)`), and for unit one

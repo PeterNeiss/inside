@@ -12,7 +12,7 @@ build (or refresh the baseline with --update) rather than across machines.
 A key with no baseline entry is recorded and passes.
 
 Usage:
-  check_perf.py --binary build/<preset>/tests/inside.perf_workload --baseline tests/perf_baseline.json
+  check_perf.py --binary build/<preset>/tests/libq.perf_workload --baseline tests/perf_baseline.json
                 [--key integer_qformat | --all] [--tol 0.05] [--update]
 """
 import argparse

@@ -5,15 +5,15 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   // Linear sRGB and CIE XYZ: two orthonormal bases of their own.
   inline constexpr auto R = basis_vector<"R", inner>;
@@ -27,7 +27,7 @@ namespace ins::units
   inline constexpr auto e2 = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
   inline constexpr auto e3 = basis_vector<"e₃", geometric<+1>, {.ascii = "e3"}>;
   inline constexpr auto i  = unit<"i", e1 * e2>;
-} // namespace ins::units
+} // namespace q::units
 
 namespace
 {

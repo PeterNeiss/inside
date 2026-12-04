@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Answer to hazard 4: division by zero is a value you can test, not a
-// signal that kills the process. The result is std::expected<inside, error>;
+// signal that kills the process. The result is std::expected<num, error>;
 // a divisor grid that provably excludes zero gives you a plain value with
 // nothing to unwrap.
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {
-  using val = inside<{0, 100}>;
+  using val = num<{0, 100}>;
 
   val a = 7;
   val b = 3;

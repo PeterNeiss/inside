@@ -24,21 +24,21 @@ A plain `int` or `double` says nothing about its range, so `a + 1` and
 `a * 2.5` do not compile. Give the constant a grid:
 
 ```cpp
-auto c = a + 1_q;     // a one-point inside: the sum widens by 1
+auto c = a + 1_q;     // a one-point num: the sum widens by 1
 auto d = a * 2.5_q;   // the exact factor 5/2
 // auto e = a + 1;         // does not compile; the message says what to write
 ```
 
 A runtime value gets its range from a type: `a + small{n}`. Comparisons need no
-grid: `a == 5` and `a < 1.5_q` are exact. A `double` does not compare with an
-inside, because 0.1 is not 1/10 in binary.
+grid: `a == 5` and `a < 1.5_q` are exact. A `double` does not compare with a
+num, because 0.1 is not 1/10 in binary.
 
 Multiplying by a constant scales by an exact fraction, and a store rounds the
 result where the type allows it. Money is a quantity in a currency of your own
 ([Units](units.md)):
 
 ```cpp
-namespace ins::units { inline constexpr auto USD = base_unit<"USD", "dollar">; }
+namespace q::units { inline constexpr auto USD = base_unit<"USD", "dollar">; }
 using money = id<"[0..1'000'000] 1/100 [USD] round_half_away">;
 money subtotal{45.07, USD};
 money tax{subtotal * 0.08_q};   // 3.61 USD: 8 %, rounded once to the cent
@@ -80,7 +80,7 @@ result on a type of your choice, round the exact result straight into it,
 once:
 
 ```cpp
-namespace ins::units { inline constexpr auto ETH = base_unit<"ETH", "ether">; }   // USD as above
+namespace q::units { inline constexpr auto ETH = base_unit<"ETH", "ether">; }   // USD as above
 using ether   = id<"[0..1'000'000'000] 1e-18 [ETH]">;   // to the wei
 using price   = id<"[0..100'000'000] 1/100 [USD/ETH]">;
 using dollars = id<"[0..100'000'000'000'000'000] 1/100 [USD] round_half_away">;   // holds every product
@@ -150,10 +150,10 @@ p /= 3_q;        // 33: 100/3, rounded toward zero
 
 `+=`, `-=` and `*=` also take a builtin integer, a literal or a variable:
 `p += 30`, `p *= 2`, `p -= n`. The result has a type, `p`'s, so the integer
-needs no grid of its own; it counts as an inside on the whole range of its
+needs no grid of its own; it counts as a num on the whole range of its
 type, and the store back follows the same rules (a `clamp` or `wrap` type
 takes it, a checked one names a channel: `x.on_error(ec) += n`). Everything
-else on the right is an inside (`p += 0.5_q`, `p /= 3_q`), never a
+else on the right is a num (`p += 0.5_q`, `p /= 3_q`), never a
 `double`, and a division takes no builtin integer, whose
 range holds 0. `++` and `--` move one notch: ±1/4 on
 `id<"[0..2] 1/4">`.
@@ -178,5 +178,5 @@ To store the end of a chain, check it and store `*r`, or call
 - [Exact arithmetic](../advanced/exact-arithmetic.md): how result grids and
   policies are formed, the division paths, when a quotient is plain, and the
   bound of continuous grids.
-- [Arithmetic on quantities](../advanced/units-model.md#insides-algorithms-on-quantities).
+- [Arithmetic on quantities](../advanced/units-model.md#nums-algorithms-on-quantities).
 - [Performance](../performance.md): the measured cost of each operation.

@@ -9,17 +9,17 @@
 // The repo enforces exactly this in CI: tests/check_codegen.sh disassembles
 // the kernels and fails the build if any of them contains a `call`.
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
 
-using namespace ins;
+using namespace q;
 
-using val = inside<{0, 1000}>;
+using val = num<{0, 1000}>;
 
-// The inside version.
-[[gnu::noinline]] auto inside_add(val a, val b)
+// The libq version.
+[[gnu::noinline]] auto num_add(val a, val b)
 {
-  return a + b;   // inside<{0, 2000}>: the sum widens, nothing to check
+  return a + b;   // num<{0, 2000}>: the sum widens, nothing to check
 }
 
 // The native version, for comparison.
@@ -29,7 +29,7 @@ using val = inside<{0, 1000}>;
 }
 
 // A unit conversion rescales the grid and keeps the raw.
-using km = quantity<si::kilo(si::metre), inside<{{0, 100}, per<1000>}>>;
+using km = quantity<si::kilo(si::metre), num<{{0, 100}, per<1000>}>>;
 
 [[gnu::noinline]] auto to_mm(km d)
 {
@@ -40,12 +40,12 @@ using km = quantity<si::kilo(si::metre), inside<{{0, 100}, per<1000>}>>;
 // [0, 1000], so on a checked element it names a channel (on_error(ec) checks
 // every pass, and the loop stays scalar); unsafe states that the caller keeps
 // it in range.
-using fast = inside<{0, 1000}, unsafe>;
+using fast = num<{0, 1000}, unsafe>;
 
-[[gnu::noinline]] void inside_loop(fast* data, int n)
+[[gnu::noinline]] void num_loop(fast* data, int n)
 {
   for (int i = 0; i < n; ++i)
-    data[i] += 1_ins;
+    data[i] += 1_q;
 }
 
 [[gnu::noinline]] void native_loop(int* data, int n)

@@ -1,10 +1,10 @@
 // EXPECT: multiplies by a power of pi
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Degrees to radians has no exact grid: value_cast rounds it once.
-#include <inside/units.hpp>
+#include <q/units.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     id<"[0..10] [rad]"> q = 1_q * si::degree;
     (void)q;
 }

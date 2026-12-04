@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Which raw an inside stores, always deduced from the grid:
-// the smallest integer that numbers every point, native widths from <inside/inside/formats.hpp>,
+// Which raw a num stores, always deduced from the grid:
+// the smallest integer that numbers every point, native widths from <q/id/formats.hpp>,
 // and a fixed wire layout written with to<T>().
 
 #include <cstdint>
 #include <iostream>
 
-#include <inside/inside/formats.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp> // to_string_debug: value, raw and raw type
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp> // to_string_debug: value, raw and raw type
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto LSB = base_unit<"LSB", "pcm_code">; // a PCM code: one least significant bit
-} // namespace ins::units
+} // namespace q::units
 
 constexpr auto deg_C = si::degree_Celsius;
 constexpr auto m     = si::metre;
@@ -36,7 +36,7 @@ int main()
   static_assert(sizeof(half_steps) == 1 && sizeof(percentage) == 1 && sizeof(celsius) == 1
                 && sizeof(altitude) == 2);
   const celsius cold{-12, deg_C};
-  const auto    cold_number{cold.quantity_from_origin().numerical_value_in(deg_C)}; // the inside it stores
+  const auto    cold_number{cold.quantity_from_origin().numerical_value_in(deg_C)}; // the num it stores
   std::cout << to_string_debug(offset{242}) << "\n" << cold << ": " << to_string_debug(cold_number) << "\n";
   if (register_value{42}.raw() != 42 || offset{242}.raw() != 42 || cold_number.raw() != -12
       || half_steps{-4.5}.raw() != 1)
@@ -66,7 +66,7 @@ int main()
     std::uint16_t slot; // 0..65535
   };
   using slot = id<"[0..1000]">;
-  const packet p{slot{750}}; // an index-like inside converts to an integer that holds its grid
+  const packet p{slot{750}}; // an index-like num converts to an integer that holds its grid
   std::cout << "packet slot " << p.slot << "\n";
   if (p.slot != 750)
     return 1;

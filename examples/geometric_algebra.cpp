@@ -5,20 +5,20 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto e1  = basis_vector<"e₁", geometric<+1>, {.ascii = "e1"}>;
   inline constexpr auto e2  = basis_vector<"e₂", geometric<+1>, {.ascii = "e2"}>;
   inline constexpr auto e3  = basis_vector<"e₃", geometric<+1>, {.ascii = "e3"}>;
   inline constexpr auto eps = basis_vector<"ε" , geometric<0> , {.ascii = "eps"}>; // ε ε = 0
-} // namespace ins::units
+} // namespace q::units
 
 namespace
 {

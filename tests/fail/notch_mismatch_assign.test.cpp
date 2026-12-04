@@ -3,9 +3,9 @@
 // A source lattice that does not land on the target lattice needs explicit
 // rounding permission (`with<round_toward_zero>()` or a rounding policy); without it the
 // assignment is ill-formed.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     id<"[0..1] 1/2"> halves{0.5_q};

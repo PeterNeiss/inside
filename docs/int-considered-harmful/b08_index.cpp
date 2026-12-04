@@ -6,10 +6,10 @@
 #include <array>
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {
@@ -17,7 +17,7 @@ int main()
   for (std::size_t i = 0; i < data.size(); ++i)
     data[i] = static_cast<int>(i * i);
 
-  using index = inside<{0, 9}>;
+  using index = num<{0, 9}>;
 
   // In range: usable directly.
   index i{7};
@@ -30,7 +30,7 @@ int main()
 
   // Iterating the valid slots exactly, with no off-by-one to get wrong.
   int sum = 0;
-  for (auto k : inside_range<{0, 9}>{})
+  for (auto k : num_range<{0, 9}>{})
     sum += data[k];
   std::cout << "sum of all slots   = " << sum << "\n";
   return 0;

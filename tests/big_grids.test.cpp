@@ -3,16 +3,16 @@
 // every policy, comparison, arithmetic, conversions, text, hashing and
 // sampling.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/numeric_limits.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/inside/range.hpp>
-#include <inside/math.hpp>
-#include <inside/math/integer.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/numeric_limits.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/random.hpp>
+#include <q/id/range.hpp>
+#include <q/math.hpp>
+#include <q/math/integer.hpp>
 
 #include <gtest/gtest.h>
 
@@ -34,8 +34,8 @@
 // assignment, comparison, arithmetic with result grids past 64 bits,
 // conversions and io.
 namespace big_grid_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 using detail::big_int;
 
@@ -173,9 +173,9 @@ TEST(BigGridTest, math_grid_ops) {
     static_assert(lower_of<decltype(math::floor(x))> == -4);
 }
 
-// A point past 64 bits plus an inside on a small grid: the sum's index is counted in the wrapping work type,
+// A point past 64 bits plus a num on a small grid: the sum's index is counted in the wrapping work type,
 // where the point enters as its residue modulo 2^64, while compiling too (it was a cast that did not fit).
-TEST(BigGridTest, big_point_and_small_inside_in_a_constant) {
+TEST(BigGridTest, big_point_and_small_num_in_a_constant) {
     using X = id<"[0..9]">;
     using Y = id<key{grid{0, 0x1p80_g, 0x1p70_g}}>; // a notch past 64 bits
     constexpr X c{3};
@@ -386,8 +386,8 @@ TEST(BigGridTest, point_quotients_are_plain) {
 // back to a rational: construction, assignment under every policy, comparison,
 // arithmetic, conversions, io, hashing and sampling.
 namespace wide_grid_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 constexpr std::uint64_t p32 = std::uint64_t{1} << 32;
@@ -471,7 +471,7 @@ TEST(WideGridTest, assignment_policies) {
     EXPECT_TRUE(c == p34);
 }
 
-TEST(WideGridTest, assignment_between_insides) {
+TEST(WideGridTest, assignment_between_nums) {
     fine a = id<"[0..100]">{42};
     EXPECT_TRUE(a == 42);
     // wide → narrow: the narrow grid's notch is coarser, so it rounds toward zero.
@@ -536,7 +536,7 @@ TEST(WideGridTest, conversions) {
 }
 
 TEST(WideGridTest, exact_read_out) {
-    // 2^33 + 2^-32 = (2^65 + 1) / 2^32, in lowest terms: insides on the
+    // 2^33 + 2^-32 = (2^65 + 1) / 2^32, in lowest terms: nums on the
     // numerator and denominator grids, wide where they must be.
     using detail::big_int;
     const fine odd = fine::from_raw((detail::wide_uint<2>{1} << 65) + detail::wide_uint<2>{1}, unsafe);
@@ -585,15 +585,15 @@ TEST(WideGridTest, sum) {
     const fine        e = fine::from_raw((detail::wide_uint<2>{1} << 65) + detail::wide_uint<2>{1}, unsafe);
     std::vector<fine> v(1000, e);
     using total = id<key{grid{{0, p34 * 4096}, per<p32>}}>;
-    EXPECT_TRUE(ins::sum<total>(v) == total::from_raw(detail::wide_uint<2>{1000} * e.raw(), unsafe));
+    EXPECT_TRUE(q::sum<total>(v) == total::from_raw(detail::wide_uint<2>{1000} * e.raw(), unsafe));
     // Offset (index raw, Lower ≠ 0) wide elements.
     std::vector<fine_signed> s{fine_signed{-1.5}, fine_signed{0.25}, fine_signed{tick}};
-    EXPECT_TRUE(ins::sum<fine_signed>(s) == fine_signed{(rational{-5, 4} + tick)});
+    EXPECT_TRUE(q::sum<fine_signed>(s) == fine_signed{(rational{-5, 4} + tick)});
     // Into a 64-bit target, by its policy: the total is checked once.
     using coarse = id<"[0..100] round_half_away">;
-    EXPECT_TRUE(ins::sum<coarse>(std::vector<fine>(3, fine{2.25})) == 7);
+    EXPECT_TRUE(q::sum<coarse>(std::vector<fine>(3, fine{2.25})) == 7);
     using six = id<"[0..6]">;
-    EXPECT_EQ(ins::sum<six>(std::vector<fine>(3, fine{2.25})).error(), error::overflow);
+    EXPECT_EQ(q::sum<six>(std::vector<fine>(3, fine{2.25})).error(), error::overflow);
 }
 
 TEST(WideGridTest, to_string) {
@@ -687,7 +687,7 @@ TEST(WideGridTest, modulo) {
 }
 
 TEST(WideGridTest, clamp_and_wrap_actions) {
-    // on_clamp: the overshoot is an inside for every source, as on the builtin
+    // on_clamp: the overshoot is a num for every source, as on the builtin
     // paths.
     fine         c                                                               = 0;
     std::int64_t over                                                            = 0;
@@ -698,10 +698,10 @@ TEST(WideGridTest, clamp_and_wrap_actions) {
     c.on_clamp([&](auto&, auto o) { frac_ok = (o == rational{-1, 2}); }) = rational{-1, 2};
     EXPECT_TRUE(c == 0);
     EXPECT_TRUE(frac_ok);
-    bool got_inside = false;
-    c.on_clamp([&](auto&, auto o) { got_inside = insidable<decltype(o)> && o == 6; }) =
+    bool got_num = false;
+    c.on_clamp([&](auto&, auto o) { got_num = num_like<decltype(o)> && o == 6; }) =
         id<key{grid{0, std::uint64_t{1} << 40}}>{p34 + 6};
-    EXPECT_TRUE(got_inside);
+    EXPECT_TRUE(got_num);
 
     // on_wrap: the carry is the number of full turns.
     fine         w     = 0;
@@ -722,11 +722,11 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     using B = id<"[-0x1p80..0x1p80] <3>">;
     static_assert(detail::fraction_storage<C>);
 
-    // From an inside the overshoot is exact.
+    // From a num the overshoot is exact.
     C    x{0};
     bool exact = false;
     x.on_clamp([&](auto&, auto o) {
-        static_assert(insidable<decltype(o)>);
+        static_assert(num_like<decltype(o)>);
         exact = (o == B{0x1p70} + B{rational{1, 3}});
     })         = B{0x1p71} + B{rational{1, 3}};
     EXPECT_TRUE(exact);
@@ -741,7 +741,7 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     // The period is the span, 2^71.
     std::int64_t carry = 7;
     x.on_wrap([&](auto&, auto k) {
-        static_assert(insidable<decltype(k)>);
+        static_assert(num_like<decltype(k)>);
         carry = test::unwrap(to<std::int64_t>(k));
     })                 = B{0x1p71} + B{rational{1, 3}};
     EXPECT_EQ(carry, 1);
@@ -754,15 +754,15 @@ TEST(WideGridTest, hooks_on_a_wide_continuous_grid) {
     EXPECT_TRUE(x == B{-0x1p70});
 }
 
-// A source past the 64-bit rational into a rational inside: both hooks.
-TEST(WideGridTest, hooks_on_a_rational_inside_from_a_wide_source) {
+// A source past the 64-bit rational into a rational num: both hooks.
+TEST(WideGridTest, hooks_on_a_rational_num_from_a_wide_source) {
     using R = id<"[-10..10] <4> round_half_away">; // (as above)
     using B = id<"[-0x1p80..0x1p80] <3>">;
     static_assert(detail::rational_storage<R>);
     R    r{0};
     bool exact = false;
     r.on_clamp([&](auto&, auto o) {
-        static_assert(insidable<decltype(o)>);
+        static_assert(num_like<decltype(o)>);
         exact = (o == B{0x1p70} - B{10});
     })         = B{0x1p70};
     EXPECT_TRUE(exact);
@@ -899,8 +899,8 @@ static_assert([] {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 template <class T>
 concept has_epsilon = requires { std::numeric_limits<T>::epsilon(); };
@@ -932,8 +932,8 @@ TEST(BigGridTest, numeric_limits_of_a_big_grid) {
     EXPECT_EQ(to_string(std::numeric_limits<big>::max()), "1237940039285380274899124224");
 }
 
-// The predicates did not compile for a wide-valued inside argument.
-TEST(BigGridTest, predicates_take_a_wide_inside) {
+// The predicates did not compile for a wide-valued num argument.
+TEST(BigGridTest, predicates_take_a_wide_num) {
     using W = id<key{grid{{-rational{1ll << 62}, rational{1ll << 62}}, rational{1, 1ll << 62}}}>;
     using T = id<key{grid{{0, 2}, rational{1, 1ll << 62}}}>;
     const W w{rational{1, 4}};
@@ -992,8 +992,8 @@ TEST(BigGridTest, predicates_round_onto_a_grid_past_two_to_the_64_slots) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A fraction raw past 64 bits hashes and prints its reduced parts.
 TEST(BigGridsArmTest, hash_and_debug_string_of_a_fraction_raw) {
@@ -1030,13 +1030,13 @@ TEST(BigGridsArmTest, wide_index_times_continuous_into_a_rational) {
 // a path that assumes 64 bits fails this build (the audit that found the
 // last ones, 2026-11-07).
 namespace sweep_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 template <class X>
 std::string text_of(const X& x) {
-    if constexpr (insidable<X>)
+    if constexpr (num_like<X>)
         return to_string(x);
     else if constexpr (std::integral<X>)
         return std::to_string(static_cast<long long>(x));

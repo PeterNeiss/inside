@@ -8,21 +8,21 @@
 #include <iostream>
 #include <string_view>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto rd     = base_unit<"rd", "ammunition">;
   inline constexpr auto pull   = base_unit<"pull", "trigger_pulls">;
   inline constexpr auto reload = base_unit<"reload", "reloads">;
-} // namespace ins::units
+} // namespace q::units
 
 namespace
 {

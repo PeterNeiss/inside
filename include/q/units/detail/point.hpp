@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// Points, id<"[-40..125] [deg_C] @ice_point">: quantities counted from an origin, their exact shifts and comparisons.
+// Internal: include <q/units.hpp> or <q/units/core.hpp>.
+#ifndef LIBQ_UNITS_DETAIL_POINT_HPP
+#define LIBQ_UNITS_DETAIL_POINT_HPP
+
+#include <q/id/detail/config.hpp>
+
+#include <q/units/detail/quantity.hpp>
+
+namespace q
+{
+
+  // A point: id<K> for a key with an origin, a quantity of the key's reference counted from it
+  // (@ice_point; @0, origin_def::none, the implicit zero of the dimension).
+  // A change of origin shifts the grid by the exact offset, a change of unit rescales it.
+  //   auto t = point<si::degree_Celsius>(id<"[-40..60]">{20});   // 20 ℃, id<"[-40..60] [deg_C] @ice_point">
+  //   t.quantity_from(si::absolute_zero)                         // 293.15 K… in ℃
+  //   t.point_for(si::absolute_zero).in(si::kelvin)              // the point 293.15 K
+  template <key K>
+    requires detail::origin_key<K>
+  struct id<K>;
+
+  namespace detail
+  {
+    template <class T>
+    inline constexpr bool is_quantity_point_v = false;
+    template <key K>
+      requires origin_key<K>
+    inline constexpr bool is_quantity_point_v<id<K>> = true;
+  } // namespace detail
+
+  template <class T>
+  concept point_like = detail::is_quantity_point_v<std::remove_cvref_t<T>>;
+
+  namespace detail
+  {
+    // A quantity or a point: what a text reads into and prints from.
+    template <class T>
+    concept quantity_or_point = quantity_like<T> || point_like<T>;
+  } // namespace detail
+
+  // The key of a point of a quantity on R from origin O, its number Rep, for a type computed from them:
+  // id<point_key<si::degree_Celsius, si::ice_point, id<"[-40..125]">>> is id<"[-40..125] [deg_C] @ice_point">.
+  template <reference R, origin_ref O, num_like Rep>
+  inline constexpr key point_key = detail::quantity_key_of<R, Rep, O, true>();
+
+  namespace detail
+  {
+    // The number, in unit U, that takes a quantity from origin From to origin To:
+    // (offset(From) − offset(To)) / mag(U).
+    template <origin_ref From, origin_ref To, unit_value U>
+    consteval grid_number origin_shift()
+    {
+      static_assert(same(absolute_of(From), absolute_of(To)), "units: points of different absolute origins");
+      constexpr magnitude m{magnitude_of(U)};
+      static_assert(m.Pi == 0, "units: an origin shift in a unit with a pi magnitude has no exact grid");
+      return (offset_of(From) - offset_of(To)) / m.Ratio;
+    }
+
+    // Whether shift<C> forms on V: num's v + C exists.
+    template <grid_number C, class V>
+    concept shift_forms = C == grid_number{0} || requires(const V& v) { v + detail::point_v<C>; };
+
+    template <grid_number C, num_like V>
+    constexpr auto shift(const V& v)
+    {
+      if constexpr (C == grid_number{0})
+        return v;
+      else
+        return v + detail::point_v<C>;
+    }
+
+    template <origin_ref O, class Q>
+    constexpr auto make_point(Q&& q)
+    {
+      using T = q::detail::unwrap_t<Q>;
+      return lift_to<id<point_key<T::reference, O, typename T::rep>>>(std::forward<Q>(q));
+    }
+  } // namespace detail
+
+  template <key K>
+    requires detail::origin_key<K>
+  struct id<K>
+    : public detail::member_holder<K, detail::point_quantity_t<K>>
+  {
+  private:
+    static constexpr q::reference R{detail::key_reference<K>};
+    static constexpr origin_ref     O{detail::key_origin<K>};
+    using Rep    = detail::key_rep<K>;
+    using Q      = detail::point_quantity_t<K>;
+    using holder = detail::member_holder<K, Q>;
+    using holder::Value; // the quantity from the origin
+
+    static_assert(!R.unit().Scale.Ratio.negative() && !R.unit().Scale.Ratio.is_zero(), LIBQ_UNITS_WHY_SIGN);
+
+  public:
+    using quantity_type = Q;
+    using rep           = Rep;
+    static constexpr q::reference reference = R;
+    static constexpr origin_ref     origin    = O;
+
+    constexpr id() = default;
+    constexpr explicit id(const Q& q) : holder(q) {}
+
+    // From a number in the point's own unit, counted from its origin, stored as its quantity Q{v, u} stores it:
+    // celsius{21.5, si::degree_Celsius}, celsius{v, si::degree_Celsius, clamp}.
+    // (A plain number the grids cannot prove is stored only while compiling: Q's constructor is consteval then, and
+    // this one becomes so through it, one level.)
+    template <class V, class Tag, class... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::is_reference_tag_v<std::remove_cvref_t<Tag>>
+           && detail::own_unit_v<Q, Tag> && std::constructible_from<Q, V, Tag, Pol...>
+           && (!q::detail::constant_number<V>)
+    constexpr id(V&& v, Tag u, Pol&&... pol)
+      : holder(Q(std::forward<V>(v), u, std::forward<Pol>(pol)...)) {}
+    // A value computed while compiling, std::cw<v>: P{std::cw<v>, u} as P{point, u}, while compiling.
+    template <q::detail::constant_number C, class Tag, class... Pol>
+      requires(sizeof...(Pol) <= 1) && std::constructible_from<id, q::detail::point_of_t<C>, Tag, Pol...>
+    consteval id(C, Tag u, Pol&&... pol) : id(q::detail::point_of_t<C>{}, u, std::forward<Pol>(pol)...) {}
+    // A number in another unit names no origin (20 in K from the ice point, or 20 K?).
+    template <class V, class Tag, class... Pol>
+      requires(sizeof...(Pol) <= 1) && detail::is_reference_tag_v<std::remove_cvref_t<Tag>>
+           && (!detail::own_unit_v<Q, Tag>)
+    id(V&&, Tag, Pol&&...) = delete ("units: a point from a number takes the point's own unit - write point<u>(v) "
+                                     "and convert it with point_in or point_for");
+
+    // From a point of another origin (of the same absolute one) or unit:
+    // shifted, then rescaled, exactly; implicit as the quantities are.
+    template <q::point_like P2>
+      requires(detail::same(detail::absolute_of(P2::origin), detail::absolute_of(O)))
+            && detail::implicit_v<P2::reference, R>
+            && std::constructible_from<Q, decltype(std::declval<const P2&>().quantity_from(origin_t<O>{}))>
+    constexpr explicit(!std::convertible_to<decltype(std::declval<const P2&>().quantity_from(origin_t<O>{})), Q>)
+      id(const P2& p)
+      : holder(Q(p.quantity_from(origin_t<O>{}))) {}
+
+    // The quantity from this point's origin, or from another one.
+    [[nodiscard]] constexpr const Q& quantity_from_origin() const noexcept { return Value; }
+    template <origin_ref O2>
+      requires(detail::same(detail::absolute_of(O2), detail::absolute_of(O)) && magnitude_of(R.unit()).Pi == 0
+               && detail::shift_forms<detail::origin_shift<O, O2, R.unit()>(), Rep>)
+    [[nodiscard]] constexpr auto quantity_from(origin_t<O2>) const
+    {
+      constexpr grid_number c{detail::origin_shift<O, O2, R.unit()>()};
+      return detail::quantity_access::make<
+        id<quantity_key<R, std::remove_cvref_t<decltype(detail::shift<c>(q::detail::value_of(Value)))>>>>(
+        detail::shift<c>(q::detail::value_of(Value)));
+    }
+    template <origin_ref O2>
+      requires(!detail::same(detail::absolute_of(O2), detail::absolute_of(O)))
+    void quantity_from(origin_t<O2>) const = delete ("units: points of different absolute origins");
+    template <origin_ref O2>
+      requires(detail::same(detail::absolute_of(O2), detail::absolute_of(O)) && magnitude_of(R.unit()).Pi != 0)
+    void quantity_from(origin_t<O2>) const
+      = delete ("units: an origin shift in a unit with a pi magnitude has no exact grid");
+    // The quantity from the absolute origin of the dimension (absolute zero, or the implicit zero):
+    // 20 ℃ → 293.15 K counted in ℃.
+    [[nodiscard]] constexpr auto quantity_from_zero() const
+      requires requires(const id& p) { p.quantity_from(origin_t<detail::absolute_of(O)>{}); }
+    {
+      return quantity_from(origin_t<detail::absolute_of(O)>{});
+    }
+    // The same point counted from another origin.
+    template <origin_ref O2>
+      requires requires(const id& p, origin_t<O2> o) { p.quantity_from(o); }
+    [[nodiscard]] constexpr auto point_for(origin_t<O2> o) const
+    {
+      return detail::make_point<O2>(quantity_from(o));
+    }
+    // The same point in another unit.
+    template <q::unit_key U>
+      requires requires(const Q& q, unit_t<U> u) { q.in(u); }
+    [[nodiscard]] constexpr auto in(unit_t<U> u) const
+    {
+      return detail::make_point<O>(Value.in(u));
+    }
+    // The same point in unit U, counted from U's own origin: 350 ℉ → 530/3 ℃.
+    template <q::unit_key U>
+      requires requires(const id& p, unit_t<U> u)
+               {
+                 p.point_for(origin_t<detail::origin_of_unit(unit_t<U>::value)>{}).in(u);
+               }
+    [[nodiscard]] constexpr auto point_in(unit_t<U> u) const
+    {
+      return point_for(origin_t<detail::origin_of_unit(unit_t<U>::value)>{}).in(u);
+    }
+
+    template <q::quantity_like QR2>
+      requires requires(Q& a, const QR2& b) { a += b; }
+    constexpr id& operator+=(const QR2& q)
+    {
+      Value += q;
+      return *this;
+    }
+    template <q::quantity_like QR2>
+      requires requires(Q& a, const QR2& b) { a -= b; }
+    constexpr id& operator-=(const QR2& q)
+    {
+      Value -= q;
+      return *this;
+    }
+  };
+
+  // A value with its quantity or point type: "42 [1..100) [km/h]"_q is 42 km/h of type id<"[1..99] [km/h]">,
+  // "21.5 [-40..125] 1/10 [deg_C] @ice_point"_q is 21.5 ℃: the number in the type's unit (counted from its origin),
+  // stored while compiling as Q{point, unit} stores it; "42 [km/h]"_q is the point 42 km/h.
+  // (Without a unit, the literal is a num's: id/detail/core.hpp.)
+  inline namespace literals
+  {
+    template <detail::value_text T>
+      requires(detail::quantity_id_key<T.Key> || detail::origin_key<T.Key>)
+    consteval auto operator""_q()
+    {
+      return id<T.Key>{q::detail::point_v<T.Value>, detail::reference_type<detail::key_reference<T.Key>>{}};
+    }
+  } // namespace literals
+
+  // value_cast on a point: its quantity from the origin cast, the origin kept.
+  // (The point of a cast quantity, or an expected one: the cast's error passed on.)
+  template <num_like Rep2, point_like P>
+    requires requires(const typename P::quantity_type& q) { value_cast<Rep2>(q); }
+  [[nodiscard]] constexpr auto value_cast(const P& p)
+  {
+    constexpr origin_ref O{P::origin};
+    return detail::make_point<O>(value_cast<Rep2>(p.quantity_from_origin()));
+  }
+  template <auto U, num_like Rep2, point_like P>
+    requires requires(const typename P::quantity_type& q) { value_cast<U, Rep2>(q); }
+  [[nodiscard]] constexpr auto value_cast(const P& p)
+  {
+    constexpr origin_ref O{P::origin};
+    return detail::make_point<O>(value_cast<U, Rep2>(p.quantity_from_origin()));
+  }
+
+  // point<si::degree_Celsius>(v): a point at the unit's default origin (the implicit zero for a unit without one).
+  template <auto U, num_like V>
+  [[nodiscard]] constexpr auto point(const V& v)
+  {
+    return id<point_key<reference_of(U), detail::origin_of_unit(decltype(U)::value), V>>{
+      detail::quantity_access::make<id<quantity_key<reference_of(U), V>>>(v)};
+  }
+  // delta<si::degree_Celsius>(v): a difference, a plain quantity.
+  template <auto U, num_like V>
+  [[nodiscard]] constexpr auto delta(const V& v)
+  {
+    return v * U;
+  }
+
+  // origin + quantity: si::absolute_zero + 300_q * si::kelvin.
+  template <origin_ref O, quantity_like QR>
+  [[nodiscard]] constexpr auto operator+(origin_t<O>, const QR& q)
+  {
+    constexpr q::reference R{QR::reference};
+    using V = typename QR::rep;
+    return id<point_key<R, O, V>>{q};
+  }
+  template <quantity_like QR, origin_ref O>
+  [[nodiscard]] constexpr auto operator+(const QR& q, origin_t<O> o)
+  {
+    return o + q;
+  }
+
+  // point ± quantity: a point at the same origin,
+  // in the point's unit when the quantity converts to it exactly (5 K onto a ℃ point stays ℃),
+  // else in the common unit; point − point: a quantity (the second counted from the first's origin).
+  namespace detail
+  {
+    template <unit_value U, quantity_like QR2>
+    constexpr auto in_point_unit(const QR2& q)
+    {
+      if constexpr (requires { q.template in<U>(); })
+        return q.template in<U>();
+      else
+        return q;
+    }
+  } // namespace detail
+  template <quantity_like QR2, point_like P>
+    requires requires(const typename P::quantity_type& a, const QR2& b) {
+      a + detail::in_point_unit<P::reference.unit()>(b);
+    }
+  [[nodiscard]] constexpr auto operator+(const P& p, const QR2& q)
+  {
+    constexpr q::reference R{P::reference};
+    constexpr origin_ref O{P::origin};
+    return detail::make_point<O>(p.quantity_from_origin() + detail::in_point_unit<R.unit()>(q));
+  }
+  template <quantity_like QR2, point_like P>
+    requires requires(const QR2& a, const typename P::quantity_type& b) {
+      detail::in_point_unit<P::reference.unit()>(a) + b;
+    }
+  [[nodiscard]] constexpr auto operator+(const QR2& q, const P& p)
+  {
+    constexpr q::reference R{P::reference};
+    constexpr origin_ref O{P::origin};
+    return detail::make_point<O>(detail::in_point_unit<R.unit()>(q) + p.quantity_from_origin());
+  }
+  template <quantity_like QR2, point_like P>
+    requires requires(const typename P::quantity_type& a, const QR2& b) {
+      a - detail::in_point_unit<P::reference.unit()>(b);
+    }
+  [[nodiscard]] constexpr auto operator-(const P& p, const QR2& q)
+  {
+    constexpr q::reference R{P::reference};
+    constexpr origin_ref O{P::origin};
+    return detail::make_point<O>(p.quantity_from_origin() - detail::in_point_unit<R.unit()>(q));
+  }
+  // Two points: the second counted from the first's origin.
+#define LIBQ_UNITS_POINT_OP(op)                                                                                        \
+  template <point_like P, point_like P2>                                                                               \
+    requires requires(const P& a, const P2& b) { a.quantity_from_origin() op b.quantity_from(origin_t<P::origin>{}); } \
+  [[nodiscard]] constexpr auto operator op(const P& a, const P2& b)                                                    \
+  {                                                                                                                    \
+    return a.quantity_from_origin() op b.quantity_from(origin_t<P::origin>{});                                         \
+  }
+  LIBQ_UNITS_POINT_OP(-)
+  LIBQ_UNITS_POINT_OP(==)
+  LIBQ_UNITS_POINT_OP(<=>)
+#undef LIBQ_UNITS_POINT_OP
+} // namespace q
+
+#endif // LIBQ_UNITS_DETAIL_POINT_HPP

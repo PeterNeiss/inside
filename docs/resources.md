@@ -1,15 +1,15 @@
 # Resources: prior art and talks
 
-`inside` did not appear in a vacuum. The idea that a number's range belongs in its
+`libq` did not appear in a vacuum. The idea that a number's range belongs in its
 *type*, that arithmetic should *widen* that range automatically, and that
 fixed-point and overflow safety deserve first-class library support has been
 explored by several excellent projects. This page collects the prior art that
-shaped `inside`'s thinking, plus talks worth watching if these ideas are new to
+shaped `libq`'s thinking, plus talks worth watching if these ideas are new to
 you.
 
 ## Feature matrix
 
-How `inside` compares to the projects below. This is meant to be *fair*, not
+How `libq` compares to the projects below. This is meant to be *fair*, not
 flattering — see the caveat after the tables. Legend: **●** full · **◐**
 partial / related · **○** no · **—** not applicable.
 
@@ -17,7 +17,7 @@ partial / related · **○** no · **—** not applicable.
 
 | Library | Domain | Range in type `[lo,hi]` | Auto-widening result | Out-of-range handling | Fixed-point | Rational / exact | Transcendental math | Determinism / FPU-free | Freestanding / `-fno-exceptions` | Physical units |
 |---|---|---|---|---|---|---|---|---|---|---|
-| **inside** | bounded rational grids | ● | ● | clamp / wrap / round / `error` / `std::expected` / compile error (no throw) | ● | ● | ● (correctly rounded on any grid where decided) | ● | ◐ ¹⁰ | ● ²¹ |
+| **libq** | bounded rational grids | ● | ● | clamp / wrap / round / `error` / `std::expected` / compile error (no throw) | ● | ● | ● (correctly rounded on any grid where decided) | ● | ◐ ¹⁰ | ● ²¹ |
 | **bounded::integer** | integers | ● | ● | policy on narrowing (clamp / modulo / throw / assume) | ○ | ○ | ○ | — | ○ ¹¹ | ○ |
 | **Intel safe-arithmetic** | integers | ● ¹⁹ | ● | compile-time proof (reject) / runtime `safe::function` | ○ | ○ | ○ | — | ○ ²⁰ | ○ |
 | **Boost.SafeNumerics** | integers | ◐ ¹ | ◐ ² | detect → exception (custom exception / trap policy) | ○ | ○ | ○ | — | ◐ ¹² | ○ |
@@ -32,7 +32,7 @@ partial / related · **○** no · **—** not applicable.
 
 | Library | Header-only | Single header | Min C++ | License | Maturity / status |
 |---|---|---|---|---|---|
-| **inside** | ● | ○ ⁹ | C++26 (reflection) | Apache-2.0 WITH LLVM-exception | **under development (v0.12.0) · single-author · not yet battle-tested** |
+| **libq** | ● | ○ ⁹ | C++26 (reflection) | Apache-2.0 WITH LLVM-exception | **under development (v0.12.0) · single-author · not yet battle-tested** |
 | **bounded::integer** | ○ (C++ modules) ⁸ | ○ | C++20+ (clang 22+) | BSL-1.0 | mature · active |
 | **Intel safe-arithmetic** | ● | ○ | C++20 | BSL-1.0 | **pre-release · WIP (not for production)** |
 | **Boost.SafeNumerics** | ● | ○ | C++14 | BSL-1.0 | mature (Boost) |
@@ -53,8 +53,8 @@ Notes:
 6. `ranged<T>` constrains a range; repo archived April 2026 with only `trapping<T>` fully implemented.
 7. `Trigonometric` / `ExpLog` / `Root` mix-ins delegate to `<cmath>` on the wrapped type.
 8. implemented as C++20 modules, so not header-only in the classic sense.
-9. a header per feature (the number, its text, the math, the units, …) and a forward-declaration header (`<inside/fwd.hpp>`), so a translation unit pays only for what it includes — SafeInt (`SafeInt.hpp`) and PSsst (`pssst.h`) are authored as a single file; the rest ship a multi-header tree (fpm, e.g., splits `fixed.hpp` / `math.hpp` / `ios.hpp`).
-10. core compiles `-fno-exceptions` (no `<system_error>`; a replaceable `error_handler`; strings/printing only in the opt-in `inside/inside/io.hpp`). `INSIDE_MATH_NO_FP` compiles the `<cmath>` dependency out of `ins::math` entirely; `-ffreestanding` waits for a freestanding `<meta>` — see [freestanding.md](advanced/freestanding.md). The units' text (`units/io.hpp`) needs a hosted library.
+9. a header per feature (the number, its text, the math, the units, …) and a forward-declaration header (`<q/fwd.hpp>`), so a translation unit pays only for what it includes — SafeInt (`SafeInt.hpp`) and PSsst (`pssst.h`) are authored as a single file; the rest ship a multi-header tree (fpm, e.g., splits `fixed.hpp` / `math.hpp` / `ios.hpp`).
+10. core compiles `-fno-exceptions` (no `<system_error>`; a replaceable `error_handler`; strings/printing only in the opt-in `q/id/io.hpp`). `LIBQ_MATH_NO_FP` compiles the `<cmath>` dependency out of `q::math` entirely; `-ffreestanding` waits for a freestanding `<meta>` — see [freestanding.md](advanced/freestanding.md). The units' text (`units/io.hpp`) needs a hosted library.
 11. C++20 modules (clang-only) with throwing policies; no documented freestanding / no-exceptions path.
 12. `-fno-exceptions` via the compile-time `trap` exception policy; the default policy throws.
 13. non-throwing overflow tags (`native` / `saturated` / `undefined`) and no `<cmath>`, but no explicit `-ffreestanding` guarantee.
@@ -65,23 +65,23 @@ Notes:
 18. strong-typedef only — no overflow checks, so nothing to throw, but no numeric-safety story either.
 19. also models disjoint interval *unions* (e.g. `ival<-1000,-1> || ival<1,1000>` to exclude zero), not just a single `[lo,hi]`; arithmetic propagates ranges via the Cartesian product of the operand intervals.
 20. no documented freestanding / `-fno-exceptions` path; integer-only (no `<cmath>`).
-21. `<inside/units.hpp>`, an opt-in header: quantities, kinds, points and units of your own on an inside, in the style of mp-units ([Units](guide/units.md)). The libraries above have no units; the dedicated units libraries are listed [below](#units-libraries).
+21. `<q/units.hpp>`, an opt-in header: quantities, kinds, points and units of your own on a num, in the style of mp-units ([Units](guide/units.md)). The libraries above have no units; the dedicated units libraries are listed [below](#units-libraries).
 
 Freestanding marks are best-effort from each project's docs as of June 2026 — corrections welcome.
 
 A filled-in cell is **not** a verdict. The mature, widely deployed options here
 (Boost.SafeNumerics, SafeInt, CNL, fpm) have years of production hardening, broad
-compiler support, and wide use; `inside` is at its twelfth release (0.12.0, December 2026),
-under development, single-author, and not yet battle-tested. What `inside` brings that the others
+compiler support, and wide use; `libq` is at its twelfth release (0.12.0, December 2026),
+under development, single-author, and not yet battle-tested. What `libq` brings that the others
 don't combine is *rational* grids with arbitrary `[lower, upper]` bounds **and**
 reproducible transcendental math over those grids — not dominance of every
 column. Pick the tool that fits: if you need overflow-safe plain integers,
 `bounded::integer` or Boost.SafeNumerics are proven; for pure fixed-point DSP,
-`fpm` or CNL; `inside` is for when the *domain* of a value is part of its type.
+`fpm` or CNL; `libq` is for when the *domain* of a value is part of its type.
 
 ## Implementation patterns considered and not adopted
 
-- **CRTP operator mix-ins** (PSsst, Boost's operator generation) — `inside`'s
+- **CRTP operator mix-ins** (PSsst, Boost's operator generation) — `libq`'s
   operators dispatch on storage shape with `if constexpr`, which a generic
   mix-in base can't see.
 - **Selectable promotion policies** (Boost.SafeNumerics `native`/`automatic`) —
@@ -98,7 +98,7 @@ column. Pick the tool that fits: if you need overflow-safe plain integers,
 - **[bounded::integer](https://github.com/davidstone/bounded-integer)** (David
   Stone) — the closest prior art. Integer types carry a compile-time
   `[min, max]` range, and arithmetic widens the result range so that code
-  without explicit casts is guaranteed not to overflow. `inside` generalises the
+  without explicit casts is guaranteed not to overflow. `libq` generalises the
   same widening idea from integers to rational *grids* (lower, upper, notch).
   See also the author's writeup at <http://doublewise.net/c++/bounded/>.
 - **[Intel safe-arithmetic](https://github.com/intel/safe-arithmetic)** (Intel —
@@ -108,11 +108,11 @@ column. Pick the tool that fits: if you need overflow-safe plain integers,
   zero so division is provably safe). Where `bounded::integer` widens, `safe`
   goes further: it demands a compile-time *proof* that each operation stays in
   range, falling back to runtime `safe::function` validation only where the proof
-  can't be discharged statically. The same range-in-the-type spirit as `inside`,
+  can't be discharged statically. The same range-in-the-type spirit as `libq`,
   scoped to integers; still pre-release.
 - **[Boost.SafeNumerics](https://www.boost.org/libs/safe_numerics/)** (Robert
   Ramey) — drop-in replacements for the built-in integer types that detect, and
-  by policy raise on, results that would be incorrect. Shares `inside`'s "make
+  by policy raise on, results that would be incorrect. Shares `libq`'s "make
   the unsafe operation impossible rather than merely discouraged" stance, with a
   configurable exception/error policy.
   [[github](https://github.com/boostorg/safe_numerics)]
@@ -122,7 +122,7 @@ column. Pick the tool that fits: if you need overflow-safe plain integers,
   types. CNL underpins the C++ fixed-point standardisation effort.
 - **[fpm](https://github.com/MikeLankamp/fpm)** (Mike Lankamp) — header-only
   fixed-point math with a `<cmath>`-shaped API (trig, pow, log, …) implemented in
-  pure integer arithmetic. A direct point of comparison for `inside`'s math
+  pure integer arithmetic. A direct point of comparison for `libq`'s math
   engine, whose integer path is FPU-free and rounds correctly where it decides — see
   [Math](guide/math.md).
 - **[type_safe](https://github.com/foonathan/type_safe)** (Jonathan Müller) —
@@ -134,17 +134,17 @@ column. Pick the tool that fits: if you need overflow-safe plain integers,
 - **[google/integers](https://github.com/google/integers)** (Fuchsia Security
   Team — *not* an official Google product) — safer integer types for C++,
   including a `ranged<T>` that constrains an integer to a value range. A close
-  cousin of `inside`'s range-in-the-type model, focused on integers.
+  cousin of `libq`'s range-in-the-type model, focused on integers.
 - **[PSsst — Peter Sommerlad's Simple Strong Typing](https://github.com/PeterSommerlad/PSsst)**
   (Peter Sommerlad) — a tiny `strong<T, Tag>` base for building safe numeric
-  wrappers with only the operators you opt into. Kindred to `inside`'s view that
+  wrappers with only the operators you opt into. Kindred to `libq`'s view that
   a bounded quantity is a *type*, not a runtime check.
 
 ## Units libraries
 
 `units.hpp` follows the design of mp-units, without depending on it; the
 other libraries here shaped the field. What sets `units.hpp` apart is the
-number: always an inside, so a conversion is an exact rescale of its grid and
+number: always a num, so a conversion is an exact rescale of its grid and
 a mixed-unit sum cannot overflow. The others take any arithmetic type as the
 number, and are far more mature.
 
@@ -175,18 +175,18 @@ number, and are far more mature.
   fixed-point types — "do for integers what the STL does for pointers."
 - **"Removing undefined behavior from integer operations: the bounded::integer
   library"** — David Stone, C++Now 2014. The auto-widening-range model that most
-  directly parallels `inside`. (Overview discussion on
+  directly parallels `libq`. (Overview discussion on
   [CppCast ep. 22](https://isocpp.org/blog/2015/08/cppcast-episode-22-bounded-integers-with-david-stone).)
 - **["Cross-Platform Floating-Point Determinism Out of the Box"](https://www.youtube.com/watch?v=7MatbTHGG6Q)**
   — Sherry Ignatchenko, CppCon 2024. Why cross-platform floating-point
-  reproducibility is hard and how to get it — directly relevant to `inside`'s
+  reproducibility is hard and how to get it — directly relevant to `libq`'s
   bit-exact guarantees in [Determinism](advanced/determinism.md).
 - **["Simplest Strong Typing instead of Language Proposal (P0109)"](https://www.youtube.com/watch?v=ABkxMSbejZI)**
   — Peter Sommerlad, C++Now 2021. The design behind PSsst and the case for
   strong numeric types as a library, not a language feature.
 - **["int != safe && int != ℤ"](https://www.youtube.com/watch?v=YyNE6Y2mv1o)**
   — Peter Sommerlad, Meeting C++ 2025. Why the built-in `int` is neither safe
-  nor a mathematical integer — the exact gap `inside` sets out to close.
+  nor a mathematical integer — the exact gap `libq` sets out to close.
 
 ## Blog posts & articles
 

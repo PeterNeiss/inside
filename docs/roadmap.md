@@ -26,7 +26,7 @@ change, not an example workaround:
 - **A double tier for `tan` of a π-scaled angle**: it runs on the exact engine
   (sin, cos and the arcs into degrees have one).
 - The [differences from mp-units](advanced/units-model.md#differences-from-mp-units): no
-  representation other than an inside, no logarithmic units. Vectors are
+  representation other than a num, no logarithmic units. Vectors are
   [multivectors](advanced/geometric-algebra.md), not vector characters.
 
 ### Geometric algebra
@@ -39,7 +39,7 @@ change, not an example workaround:
 
 ### Declined or parked
 
-- **`dyn_inside`** (bounds known only at run time): declined on design grounds,
+- **`dyn_num`** (bounds known only at run time): declined on design grounds,
   since there is no space- and time-efficient implementation; not deferred.
 - **Interval unions in the type.** Intel's
   [safe-arithmetic](resources.md) models disjoint unions

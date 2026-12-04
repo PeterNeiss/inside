@@ -1,5 +1,5 @@
 ---
-title: "Correctly rounded math for `inside` and quantities"
+title: "Correctly rounded math for nums and quantities"
 document: DxxxxR0
 date: today
 audience:
@@ -14,12 +14,12 @@ toc-depth: 2
 
 # Abstract
 
-We propose the functions of `<cmath>` for `inside`, the bounded number with an
-exact rational step proposed in [*`inside`: numbers whose range and step size
+We propose the functions of `<cmath>` for `num`, the bounded number with an
+exact rational step proposed in [*Nums: numbers whose range and step size
 are part of the
-type*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/inside.md)
+type*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/inside.md)
 (*the number paper* below), and for the quantities of [*Quantities on
-`inside`*](https://github.com/PeterNeiss/inside/blob/v0.10.0/docs/proposal/quantity.md)
+nums*](https://github.com/PeterNeiss/libq/blob/v0.10.0/docs/proposal/quantity.md)
 (*the quantity paper*).
 
 Each function returns the *correctly rounded* point of its output grid: the
@@ -33,7 +33,7 @@ reduced exactly, so `cos` of 120° is exactly −1/2.
 
 This paper depends on the number paper; its section on quantities depends on
 the quantity paper. The reference implementation is
-[inside v0.10.0](https://github.com/PeterNeiss/inside/tree/v0.10.0).
+[libq v0.10.0](https://github.com/PeterNeiss/libq/tree/v0.10.0).
 
 # Revision history {- .unlisted}
 
@@ -55,7 +55,7 @@ rounds again: two roundings, and near a midpoint between two grid points the
 second one can pick the wrong one. A program without an FPU, or one that needs
 more than 53 bits, has no standard function at all.
 
-An `inside` carries the precision a program needs in its type: the output's
+A `num` carries the precision a program needs in its type: the output's
 notch. So the function can round once, directly onto that grid, and the
 contract can be the one that leaves no freedom: the correctly rounded point.
 C23 reserves the `cr_` names for correctly rounded functions on the binary
@@ -72,9 +72,9 @@ std::int16_t wave(std::int16_t a) {
 }
 ```
 
-### With `inside`
+### With `num`
 ```cpp
-using angle = inside<{{-2, 2}, per<(1 << 14)>}, round_half_away>;
+using angle = num<{{-2, 2}, per<(1 << 14)>}, round_half_away>;
 auto wave(angle a) {
   return math::sin(a);  // the nearest 1/16384 to sin a: one rounding,
 }                       // the same at compile time and everywhere
@@ -83,8 +83,8 @@ auto wave(angle a) {
 
 # A tour
 
-The listings use the reference implementation's namespace `ins`, which
-holds the number and the quantities, and `ins::math`. Each one is a region
+The listings use the reference implementation's namespace `q`, which
+holds the number and the quantities, and `q::math`. Each one is a region
 of a program that compiles and checks its own results.
 
 **A function rounds once, onto the grid it returns.**
@@ -188,7 +188,7 @@ that reaches 0, `asin` of a grid past ±1, `sqrt` of a grid that reaches below
 one failure that depends on the *value* is `pow`'s pole, 0 to a negative
 power: `pow` returns `std::expected<Out, error>` with `division_by_zero` only
 when the base grid holds 0 and the exponent grid a negative, as a division by
-a grid that holds 0 does. Every other function returns a plain `inside`, and a
+a grid that holds 0 does. Every other function returns a plain `num`, and a
 result past a named `Out` is a store into `Out`, as the number paper's are.
 
 ## The grid operations are exact
@@ -256,7 +256,7 @@ experience](#implementation-experience)).
 - **Correctly rounded functions on the binary formats only** (the C23 `cr_`
   names, [@P3864R1]). They fix the result for `float` and `double`. A grid
   type would still round a second time onto its notch.
-- **Overloads of `std::sin`.** Overloading on `inside` works for the deduced
+- **Overloads of `std::sin`.** Overloading on `num` works for the deduced
   form, but `sin<Out>(x)` and `sin<per<K>>(x)` need template arguments that
   `std::sin` does not have; a namespace keeps the forms together (open
   question 1).
@@ -274,8 +274,8 @@ A `Spec` is a notch (`per<K>`, or any rational) or policy flags, in any
 order, at most one notch. The second form returns `Out`, or `expected<Out,
 error>` where the result can miss `Out`: where the deduced form returns an
 `expected`, and where a checked `Out`'s range does not hold the function's
-range over the input's grid. Except for the grid operations, `Out` must be an
-`inside` whose policy permits rounding (a rounding mode, or `unsafe`), or a
+range over the input's grid. Except for the grid operations, `Out` must be a
+`num` whose policy permits rounding (a rounding mode, or `unsafe`), or a
 continuous grid.
 `pow_base` and `pown` take their compile-time argument first:
 `pow_base<10, per<(1 << 10)>>(x)`, `pown<3, Out>(x)`.
@@ -283,7 +283,7 @@ continuous grid.
 ```cpp
 namespace std::math {
   template<auto K>                                            // [-1, 1] at resolution 1/K; K an integer
-    using unit_amplitude = inside<{{-1, 1}, per<K>}, round_half_away>;
+    using unit_amplitude = num<{{-1, 1}, per<K>}, round_half_away>;
 
   // grid operations: exact
   template<class In> constexpr auto abs(In x);               // [0, max|x|]
@@ -334,7 +334,7 @@ namespace std::math {
 //   the common unit:       hypot
 //   a dimensionless input: exp, exp2, log, log2, log10, the hyperbolic functions, pow_base, pow
 namespace std::units {
-  template<auto U, insidable Out, reference R, class V>      // across a factor of pi: one rounding
+  template<auto U, num_like Out, reference R, class V>      // across a factor of pi: one rounding
     constexpr quantity<U, Out> value_cast(const quantity<R, V>&);
 }
 ```
@@ -385,7 +385,7 @@ alone, with no difference and no result left undecided at the precision cap.
 A SHA-256 of each pair's results is committed (`docs/certified.md`), CI
 reproduces every pair up to 2²⁰ inputs in every configuration and all of them
 weekly, and the tool certifies any other pair the same way. A build without
-floating point (`INSIDE_MATH_NO_FP`, one of the CI configurations)
+floating point (`LIBQ_MATH_NO_FP`, one of the CI configurations)
 computes every result on the integer path, and the results do not change.
 
 Onto the grid deduced from the input, the functions run from about 2× slower to
@@ -411,7 +411,7 @@ changes.
 - **Recommended practice.** How a result is found is not specified, so an
   implementation can pick tables, fixed-point series or floating-point
   kernels per grid.
-- **Feature-test macro.** `__cpp_lib_inside_math`.
+- **Feature-test macro.** `__cpp_lib_num_math`.
 
 # Wording
 

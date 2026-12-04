@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A template argument of a math call is the output's notch (per<K>), a policy
 // flag, or the output type: an integer is none of them.
-#include <inside/math.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() { (void)math::exp<2>(id<"[1..16] 1/64">{2}); }

@@ -5,10 +5,10 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {
@@ -48,9 +48,9 @@ int main()
   if (by_zero || by_zero.error() != error::division_by_zero)
     return 1;
 
-  // A divisor grid without 0 cannot fail: a plain inside, nothing to unwrap.
+  // A divisor grid without 0 cannot fail: a plain num, nothing to unwrap.
   const auto plain{number{42} / positive{4}};
-  static_assert(insidable<decltype(plain)>);
+  static_assert(num_like<decltype(plain)>);
   std::cout << "42 / 4 (zero-free)     = " << plain << "\n";
   if (plain != 10.5_q)
     return 1;
@@ -61,7 +61,7 @@ int main()
   const quotient q    {number{20} / positive{3}}; // 20/3
   const auto     total{q * positive{7} + q / positive{2}};
   static_assert(grid_of<quotient>.MaxDenominator == 10);
-  static_assert(insidable<decltype(total)>);
+  static_assert(num_like<decltype(total)>);
   std::cout << "20/3 * 7 + 20/3 / 2    = " << total << "\n"; // 140/3 + 10/3
   if (total != 50)
     return 1;

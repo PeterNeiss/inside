@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Tour: a function rounds once, onto the grid it returns.
-#include <inside/math.hpp>
+#include <q/math.hpp>
 
 #include <type_traits>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     // [listing]

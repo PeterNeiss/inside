@@ -1,11 +1,11 @@
 // EXPECT: lies entirely outside this grid
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Assigning from an inside whose interval cannot overlap the target is a
+// Assigning from a num whose interval cannot overlap the target is a
 // deleted store whose message names the failing clause.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 int main() {
-    ins::id<"[0..10]">  small{5};
-    ins::id<"[20..30]"> big{25};
+    q::id<"[0..10]">  small{5};
+    q::id<"[20..30]"> big{25};
     small = big; // ill-formed: [20,30] never fits in [0,10]
 }

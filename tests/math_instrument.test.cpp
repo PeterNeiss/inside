@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// INSIDE_MATH_INSTRUMENT: the driver counts its integer-path calls, deep
+// LIBQ_MATH_INSTRUMENT: the driver counts its integer-path calls, deep
 // steps and guesses (results still undecided at the cap), and IntegerOnly
 // sends every call to the integer path.
 
-#define INSIDE_MATH_INSTRUMENT 1
-#include <inside/math.hpp>
+#define LIBQ_MATH_INSTRUMENT 1
+#include <q/math.hpp>
 
 #include "support.hpp"
 
 #include <gtest/gtest.h>
 
-using namespace ins;
-namespace engine = ins::math::detail::engine;
-namespace am     = ins::math;
+using namespace q;
+namespace engine = q::math::detail::engine;
+namespace am     = q::math;
 using detail::wide_rational;
 using detail::wide_sint;
-using ins::math::driver;
+using q::math::driver;
 
 namespace {
 using eighths = id<"[0..1] 1/8 round_half_away">;
@@ -81,13 +81,13 @@ TEST(MathInstrumentTest, integer_only_skips_the_fast_tiers) {
     const auto sweep = [] {
         const std::uint64_t before = driver.IntegerRuns.load();
         for (int i = -512; i <= 512; ++i)
-            (void)am::sin<out>(ins::test::store<in>(rational{i, 128}));
+            (void)am::sin<out>(q::test::store<in>(rational{i, 128}));
         return driver.IntegerRuns.load() - before;
     };
     driver.IntegerOnly = true;
     EXPECT_EQ(sweep(), 1025u);
     driver.IntegerOnly = false;
-#ifndef INSIDE_MATH_NO_FP
+#ifndef LIBQ_MATH_NO_FP
     EXPECT_LT(sweep(), 1025u); // the double tier decides most of them
 #else
     EXPECT_EQ(sweep(), 1025u);

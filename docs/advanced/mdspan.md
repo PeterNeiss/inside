@@ -1,11 +1,11 @@
 # mdspan
 
-`std::mdspan` holds insides and quantities as it holds any element. Two
+`std::mdspan` holds nums and quantities as it holds any element. Two
 opt-in headers add what the element type alone cannot give:
 
-- `<inside/inside/mdspan.hpp>`: extents from index types, views of
+- `<q/id/mdspan.hpp>`: extents from index types, views of
   existing buffers, and exact sums and products;
-- `<inside/units/mdspan.hpp>`: the same for quantities, and a view of
+- `<q/units/mdspan.hpp>`: the same for quantities, and a view of
   quantities in another unit.
 
 [`image.cpp`](../../examples/image.cpp) blurs an image and reads a heat map
@@ -14,16 +14,16 @@ points in Q1.14 and computes Fibonacci numbers by matrix powers.
 
 ## Indices that prove themselves
 
-A `std::mdspan` takes an inside on non-negative integers as an
+A `std::mdspan` takes a num on non-negative integers as an
 [index](../guide/conversions.md#indices), as it is: there is no span type of
 the library's own. The index converts to its value, and its type is the proof
 of the bounds. `extents_of`
 turns index types into extents, so the two agree by construction:
 
 ```cpp
-namespace ins::units { inline constexpr auto DN = base_unit<"DN", "pixel_value">; }   // a raw pixel value
+namespace q::units { inline constexpr auto DN = base_unit<"DN", "pixel_value">; }   // a raw pixel value
 using pixel = id<"[0..255] [DN]">;                           // an element may be a quantity…
-using row   = id<"[0..479]">;                                // … an index is a plain inside
+using row   = id<"[0..479]">;                                // … an index is a plain num
 using col   = id<"[0..639]">;
 std::vector<pixel> data(480 * 640);
 std::mdspan<pixel, extents_of<row, col>> img{data.data()};   // extents 480 × 640
@@ -107,7 +107,7 @@ E, so every operator applies to it. A writable view gives a small reference
 object: assign to it, read it with `.get()` or by converting to E.
 
 ```cpp
-namespace ins::units { inline constexpr auto cts = base_unit<"cts", "count">; }   // an ADC count
+namespace q::units { inline constexpr auto cts = base_unit<"cts", "count">; }   // an ADC count
 using adc = id<"[0..4095] [cts]">;                              // 12 bits in a uint16_t
 std::array<std::uint16_t, 64> dma{};                            // filled by the hardware
 std::mdspan<adc, std::extents<std::size_t, 64>, std::layout_right,
@@ -138,26 +138,26 @@ auto d = dot(std::mdspan{a.data(), std::extents<std::size_t, 4>{}},
 ```
 
 The names follow `std::linalg`, whose algorithms accumulate in the element
-type; an inside's sums widen instead. Extents that differ are a compile error
+type; a num's sums widen instead. Extents that differ are a compile error
 where they are static, else `error::domain_error`. `transform_into` is not
 `transform`, which argument-dependent lookup would confuse with
 `std::transform(first, last, out, f)`.
 
 ## Quantities
 
-With `<inside/units/mdspan.hpp>` the accessors and algorithms take
+With `<q/units/mdspan.hpp>` the accessors and algorithms take
 quantities: `raw_accessor<kelvin>` reads deci-kelvin codes as kelvin, `sum`
 keeps the unit, `dot` and the matrix products multiply the units (m·m = m²),
 and a target in another unit gets the total converted once.
 
-`ins::view_in(m, u)` reads the same quantities in unit `u`. An element is
+`q::view_in(m, u)` reads the same quantities in unit `u`. An element is
 `q.in(u)`, which keeps the raw, so the view costs nothing; a store through it
 converts back exactly:
 
 ```cpp
 using km = id<"[0..10] [km]">;
 std::array<km, 2> legs{km{1, si::kilo(si::metre)}, km{3, si::kilo(si::metre)}};
-auto mm = ins::view_in(std::mdspan{legs.data(), std::extents<std::size_t, 2>{}}, si::milli(si::metre));
+auto mm = q::view_in(std::mdspan{legs.data(), std::extents<std::size_t, 2>{}}, si::milli(si::metre));
 // mm[0].get() is 1000000 mm; the storage is still one byte per leg
 ```
 

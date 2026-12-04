@@ -1,13 +1,13 @@
-# inside for fixed-point users
+# libq for fixed-point users
 
-If you think in Qm.n, inside will feel familiar: it *is* fixed point, with the
+If you think in Qm.n, libq will feel familiar: it *is* fixed point, with the
 scale and the range moved into the type so that the compiler tracks them. This
 page maps the Qm.n habits onto grids, says which grids are fast, and shows the
 same formats with physical units.
 
 ## A grid is a fixed-point format
 
-An inside's type is a **grid** `{interval, notch}`:
+A num's type is a **grid** `{interval, notch}`:
 
 - the **notch** is the resolution, the value of one LSB: `per<(1 << 8)>` is 2⁻⁸,
   that is **8 fractional bits**;
@@ -19,10 +19,10 @@ An unsigned Q8.8 register (8 integer bits, 8 fractional bits, every one of the
 65536 bit patterns) is:
 
 ```cpp
-using uq8_8 = id<"[0..65535/256] 1/256 round_half_away">;   // == ins::uq8_8
+using uq8_8 = id<"[0..65535/256] 1/256 round_half_away">;   // == q::uq8_8
 ```
 
-`<inside/inside/formats.hpp>` has the common ones, in `ins::formats` ([Grids](../guide/grids.md#predefined-formats)):
+`<q/id/formats.hpp>` has the common ones, in `q::formats` ([Grids](../guide/grids.md#predefined-formats)):
 
 | Alias | Format | Raw |
 |---|---|---|
@@ -34,7 +34,7 @@ Any other format is one line: a signed Q1.14 sample is
 `id<"[-1..1] 1/16384 round_half_away">`, a 0.5 °C step
 `id<"[-40..60] 0.5 round_half_away">`.
 
-## What inside adds over a raw Qm.n integer
+## What libq adds over a raw Qm.n integer
 
 - **The scale is in the type.** `uq8_8{1.5}` stores 384; you never track the
   radix point or the shifts.
@@ -82,7 +82,7 @@ element.
 [performance.md](../performance.md) has the measured tables for Q8.8 and Q16.16
 construct, add, sub, mul, div, store and accumulate, and for the math
 functions, each against a native baseline with hardware counters (built by the
-`inside.perf_report` target). On the reference machine Q8.8 accumulation
+`libq.perf_report` target). On the reference machine Q8.8 accumulation
 runs faster than the hand-written native code; construction and division
 match it; an add, a subtraction or a product costs a few instructions more
 (about 70–85% of native speed). A checked store adds a compare and branch; `unsafe`
@@ -93,8 +93,8 @@ or `sum` removes it from a proven-safe inner loop.
 A unit puts a meaning on the same raw at no cost (see [Units](../guide/units.md)):
 
 ```cpp
-#include <inside/units.hpp>
-using namespace ins;
+#include <q/units.hpp>
+using namespace q;
 
 using celsius = id<"[-40..60] 0.5 [deg_C] @ice_point round_half_away">;   // a 0.5 ℃ step, a uint8_t
 celsius room{21.4, si::degree_Celsius};                      // 21.5 ℃: rounded onto the step

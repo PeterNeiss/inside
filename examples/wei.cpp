@@ -9,21 +9,21 @@
 #include <iostream>
 #include <string>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto ETH  = base_unit<"ETH", "ether">;
   inline constexpr auto gwei = unit<"gwei", 1e-9_q  * ETH>;
   inline constexpr auto wei  = unit<"wei" , 1e-18_q * ETH>;
   inline constexpr auto gas  = base_unit<"gas", "gas">;
   inline constexpr auto USD  = base_unit<"USD", "dollar">;
-} // namespace ins::units
+} // namespace q::units
 
 inline constexpr auto to_the_wei = per<1'000'000'000'000'000'000>;
 
@@ -62,7 +62,7 @@ int main()
   using total_eth = id<quantity_key<ETH, id<key{grid{{0, 1'000'000'000'000}, to_the_wei}}>>>;
   std::array<account_eth, 1000> accounts;
   accounts.fill(*parse<account_eth>("999999999.999999999999999999 ETH"));
-  const auto sum{ins::sum<total_eth>(accounts)};
+  const auto sum{q::sum<total_eth>(accounts)};
   if (!sum)
     return 1;
   std::cout << "sum      " << *sum << "\n";

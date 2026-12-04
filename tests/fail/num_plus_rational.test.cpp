@@ -1,0 +1,14 @@
+// EXPECT: a num cannot be combined with a rational
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// Through operator rational() a num plus a rational would become rational
+// arithmetic, an expected<rational, error> without a grid; it is deleted, with
+// the spelling that keeps the grid (0.5_q, "1/3"_q).
+#include <q/id.hpp>
+
+using namespace q;
+
+int main() {
+    id<"[0..10]"> x{3};
+    auto            y = x + detail::rational{1, 2};
+    (void)y;
+}

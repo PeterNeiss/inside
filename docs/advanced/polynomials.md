@@ -4,15 +4,15 @@ A polynomial's variable is a basis vector with the rule `polynomial`: its
 exponent adds as a unit's does (x·x = x²), and it commutes with everything. A
 sum of different powers is then a multivector of
 [geometric algebra](geometric-algebra.md#two-other-rules-inner-and-polynomial),
-one part per power, and each coefficient keeps its own inside, so its range is
+one part per power, and each coefficient keeps its own num, so its range is
 proved. `+`, `-`, `*` and the division by one term come from
-`<inside/units/geoalg.hpp>`; `<inside/units/polynomial.hpp>` adds the rest,
+`<q/units/geoalg.hpp>`; `<q/units/polynomial.hpp>` adds the rest,
 all of it exact.
 
 ```cpp
-#include <inside/units/polynomial.hpp>
+#include <q/units/polynomial.hpp>
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto x = basis_vector<"x", polynomial>;
   inline constexpr auto y = basis_vector<"y", polynomial>;

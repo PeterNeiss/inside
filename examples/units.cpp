@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Physical units on insides: every conversion is exact, and the grid of every result is known at compile time;
+// Physical units on nums: every conversion is exact, and the grid of every result is known at compile time;
 // text reads back with its unit, in any unit that converts exactly.
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 namespace
 {

@@ -45,10 +45,10 @@ jobs:
           case "${{ matrix.config }}" in
             debug-maxsan)         args=(-DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=$san") ;;
             release)              args=(-DCMAKE_BUILD_TYPE=Release) ;;
-            release-nofp)         args=(-DCMAKE_BUILD_TYPE=Release -DINSIDE_MATH_NO_FP=ON) ;;
-            debug-werror)         args=(-DCMAKE_BUILD_TYPE=Debug -DINSIDE_WARNINGS_AS_ERRORS=ON) ;;
-            debug-slow)           args=(-DCMAKE_BUILD_TYPE=Debug -DINSIDE_SLOW_TESTS=ON) ;;
-            release-certify-full) args=(-DCMAKE_BUILD_TYPE=Release -DINSIDE_CERTIFY_FULL=ON) ;;
+            release-nofp)         args=(-DCMAKE_BUILD_TYPE=Release -DLIBQ_MATH_NO_FP=ON) ;;
+            debug-werror)         args=(-DCMAKE_BUILD_TYPE=Debug -DLIBQ_WARNINGS_AS_ERRORS=ON) ;;
+            debug-slow)           args=(-DCMAKE_BUILD_TYPE=Debug -DLIBQ_SLOW_TESTS=ON) ;;
+            release-certify-full) args=(-DCMAKE_BUILD_TYPE=Release -DLIBQ_CERTIFY_FULL=ON) ;;
             release-tsan)         args=(-DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-fsanitize=thread) ;;
           esac
           cmake -B build -G Ninja -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_STANDARD=26 "${args[@]}"

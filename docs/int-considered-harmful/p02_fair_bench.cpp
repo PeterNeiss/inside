@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// A like-for-like benchmark: inside against native code that enforces the
+// A like-for-like benchmark: libq against native code that enforces the
 // SAME guarantee, not against unchecked native code that enforces nothing.
 //
 // The four contenders, all computing the same sums over [0, 200]:
 //   1. native unchecked   -- plain uint8_t. No range enforcement at all.
 //   2. native clamped     -- std::clamp on every result.
 //   3. native checked     -- hand-rolled bounded struct, throws out_of_range.
-//   4. inside<checked>     -- the library's default policy: the run-time inputs
+//   4. num<checked>     -- the library's default policy: the run-time inputs
 //                            and the narrowing store report into an error.
-//   5. inside<unsafe>      -- the library with checking switched off.
+//   5. num<unsafe>      -- the library with checking switched off.
 //
 // Contenders 2, 3 and 4 provide the same guarantee. Those are the rows that
 // belong in a fair comparison. 1 is included only to show what the guarantee
@@ -23,9 +23,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 // ---------------------------------------------------------------- helpers ---
 template<typename T>
@@ -38,7 +38,7 @@ static constexpr int kN    = 4096;     // values per pass
 static constexpr int kReps = 20000;    // passes
 
 // A hand-rolled checked bounded integer: what you would write to get the
-// guarantee inside gives you, in plain C++.
+// guarantee libq gives you, in plain C++.
 struct checked_u8
 {
   std::uint8_t value{};
@@ -58,8 +58,8 @@ struct checked_u8
   }
 };
 
-using bchecked = inside<{0, 200}, checked>;
-using bunsafe  = inside<{0, 200}, unsafe>;
+using bchecked = num<{0, 200}, checked>;
+using bunsafe  = num<{0, 200}, unsafe>;
 
 template<typename F>
 static double time_ns_per_op(F&& f)
@@ -111,7 +111,7 @@ int main()
   });
 
   error         ec{};             // the checked channel, read after the run
-  const double inside_checked = time_ns_per_op([&] {
+  const double num_checked = time_ns_per_op([&] {
     for (int r = 0; r < kReps; ++r)
       for (int i = 0; i < kN; ++i)
       {
@@ -124,7 +124,7 @@ int main()
   if (ec != error{})
     return 1;
 
-  const double inside_unsafe = time_ns_per_op([&] {
+  const double num_unsafe = time_ns_per_op([&] {
     for (int r = 0; r < kReps; ++r)
       for (int i = 0; i < kN; ++i)
       {
@@ -147,13 +147,13 @@ int main()
   row("native unchecked",  native,         false);
   row("native clamped",    clamped,        true);
   row("native checked",    checked_native, true);
-  row("inside<checked>",    inside_checked,  true);
-  row("inside<unsafe>",     inside_unsafe,   false);
+  row("num<checked>",    num_checked,  true);
+  row("num<unsafe>",     num_unsafe,   false);
 
   std::printf("\nfair comparison (same guarantee, vs best safe native):\n");
   const double best_safe = std::min(clamped, checked_native);
   std::printf("  best safe native   = %.3f ns/op\n", best_safe);
-  std::printf("  inside<checked>     = %.3f ns/op  -> %.1f%% of safe native\n",
-              inside_checked, 100.0 * best_safe / inside_checked);
+  std::printf("  num<checked>     = %.3f ns/op  -> %.1f%% of safe native\n",
+              num_checked, 100.0 * best_safe / num_checked);
   return 0;
 }

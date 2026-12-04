@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // tan has no bound near its poles, so a wrap output cannot be given the
 // folded true value: rejected (clamp and the default work).
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     using out_t = id<key{grid{{-1, 1}, detail::rational{1, 1024}}, round_half_away | wrap}>;
     auto t      = math::tan<out_t>(id<key{grid{{0, 3}, detail::rational{1, 16}}}>{1});
     (void)t;

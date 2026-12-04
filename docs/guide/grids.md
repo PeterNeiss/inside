@@ -1,6 +1,6 @@
 # Grids
 
-An inside's type is a **grid**: the values from a lower limit to an upper
+A num's type is a **grid**: the values from a lower limit to an upper
 limit in steps of a *notch*. This page shows how to write grids and their
 values, and the ready-made formats.
 
@@ -38,16 +38,16 @@ Every number in a grid, and every constant in an expression, is exact:
 |---|---|
 | `42`, `0.5`, `0x1p-4` | an integer, or a floating-point literal that is exact in binary |
 | `per<D>` | the step 1/D |
-| `5_q`, `0.1_q`, `"2/3"_q` | the integer 5, the exact decimal 1/10, the ratio 2/3: an inside of one point |
+| `5_q`, `0.1_q`, `"2/3"_q` | the integer 5, the exact decimal 1/10, the ratio 2/3: a num of one point |
 | `std::cw<V>` | a value the code computes while compiling (`std::cw<N>` in a template), as that point |
 
-The literals `_q` and `_g` are also in `ins::literals`:
-`using namespace ins::literals;` brings only them.
+The literals `_q` and `_g` are also in `q::literals`:
+`using namespace q::literals;` brings only them.
 
 `std::cw<V>` is the standard `std::constant_wrapper`. The operators,
 comparisons, compound assignments and constructors read it as the point V:
 `x * std::cw<N>`, `x <= std::cw<upper_of<T>>`, `T{std::cw<N>}`,
-`std::cw<v> * si::metre`. A function such as `max` or `mod` takes an inside,
+`std::cw<v> * si::metre`. A function such as `max` or `mod` takes a num,
 so pass it `2_q` or a point type. Two wrappers combine by std's own rules
 (`std::cw<1> / std::cw<3>` is `std::cw<0>`), and a wrapper of a double is
 rejected as the double is.
@@ -96,8 +96,8 @@ explains the bound.
 
 ## Predefined formats
 
-`<inside/inside/formats.hpp>` names grids that fill a native width, in
-`ins::formats` (`using namespace ins::formats;` brings
+`<q/id/formats.hpp>` names grids that fill a native width, in
+`q::formats` (`using namespace q::formats;` brings
 them in):
 
 | Types | Range, notch | Stored as | Policy |
@@ -110,7 +110,7 @@ them in):
 | `wrap_counter<Max>` | `id<key{grid{0, Max}, wrap}>`: `++` wraps Max → 0 | the smallest that fits | `wrap` |
 
 ```cpp
-using namespace ins::formats;
+using namespace q::formats;
 
 uq8_8 gain{1.5};              // stored as 384
 wrap_counter<255> counter{255};
@@ -122,7 +122,7 @@ integer, as every result type holds every result.
 
 ## How a grid is stored
 
-An inside stores one integer, its *raw*, and nothing else. The grid picks it:
+A num stores one integer, its *raw*, and nothing else. The grid picks it:
 the smallest native integer that numbers every point. `id<"[0..100]">` is a
 `uint8_t`, `id<"[-40..85]">` an `int8_t`, a point takes no storage, and a
 grid with more than 2⁶⁴ points gets a wider integer of 64-bit limbs. No flag
@@ -139,12 +139,12 @@ A grid's numbers have no size limit: `id<"[0..0x1p100]">` and a notch of
 | `grid_of<T>` | the grid, as a value |
 | `lower_of<T>`, `upper_of<T>`, `notch_of<T>` | its numbers, grid numbers for spelling other grids (`id<key{grid{lower_of<T>, 2 * upper_of<T>}}>`) |
 | `policy_of<T>` | the policy |
-| `std::numeric_limits<T>::min()`, `max()` | the limits, as insides |
-| `step_count_of<T>` | (Upper − Lower)/Notch, as a point inside |
+| `std::numeric_limits<T>::min()`, `max()` | the limits, as nums |
+| `step_count_of<T>` | (Upper − Lower)/Notch, as a point num |
 | `x.step()`, `T::from_step(i)` | a value's step, its count of notches above Lower, as a `step_t<T>` = `id<key{grid{0, step_count}}>`, and back |
 
 Grid numbers are compile-time values: their arithmetic is `consteval`, so
 `N - 1` with a constant `N` is evaluated while compiling, wherever it appears.
-At run time every count and index is an inside, which holds any value of its
+At run time every count and index is a num, which holds any value of its
 grid, past 2⁶⁴ points too
 ([at run time](../advanced/storage.md#at-run-time)).

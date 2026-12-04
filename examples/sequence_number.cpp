@@ -6,20 +6,20 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto pkt   = base_unit<"pkt", "packets">;
   inline constexpr auto epoch = base_unit<"epoch", "sequence_wraps">;
-} // namespace ins::units
+} // namespace q::units
 
 int main()
 {

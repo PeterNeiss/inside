@@ -142,10 +142,10 @@ inherited them.
 
 Mooers' Law cannot be argued away, but it can be turned around: if having the
 information is cheap and not having it is expensive, people will want it. That
-is a design goal of `inside`, and each of these choices exists to lower the
+is a design goal of `libq`, and each of these choices exists to lower the
 pain of knowing.
 
-- **One variable at a time.** You do not adopt `inside` by rewriting a code
+- **One variable at a time.** You do not adopt `libq` by rewriting a code
   base. You change one declaration, at the place where a number enters your
   program, and let the compiler show you where that number goes:
 

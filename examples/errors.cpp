@@ -5,13 +5,13 @@
 
 #include <iostream>
 
-#include <inside/inside/formats.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id/formats.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 // An int read at run time, as from input.
 int read(int v)
@@ -35,8 +35,8 @@ int main()
   auto ok{percentage::try_make(50, percent)};
   std::cout << "in-range: " << *ok << "\n";
 
-  // 2. Per-store overrides on a default-checked inside: an error&, a hook with an alternative value, clamp.
-  ins::error ec{};
+  // 2. Per-store overrides on a default-checked num: an error&, a hook with an alternative value, clamp.
+  q::error ec{};
   percentage z{50, percent};
   z.on_error(ec) = n_percent;
   std::cout << "policy ec:" << (ec != error{} ? error_message(ec) : "no error") << " (z=" << z << ")" << "\n";
@@ -95,7 +95,7 @@ int main()
   auto tm{digit::try_make(10)};
   std::cout << "try_make: 10  -> " << (tm ? "has value" : error_message(tm.error())) << "\n";
 
-  // 6. Watching clamp and wrap: on_clamp and on_wrap add their policy, so the inside need not have it.
+  // 6. Watching clamp and wrap: on_clamp and on_wrap add their policy, so the num need not have it.
   id<"[0..100]"> p(80);
   p.on_clamp(
     [](auto& self, auto overshoot)

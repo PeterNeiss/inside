@@ -2,16 +2,16 @@
 // Storage: the raw a grid gets, the default value, the predefined formats,
 // numeric_limits, and that every member of the class templates compiles.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/formats.hpp> // ins::byte
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
-#include <inside/units.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/formats.hpp> // q::byte
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
+#include <q/units.hpp>
 
 #include "support.hpp"
 
@@ -29,8 +29,8 @@
 
 // Storage deduced from the grid, and how the behaviour policies act on it.
 namespace storage_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // The default ctor stores a value of the grid (0, else Lower; see
 // default_value.test.cpp) on every storage.
@@ -148,13 +148,13 @@ TEST(StorageTest, per_operation_policies_work_on_dyadic_bounds) {
     ASSERT_TRUE(static_cast<double>(rational{c}) == 2.5);
 
     // error mode: out-of-range reports, value unchanged.
-    ins::error ec{};
+    q::error ec{};
     R          d{2.0};
     d.on_error<checked>(ec) = 9.5;
     ASSERT_TRUE(ec != error{});
     ASSERT_TRUE(static_cast<double>(rational{d}) == 2.0);
 
-    // inside rhs through the per-operation clamp.
+    // num rhs through the per-operation clamp.
     using S = id<"[0..100]">;
     R e{2.0};
     e.with<clamp>() = S{50};
@@ -167,10 +167,10 @@ TEST(StorageTest, per_operation_policies_work_on_dyadic_bounds) {
     ASSERT_TRUE(static_cast<double>(rational{w}) == 10.0);
 }
 
-// Checked arithmetic on notched grids returns a plain inside: the result grid
+// Checked arithmetic on notched grids returns a plain num: the result grid
 // holds every result. Continuous (Notch == 0) grids store arbitrary
 // rationals, so nothing is provable and they keep the wrapper.
-TEST(StorageTest, notched_arithmetic_returns_a_plain_inside) {
+TEST(StorageTest, notched_arithmetic_returns_a_plain_num) {
     using E = id<"[0..10] 1/4 round_half_away">;
     E a{rational{3, 4}}, b{rational{5, 4}};
 
@@ -209,8 +209,8 @@ TEST(StorageTest, sin_cos_tan_accept_radians_up_to_2_20) {
     }
 }
 
-// pown<E> - exact compile-time integer powers on any inside
-TEST(StorageTest, pown_e_exact_compile_time_integer_powers_on_any_inside) {
+// pown<E> - exact compile-time integer powers on any num
+TEST(StorageTest, pown_e_exact_compile_time_integer_powers_on_any_num) {
     using s8 = id<"[-10..10]">;
     ASSERT_TRUE(math::pown<3>(s8{-2}) == -8);
     ASSERT_TRUE(math::pown<0>(s8{7}) == 1);
@@ -244,12 +244,12 @@ TEST(StorageTest, tan_saturates_instead_of_erroring_when_out_carries_clamp) {
 }
 } // namespace storage_tests
 
-// The default value: a default-constructed or value-initialized inside is 0
+// The default value: a default-constructed or value-initialized num is 0
 // when its grid holds 0, else Lower — a value of the grid on every storage.
 // A failed error-code construction keeps the default value.
 namespace default_value_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 // The value of T{} and of a default-initialized T, both in a constant
@@ -319,7 +319,7 @@ TEST(DefaultValueTest, failed_error_code_construction_keeps_the_default) {
     EXPECT_EQ(rational{x}, 5);
 }
 
-TEST(DefaultValueTest, no_inside_is_trivially_default_constructible) {
+TEST(DefaultValueTest, no_num_is_trivially_default_constructible) {
     static_assert(!std::is_trivially_default_constructible_v<id<"[5..100]">>);
     static_assert(!std::is_trivially_default_constructible_v<id<"[5..100] unsafe">>);
     static_assert(!std::is_trivially_default_constructible_v<id<"[1..2] <100>">>);
@@ -347,7 +347,7 @@ TEST(DefaultValueTest, rational_is_zero_and_compares_values) {
 }
 
 TEST(DefaultValueTest, quantity) {
-    using namespace ins;
+    using namespace q;
     static_assert(id<"[5..100] [m]">{}.numerical_value_in(si::metre) == 5);
     static_assert(id<"[-5..100] [m]">{}.numerical_value_in(si::metre) == 0);
 }
@@ -355,9 +355,9 @@ TEST(DefaultValueTest, quantity) {
 
 // formats
 namespace formats_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
 // The whole point: each predefined type lands on its native byte width.
@@ -488,8 +488,8 @@ TEST(FormatsTest, formats_reject_values_past_the_native_range) {
 // constraints hold, as some compilers do when a program reflects on the class
 // (units_parity.test.cpp): a member whose body is ill-formed for some
 // arguments (a static_assert body, a missing operation) fails here.
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 using cur = cursor<id<"[0..60] round_floor">, 5>;
@@ -498,21 +498,21 @@ template <class T>
 concept steps = requires(T x) { ++x; };
 } // namespace
 
-// Insides: an integer grid, a Q format with a rounding and clamp, a bounded
+// Nums: an integer grid, a Q format with a rounding and clamp, a bounded
 // continuous grid, a grid past 64 bits, a point, a cursor.
-template struct ins::id<"[0..100]">;
-template struct ins::id<"[0..1] 1/4 clamp|round_half_away">;
-template struct ins::id<"[-1..1] <8> wrap">;
-template struct ins::id<"[0..0x1p70] 1/4">;
-template struct ins::id<"[7]">;
-template struct ins::id<detail::key_v<cur>>; // a cursor's number
+template struct q::id<"[0..100]">;
+template struct q::id<"[0..1] 1/4 clamp|round_half_away">;
+template struct q::id<"[-1..1] <8> wrap">;
+template struct q::id<"[0..0x1p70] 1/4">;
+template struct q::id<"[7]">;
+template struct q::id<detail::key_v<cur>>; // a cursor's number
 
 // Quantities and a point.
-template struct ins::id<"[0..100] [m]">;
-template struct ins::id<"[0..100] 1/4 [%] round_half_away">;
-template struct ins::id<ins::quantity_key<si::second, cur>>;
-template struct ins::id<"[-50..50] [deg_C] @ice_point">;
-static_assert(std::is_same_v<pt, ins::id<"[-50..50] [deg_C] @ice_point">>);
+template struct q::id<"[0..100] [m]">;
+template struct q::id<"[0..100] 1/4 [%] round_half_away">;
+template struct q::id<q::quantity_key<si::second, cur>>;
+template struct q::id<"[-50..50] [deg_C] @ice_point">;
+static_assert(std::is_same_v<pt, q::id<"[-50..50] [deg_C] @ice_point">>);
 
 TEST(ExplicitInstantiationTest, every_member_compiles_or_is_constrained) {
     // The instantiations above are the test; a continuous grid has no ++.
@@ -523,9 +523,9 @@ TEST(ExplicitInstantiationTest, every_member_compiles_or_is_constrained) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 template <class T>
 concept has_epsilon = requires { std::numeric_limits<T>::epsilon(); };
@@ -716,7 +716,7 @@ TEST(StorageTest, a_point_round_trips_its_value) {
 }
 
 // A default-constructed id is well-formed.
-TEST(StorageTest, default_constructed_inside_is_well_formed) {
+TEST(StorageTest, default_constructed_num_is_well_formed) {
     id<"[0]"> b;
     (void)b;
     SUCCEED() << "default ctor compiles";
@@ -760,8 +760,8 @@ TEST(StorageTest, numeric_limits_epsilon_and_round_error_of_exact_types) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A point's index is 0; its numerator and denominator are its own.
 TEST(StorageArmTest, index_and_parts_of_a_point) {
@@ -779,8 +779,8 @@ TEST(StorageArmTest, postfix_increment) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A continuous grid has no binary digits to count.
 TEST(StorageArmTest, digits_of_a_continuous_grid) {
@@ -789,8 +789,8 @@ TEST(StorageArmTest, digits_of_a_continuous_grid) {
 } // namespace reached_arms_tests
 
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 // A notch-0 point's numerator is its value.
 TEST(StorageArmTest, numerator_of_a_notch_zero_point) { EXPECT_TRUE((id<"[5]">{}.numerator() == 5)); }

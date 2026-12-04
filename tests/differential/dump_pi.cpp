@@ -6,11 +6,11 @@
 
 #include "dump.hpp"
 
-#include <inside/units/math.hpp>
+#include <q/units/math.hpp>
 
 namespace diff {
 namespace {
-using namespace ins;
+using namespace q;
 
 template <class Out>
 void deg_to_rad(rng_t& g, int n, const char* mode) {

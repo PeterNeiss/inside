@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // `%` works on any two lattices (integer or fractional notches); a continuous
 // grid has no lattice for the remainder to lie on.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     using ratio = id<"[0..8] <100>">;

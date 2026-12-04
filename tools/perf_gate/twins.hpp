@@ -11,10 +11,10 @@
 // raws with rational coefficients, brought over one constant denominator D:
 // the twin computes the integer numerator and divides by D (a constant, so a
 // multiply), rounding as the target's mode says.
-#ifndef INSIDE_PERF_GATE_TWINS_HPP
-#define INSIDE_PERF_GATE_TWINS_HPP
+#ifndef LIBQ_PERF_GATE_TWINS_HPP
+#define LIBQ_PERF_GATE_TWINS_HPP
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 #include <bit>
 #include <cmath>
@@ -25,8 +25,8 @@
 #include <type_traits>
 
 namespace twin {
-namespace bi = ins;
-namespace bd = ins::detail;
+namespace bi = q;
+namespace bd = q::detail;
 using gr     = bd::grid_number;
 using gi     = bd::grid_int;
 using i64    = std::int64_t;
@@ -151,7 +151,7 @@ constexpr auto finish(W q) {
 
 // An exact store under check: off the notch is an error too.
 template <class B, range R, mode M, bool Rounds, class W>
-constexpr auto store_num(W n, W d) {
+constexpr auto store_ratio(W n, W d) {
     if constexpr (!Rounds && R == range::check) {
         if (n % d != 0)
             return std::expected<typename enc<B>::raw, int>{std::unexpect, 4};
@@ -181,7 +181,7 @@ constexpr auto store_int(i64 n) {
     constexpr i64 nhi =
         to64(bd::grid_numerator(hi) / bd::grid_denominator(hi)) - (hi < gr{0} ? (den(hi) == gi{1} ? 0 : 1) : 0);
     if constexpr (R == range::wrap)
-        return store_num<B, R, M, Rounds, i128>(i128{n} * l.A + l.B, i128{l.D});
+        return store_ratio<B, R, M, Rounds, i128>(i128{n} * l.A + l.B, i128{l.D});
     else {
         if constexpr (R == range::check) {
             if (n < nlo || n > nhi)
@@ -192,17 +192,17 @@ constexpr auto store_int(i64 n) {
             if (n > nhi)
                 return static_cast<raw>(enc<B>::hi);
         }
-        return store_num<B, R, M, Rounds, i64>(n * l.A + l.B, i64{l.D});
+        return store_ratio<B, R, M, Rounds, i64>(n * l.A + l.B, i64{l.D});
     }
 }
 // A raw of A into B: raw_B = (rA·S_A + O_A − O_B)/S_B.
 template <class B, class A, range R, mode M, bool Rounds>
-constexpr auto store_inside(typename enc<A>::raw r) {
+constexpr auto store_num(typename enc<A>::raw r) {
     constexpr lin  l    = make_lin(enc<A>::S / enc<B>::S, (enc<A>::O - enc<B>::O) / enc<B>::S);
     constexpr bool wide = wide_needed(gr{gi{l.A}} * gr{gi{enc<A>::hi}} + gr{gi{l.B}}) ||
                           wide_needed(gr{gi{l.A}} * gr{gi{enc<A>::lo}} + gr{gi{l.B}});
     using W             = work<wide>;
-    return store_num<B, R, M, Rounds, W>(W(r) * l.A + l.B, W(l.D));
+    return store_ratio<B, R, M, Rounds, W>(W(r) * l.A + l.B, W(l.D));
 }
 // A double into B, correctly rounded: x = v·Den(S)/Num(S) − O/S. With S = 1/D
 // the product v·D is one rounding away from exact; fma gives its error e,
@@ -409,4 +409,4 @@ constexpr fraction numerator_denominator(typename enc<X>::raw r) {
 }
 } // namespace twin
 
-#endif // INSIDE_PERF_GATE_TWINS_HPP
+#endif // LIBQ_PERF_GATE_TWINS_HPP

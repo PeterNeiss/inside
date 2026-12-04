@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-"""Regenerate include/inside/math/detail/minimax.hpp with Sollya.
+"""Regenerate include/q/math/detail/minimax.hpp with Sollya.
 
     python3 tools/minimax/gen.py
 
@@ -17,7 +17,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-OUT = ROOT / "include/inside/math/detail/minimax.hpp"
+OUT = ROOT / "include/q/math/detail/minimax.hpp"
 
 # name, function, odd, interval (Sollya expressions), terms, what it is
 FITS = [
@@ -69,13 +69,13 @@ def header(fits: dict, version: str) -> str:
         "// models) and rounded up. The kernels prove their bounds with Err as the",
         "// approximation term, as with the Taylor series' first omitted term.",
         "//---------------------------------------------------------------------------",
-        "#ifndef INSIDE_MATH_DETAIL_MINIMAX_HPP",
-        "#define INSIDE_MATH_DETAIL_MINIMAX_HPP",
+        "#ifndef LIBQ_MATH_DETAIL_MINIMAX_HPP",
+        "#define LIBQ_MATH_DETAIL_MINIMAX_HPP",
         "",
         "#include <array>",
         "#include <cstddef>",
         "",
-        "namespace ins::math::detail::fp::minimax {",
+        "namespace q::math::detail::fp::minimax {",
         "",
         "template <std::size_t N>",
         "struct fit {",
@@ -95,8 +95,8 @@ def header(fits: dict, version: str) -> str:
             lines.append(f"inline constexpr fit<{n}> {name}_fit<{n}>{{{{{body}}}, {literal(bound)}}};")
         errs = ", ".join(literal(bound) for _, bound, _ in entries)
         lines.append(f"inline constexpr std::array<double, {len(entries)}> {name}_err{{{errs}}}; // index terms − min")
-    lines += ["", "} // namespace ins::math::detail::fp::minimax", "",
-              "#endif // INSIDE_MATH_DETAIL_MINIMAX_HPP", ""]
+    lines += ["", "} // namespace q::math::detail::fp::minimax", "",
+              "#endif // LIBQ_MATH_DETAIL_MINIMAX_HPP", ""]
     return "\n".join(lines)
 
 

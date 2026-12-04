@@ -16,7 +16,7 @@ For one function and one pair of grids (input → output), the tool computes
 1. as any run-time call does, through the `double` and double-double tiers
    where they apply;
 2. on the integer path alone (`math::driver.IntegerOnly`), which is what
-   constant evaluation and an `INSIDE_MATH_NO_FP` build compute.
+   constant evaluation and an `LIBQ_MATH_NO_FP` build compute.
 
 The pair is **certified** when the two agree on every input and the integer
 path decided every result before its precision cap. Then, for every input of
@@ -30,7 +30,7 @@ that pair:
 
 It also prints a **SHA-256 hash of all the results**. Two machines that print
 the same hash for a pair computed the same bits for every input. Run the tool
-on another compiler, another OS, an ARM board or an `INSIDE_MATH_NO_FP`
+on another compiler, another OS, an ARM board or an `LIBQ_MATH_NO_FP`
 build, and compare. That is a determinism check you can run yourself, on the
 grids you ship.
 
@@ -40,13 +40,13 @@ pair the [examples](../../examples) use. Every CI configuration (optimized,
 debug, sanitized, the FP-free build) recomputes the pairs up to 2²⁰ inputs and
 must match; the weekly run recomputes all of them. A weekly test also scans
 the examples' unoptimized build and fails if one of their pairs has no row
-(`find_grids`, with `-DINSIDE_SLOW_TESTS=ON`).
+(`find_grids`, with `-DLIBQ_SLOW_TESTS=ON`).
 
 ## Certify your program's grids
 
 **1. Build your program unoptimized**: a Debug build, or
 add `-O0` (or `-fkeep-inline-functions`). Each math call instantiates
-`ins::math::detail::entry::<fn>_fn::eval<Out, In>`, and an unoptimized build
+`q::math::detail::entry::<fn>_fn::eval<Out, In>`, and an unoptimized build
 keeps that instantiation as a symbol whose demangled name spells both grids
 exactly. That includes outputs deduced by `math::sin(x)`, aliases, and the
 numbers inside quantities.
@@ -109,7 +109,7 @@ The certify program's options:
 | `--progress`, `--no-progress` | progress on stderr; the default is "when stderr is a terminal" |
 
 `find_grids.py` takes `--nm` (an `nm` of your toolchain, such as `llvm-nm`),
-`--cxx` and `--cxxflags` for the compile, `-I` for the inside include
+`--cxx` and `--cxxflags` for the compile, `-I` for the num include
 directory (default: this repository's), `--std` and `--json FILE` (the pairs
 as JSON).
 
@@ -145,9 +145,9 @@ A certify program is a list of pairs handed to `certify::main`.
 for example for a call that only runs at compile time (it leaves no symbol):
 
 ```cpp
-#include "certify.hpp" // tests/certify; before any inside header
+#include "certify.hpp" // tests/certify; before any libq header
 
-using namespace ins;
+using namespace q;
 using in_t  = id<"[-4..4] 1/16384 round_half_away">;
 using out_t = id<"[-1..1] 1/1024 round_floor">;
 
@@ -159,7 +159,7 @@ int main(int argc, char** argv) { return certify::main(argc, argv, pairs); }
 ```
 
 Compile it optimized (`-O2 -DNDEBUG`) with `-I tests/certify` and
-the inside include directory. The repository's own list,
+the num include directory. The repository's own list,
 [`certify.test.cpp`](../../tests/certify.test.cpp), is written the
 same way.
 

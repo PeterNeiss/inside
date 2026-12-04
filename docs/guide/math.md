@@ -1,13 +1,13 @@
 # Math
 
-`<inside/math.hpp>` has the functions of `<cmath>` for insides, in
-`ins::math`. Each result is the **correctly rounded** point of its
+`<q/math.hpp>` has the functions of `<cmath>` for nums, in
+`q::math`. Each result is the **correctly rounded** point of its
 output grid, so it is the same on every platform, at compile time and
 without an FPU.
 
 ```cpp
-#include <inside/math.hpp>
-using namespace ins;
+#include <q/math.hpp>
+using namespace q;
 
 using arg = id<"[-8..8] 1/16384 round_half_away">;
 auto s = math::sin(arg{1});                     // 0.84149169921875, on the input's notch
@@ -72,7 +72,7 @@ name rounds by the input's mode, else to nearest.
 ## Counting
 
 `factorial`, `binomial`, `falling_factorial` (the k-permutations),
-`rising_factorial` and `multinomial` take counts: insides on the integers
+`rising_factorial` and `multinomial` take counts: nums on the integers
 from 0, of any size (`binomial` of an n past 2⁶⁴ and a small k works). Their
 results are exact, and each result type is the range the inputs can produce,
 worked out while compiling:
@@ -115,7 +115,7 @@ depends on the *value*, and returns a `std::expected`:
 | `pow` | the base's grid holds 0 and the exponent's a negative: 0 to a negative power |
 | `fmod` | the divisor's grid holds 0 |
 
-Everything else returns a plain inside. A named output (`fn<Out>`) is plain
+Everything else returns a plain num. A named output (`fn<Out>`) is plain
 where `Out`'s range holds the function's range over the input grid, or `Out`
 clamps or wraps; otherwise the call returns `std::expected<Out, error>`, whose
 error is `overflow` for a result past `Out` (the value is rounded once, onto
@@ -125,14 +125,14 @@ compile: give it `clamp` or `wrap`.
 
 ## Angles
 
-Angles are in radians, as in `<cmath>`. With `<inside/units/math.hpp>`
+Angles are in radians, as in `<cmath>`. With `<q/units/math.hpp>`
 an angle can be a quantity in degrees, in turns, or in any unit that is a
 rational multiple of π. Then the reduction is exact, and only the remainder,
 at most π/4, is approximated, so exact values come out exact:
 
 ```cpp
-#include <inside/units/math.hpp>
-using namespace ins;
+#include <q/units/math.hpp>
+using namespace q;
 
 id<"[0..360] [deg]"> deg{120, si::degree};
 math::cos<per<(1 << 14)>, round_floor>(deg);   // exactly −1/2, even rounding down
@@ -147,29 +147,29 @@ steps of 2π/2ⁿ, as [`oscillator.cpp`](../../examples/oscillator.cpp) does.
 
 ## Quantities
 
-`<inside/units/math.hpp>` gives each function the unit it should have,
+`<q/units/math.hpp>` gives each function the unit it should have,
 in every form above:
 
 | Function | Takes | Gives |
 |---|---|---|
 | `abs`, `floor`, `ceil`, `round`, `trunc` | any quantity | the same unit |
 | `sqrt`, `cbrt` | a unit with that root | the root of the unit: m² → m |
-| `sin`, `cos`, `tan` | an angle in rad, or in degrees or any unit with a factor of π, reduced exactly (`tan`: into a named `C`) | a plain inside |
+| `sin`, `cos`, `tan` | an angle in rad, or in degrees or any unit with a factor of π, reduced exactly (`tan`: into a named `C`) | a plain num |
 | `asin`, `acos`, `atan` | a dimensionless quantity | rad, or straight into degrees (a named quantity in a unit with a factor of π), rounded once |
 | `atan2(y, x)`, `hypot(x, y)`, `gcd(x, y)`, `lcm(x, y)` | two quantities of one dimension | rad (or degrees, as `asin`); their common unit |
-| `exp`, `exp2`, `log`, …, `atanh`, `pow_base<B>`, `pow` | dimensionless quantities | a plain inside |
+| `exp`, `exp2`, `log`, …, `atanh`, `pow_base<B>`, `pow` | dimensionless quantities | a plain num |
 | `exp` | a multivector, or a quantity of one blade, whose non-scalar parts anticommute | a multivector: each part rounded once |
 | `value_cast<si::radian, Out>(q)` | an angle in degrees or turns | rad, rounded once |
 
-`fn<L>(q)`, with `L` an inside, names only the result's number: the unit
+`fn<L>(q)`, with `L` a num, names only the result's number: the unit
 follows (`math::sqrt<L>(area)` is a length on `L`). `fn<Q>(q)` names the
 whole quantity, whose unit must be the result's; for `asin`, `acos`, `atan`
 and `atan2` it may also be degrees or turns, and the angle rounds once in
 that unit: `math::atan2<bearing>(east, north)` with `bearing` a quantity in
 °. Where `Q` may not hold every angle the result is an `expected`, as is
 `tan<C>` of degrees where `C` may not hold the tangent over the angle's grid
-(a grid that holds 90° does not compile). Of a plain inside, `asin`, `acos`
-and `atan` give a plain inside, as in `<cmath>`.
+(a grid that holds 90° does not compile). Of a plain num, `asin`, `acos`
+and `atan` give a plain num, as in `<cmath>`.
 
 A level in dB converts to a gain with
 `math::pow_base<10, gain_t>(level / (20_q * dB))`
@@ -181,7 +181,7 @@ A level in dB converts to a gain with
 are computed while compiling at the precision each use needs: `Out o =
 math::pi` rounds π correctly onto `Out`, `radius * math::two_pi` takes 2π to
 `radius`'s resolution, and `x < math::pi` compares exactly. The physical
-constants are quantities in `ins::constants`
+constants are quantities in `q::constants`
 ([Constants](../advanced/constants.md)).
 
 ## Speed

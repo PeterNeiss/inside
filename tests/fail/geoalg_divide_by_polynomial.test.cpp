@@ -1,14 +1,14 @@
 // EXPECT: the divisor is a polynomial
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // A polynomial has no inverse: divmod divides with a remainder.
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-using namespace ins::literals;
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+using namespace q::literals;
 
-namespace ins::units {
-inline constexpr auto x = ins::basis_vector<"x", ins::polynomial>;
-} // namespace ins::units
-using namespace ins::units;
+namespace q::units {
+inline constexpr auto x = q::basis_vector<"x", q::polynomial>;
+} // namespace q::units
+using namespace q::units;
 
 int main() {
     auto r = 1_q / (1_q + 1_q * x);

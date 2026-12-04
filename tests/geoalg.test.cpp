@@ -3,9 +3,9 @@
 // squares, the signs of unit products against an independent bitmask
 // reference, multivectors, and the operations of the algebra.
 
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
 
 #include <gtest/gtest.h>
 
@@ -17,8 +17,8 @@
 #include <string>
 #include <type_traits>
 
-namespace ins::units::geoalg_tests {
-using namespace ins;
+namespace q::units::geoalg_tests {
+using namespace q;
 
 namespace {
 // G(3,0): x, y, z.
@@ -77,7 +77,7 @@ consteval unit_value blade_unit(const std::array<basis_ref, N>& basis, unsigned 
     unit_value u{};
     for (std::size_t k = 0; k < N; ++k)
         if ((mask >> k & 1U) != 0)
-            u = ins::detail::unit_mul(u, basis[k].Unit, 1);
+            u = q::detail::unit_mul(u, basis[k].Unit, 1);
     return u;
 }
 // The reference: e_A e_B = s e_(A xor B), s = (-1)^(pairs a in A, b in B with
@@ -101,7 +101,7 @@ consteval int reference_sign(unsigned a, unsigned b, const std::array<basis_ref,
 template <std::size_t N>
 consteval bool products_match(const std::array<basis_ref, N>& basis, unsigned a) {
     for (unsigned b = 0; b < (1U << N); ++b) {
-        const unit_value u = ins::detail::unit_mul(blade_unit(basis, a), blade_unit(basis, b), 1);
+        const unit_value u = q::detail::unit_mul(blade_unit(basis, a), blade_unit(basis, b), 1);
         if (magnitude_of(u) != magnitude{grid_number{reference_sign(a, b, basis)}})
             return false;
         if (reference_sign(a, b, basis) != 0 && !(dimension_of(u) == dimension_of(blade_unit(basis, a ^ b))))
@@ -224,7 +224,7 @@ TEST(GeoalgTest, the_algebra_holds) {
     EXPECT_TRUE((3_q * g0 + 2_q * g1) * (3_q * g0 + 2_q * g1) == 5_q * one);
     EXPECT_TRUE(5_q * one == (3_q * g0 + 2_q * g1) * (3_q * g0 + 2_q * g1));
     EXPECT_FALSE(u == 14_q * one);
-    // A multivector never compares with a number; a scalar quantity without a unit does, as a plain inside does.
+    // A multivector never compares with a number; a scalar quantity without a unit does, as a plain num does.
     using g0_squared = decltype((3_q * g0) * (3_q * g0));
     static_assert(can_equal<g0_squared, decltype(9_q * one)> && can_equal<g0_squared, decltype(one)>);
     static_assert(can_equal<g0_squared, int> && can_equal<g0_squared, decltype(9_q)>);
@@ -244,7 +244,7 @@ TEST(GeoalgTest, the_algebra_holds) {
 TEST(GeoalgTest, results_collapse) {
     const auto u = x + 2_q * y;
     static_assert(std::same_as<decltype(grade<0>(u * u)), decltype(part(u * u, one))>);
-    static_assert(insidable<decltype(grade<0>(u * u))>);
+    static_assert(num_like<decltype(grade<0>(u * u))>);
     static_assert(quantity_like<decltype(wedge(1_q * x, 1_q * y))>);
     static_assert(std::same_as<decltype(wedge(1_q * x, 1_q * x)), multivector<>>);
     static_assert(std::same_as<decltype(grade<3>(u)), multivector<>>);
@@ -296,7 +296,7 @@ TEST(GeoalgTest, declared_multivectors_convert) {
     EXPECT_EQ(to_string(b), "2 + 0 xy");
     EXPECT_EQ(to_string(c), "0 + 1 xy");
     static_assert(!std::is_constructible_v<complex, decltype(1_q * z)>);
-    // Narrowing a part's grid is checked, as for an inside, or takes a policy.
+    // Narrowing a part's grid is checked, as for a num, or takes a policy.
     using small = multivector<id<"[-1..1]">, id<"[-1..1] [xy]">>;
     const small s{a, clamp};
     EXPECT_EQ(to_string(s), "1 + 1 xy");
@@ -364,7 +364,7 @@ TEST(GeoalgTest, inner_basis_vectors_multiply_by_the_dot_product) {
     // The product of two vectors is their dot product, a number.
     const auto u = b1 + 2_q * b2 + 3_q * b3;
     const auto v = 4_q * b1 + 5_q * b2 + 6_q * b3;
-    static_assert(insidable<decltype(u * v)>);
+    static_assert(num_like<decltype(u * v)>);
     EXPECT_TRUE(u * v == 32);
     EXPECT_EQ(to_string(u), "1 b₁ + 2 b₂ + 3 b₃");
     EXPECT_EQ(to_string(u, text_encoding::ascii), "1 b1 + 2 b2 + 3 b3");
@@ -419,4 +419,4 @@ TEST(GeoalgTest, text) {
     os << z1 << ' ' << multivector<>{};
     EXPECT_EQ(os.str(), "3 - 4 xy 0");
 }
-} // namespace ins::units::geoalg_tests
+} // namespace q::units::geoalg_tests

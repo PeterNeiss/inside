@@ -8,12 +8,12 @@
 #include <iostream>
 #include <string_view>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 using reading_volts = id<"[-1/10..1/10] 1/1'000'000 [V]">; // ±100 mV to 1 µV
 using gain          = id<"[0..10] 1/100">; // 0 is possible: a dead channel

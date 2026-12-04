@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// inside.fuzz: deterministic property-based fuzz harness.
+// libq.fuzz: deterministic property-based fuzz harness.
 //
-//   ./inside.fuzz             # random seed (printed at startup)
-//   ./inside.fuzz <seed>      # reproduce a previous run
-//   ./inside.fuzz <seed> N    # N iterations per property (default 10000)
+//   ./libq.fuzz             # random seed (printed at startup)
+//   ./libq.fuzz <seed>      # reproduce a previous run
+//   ./libq.fuzz <seed> N    # N iterations per property (default 10000)
 //
 // On any failure, prints the seed and the failing property + iteration.
 // Run with the same seed to reproduce.
 //---------------------------------------------------------------------------
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/math.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/inside/range.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/math.hpp>
+#include <q/id/predicates.hpp>
+#include <q/id/range.hpp>
 
 #include "exact.hpp"
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <algorithm>
 #include <cmath>
@@ -32,8 +32,8 @@ using ins::test::exact;
 #include <string>
 #include <string_view>
 
-using namespace ins;
-using namespace ins::detail;
+using namespace q;
+using namespace q::detail;
 
 //---------------------------------------------------------------------------
 // State
@@ -75,7 +75,7 @@ void guarded(fuzz_state& s, Fn&& fn) {
 //---------------------------------------------------------------------------
 // Random in-range raw value. Direct storage uses [Lower, Upper];
 // notch storage uses [0, max_index_of].
-template <insidable B>
+template <num_like B>
 typename B::raw_type random_in_range_raw(std::mt19937_64& rng) {
     using raw = typename B::raw_type;
     if constexpr (value_storage<B>) {
@@ -94,12 +94,12 @@ inline std::int64_t random_wide_int(std::mt19937_64& rng, std::int64_t span) {
     return dist(rng);
 }
 
-template <insidable B>
+template <num_like B>
 rational to_rational(B b) {
     return b;
 }
 
-// |a - b| <= tol. The math operand is a dyadic inside: its value is a grid
+// |a - b| <= tol. The math operand is a dyadic num: its value is a grid
 // point (snapped, low-denominator) and converts to an exact double, while the std:: oracle is a full-precision double.
 // We compare in double — subtracting two rationals whose denominators are 1/notch and ~2^52 would overflow int64. The
 // args stay `rational` so every call site is unchanged.
@@ -117,14 +117,14 @@ inline bool approx_rel(rational got, double oracle, double rel, rational abstol)
 // Properties
 //---------------------------------------------------------------------------
 
-template <insidable B>
+template <num_like B>
 void prop_storage_size(fuzz_state& s) {
     s.current_prop = "storage_size";
     s.iter         = 0;
     FUZZ_REQUIRE(s, sizeof(B) == sizeof(typename B::raw_type));
 }
 
-template <insidable B>
+template <num_like B>
 void prop_round_trip(fuzz_state& s, long iters) {
     if constexpr (rational_storage<B>)
         return;
@@ -141,7 +141,7 @@ void prop_round_trip(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_native_compare(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop                                 = "native_compare";
@@ -162,7 +162,7 @@ void prop_native_compare(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_clamp(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop    = "clamp";
@@ -180,7 +180,7 @@ void prop_clamp(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_wrap(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop     = "wrap";
@@ -199,7 +199,7 @@ void prop_wrap(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_try_make(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop    = "try_make";
@@ -218,7 +218,7 @@ void prop_try_make(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_on_clamp(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop    = "on_clamp";
@@ -255,7 +255,7 @@ void prop_on_clamp(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_arith_vs_rational(fuzz_state& s, long iters) {
     if constexpr (rational_storage<B>)
         return;
@@ -278,7 +278,7 @@ void prop_arith_vs_rational(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_mul_vs_rational(fuzz_state& s, long iters) {
     if constexpr (!rational_storage<B>) {
         s.current_prop = "mul_vs_rational";
@@ -295,7 +295,7 @@ void prop_mul_vs_rational(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable A, insidable B>
+template <num_like A, num_like B>
 void prop_cross_add(fuzz_state& s, long iters, const char* pair_name) {
     s.current_prop = "cross_add";
     s.current_grid = pair_name;
@@ -315,10 +315,10 @@ void prop_cross_add(fuzz_state& s, long iters, const char* pair_name) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_round_trip_construct(fuzz_state& s, long iters) {
     // Pick an in-range raw, decode via value(), re-construct via B{value}, and
-    // verify the new inside's value matches the original.
+    // verify the new num's value matches the original.
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop                                 = "round_trip_construct";
         auto                                        lo = trunc(detail::lower64<B>);
@@ -337,7 +337,7 @@ void prop_round_trip_construct(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_negation(fuzz_state& s, long iters) {
     if constexpr (rational_storage<B>)
         return;
@@ -358,11 +358,11 @@ void prop_negation(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
-void prop_compound_add_inside(fuzz_state& s, long iters) {
+template <num_like B>
+void prop_compound_add_num(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
-        s.current_prop = "compound_add_inside";
-        // The delta is itself an inside (raw int RHS is now ill-formed). A signed grid
+        s.current_prop = "compound_add_num";
+        // The delta is itself a num (raw int RHS is now ill-formed). A signed grid
         // spanning ±(Upper−Lower) covers every in-range delta.
         using Delta = id<key{grid{detail::lower64<B> - detail::upper64<B>, detail::upper64<B> - detail::lower64<B>}}>;
         auto lo     = trunc(detail::lower64<B>);
@@ -386,9 +386,9 @@ void prop_compound_add_inside(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_modulo(fuzz_state& s, long iters) {
-    // Only applies to integer-aligned grids; result is expected<inside, error>.
+    // Only applies to integer-aligned grids; result is expected<num, error>.
     // mod requires a rounding mode, so derive a typed alias.
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop = "modulo";
@@ -406,7 +406,7 @@ void prop_modulo(fuzz_state& s, long iters) {
                     continue; // possible if hi <= 0 and zero is in range
                 auto         r        = mod(a, b, round_toward_zero);
                 std::int64_t expected = to<std::int64_t>(a) % to<std::int64_t>(b);
-                // mod returns a plain inside when B's grid excludes zero, else expected.
+                // mod returns a plain num when B's grid excludes zero, else expected.
                 if constexpr (is_expected_v<decltype(r)>) {
                     FUZZ_REQUIRE(s, r.has_value());
                     FUZZ_REQUIRE(s, *r == expected);
@@ -424,7 +424,7 @@ void prop_modulo(fuzz_state& s, long iters) {
                 } while (b == 0);
                 auto         r        = mod(a, b, round_toward_zero);
                 std::int64_t expected = to<std::int64_t>(a) % to<std::int64_t>(b);
-                // mod returns a plain inside when B's grid excludes zero, else expected.
+                // mod returns a plain num when B's grid excludes zero, else expected.
                 if constexpr (is_expected_v<decltype(r)>) {
                     FUZZ_REQUIRE(s, r.has_value());
                     FUZZ_REQUIRE(s, *r == expected);
@@ -435,7 +435,7 @@ void prop_modulo(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_increment_wrap(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop                                    = "increment_wrap";
@@ -462,7 +462,7 @@ void prop_increment_wrap(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_div_by_zero(fuzz_state& s, long iters) {
     if constexpr (integer_lattice<B> && !rational_storage<B> && detail::lower64<B> <= 0 && detail::upper64<B> >= 0) {
         s.current_prop = "div_by_zero";
@@ -476,7 +476,7 @@ void prop_div_by_zero(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_spaceship_symmetry(fuzz_state& s, long iters) {
     if constexpr (rational_storage<B>)
         return;
@@ -526,14 +526,14 @@ error error_of(const R& r) {
 }
 
 // (Removed: prop_compound_int64_overflow — it forced add/sub/mul_overflow by
-// hitting a checked inside with a raw int64 extreme RHS. Raw compound assigns are
+// hitting a checked num with a raw int64 extreme RHS. Raw compound assigns are
 // gone, and a range-bounded operand can't overflow int64, so the path is moot.)
 
-template <insidable B>
+template <num_like B>
 void prop_compound_div_mod_zero(fuzz_state& s, long iters) {
-    // `b /= zero` (an inside holding 0) takes the compound op's zero guard →
+    // `b /= zero` (a num holding 0) takes the compound op's zero guard →
     // report → throws division_by_zero. (Raw `b /= 0` is ill-formed; the
-    // insidable `%= zero-inside` path needs a rounding integer divisor and is
+    // num_like `%= zero-num` path needs a rounding integer divisor and is
     // covered for rounding bounds in test_compound_assign.)
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
         s.current_prop = "compound_div_zero";
@@ -557,15 +557,15 @@ void prop_compound_div_mod_zero(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
-void prop_compound_inside_overshoot(fuzz_state& s, long iters) {
-    // Targets inside::operator+= (inside/detail/core.hpp): the fast path's branch where the result
+template <num_like B>
+void prop_compound_num_overshoot(fuzz_state& s, long iters) {
+    // Targets id::operator+= (id/detail/core.hpp): the fast path's branch where the result
     // overshoots and the policy lacks clamp/wrap. The catalogue's
     // grids already use the default `checked` policy, so the report path throws
     // overflow. Pick start values where adding `delta` lands outside the
     // grid; skip those that would still fit.
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
-        s.current_prop = "compound_inside_overshoot";
+        s.current_prop = "compound_num_overshoot";
         auto lo        = trunc(detail::lower64<B>);
         auto hi        = trunc(detail::upper64<B>);
         auto range     = hi - lo;
@@ -591,7 +591,7 @@ void prop_compound_inside_overshoot(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_non_notch_assign(fuzz_state& s, long iters) {
     // Targets the off-notch store in assignment.hpp: round_half_away, round_toward_zero's
     // silent floor, the checked rounding_error report (throws), and the silent
@@ -628,7 +628,7 @@ void prop_non_notch_assign(fuzz_state& s, long iters) {
             // smaller-|·| candidate for round_toward_zero and the larger-|·| candidate for
             // round_half_away. For mid >= 0 these are on_notch / next_notch; for mid < 0
             // they swap — which is what the negative-Lower grids exercise.
-            const bool on_smaller  = ins::detail::abs(on_notch) <= ins::detail::abs(next_notch);
+            const bool on_smaller  = q::detail::abs(on_notch) <= q::detail::abs(next_notch);
             rational   toward_zero = on_smaller ? on_notch : next_notch; // round_toward_zero, or none
             rational   away_zero   = on_smaller ? next_notch : on_notch; // round_half_away
             const bool tz_in       = toward_zero >= lo && toward_zero <= hi;
@@ -679,7 +679,7 @@ void prop_non_notch_assign(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_subnormal_construct(fuzz_state& s, long iters) {
     // Targets float_bits.hpp — abs_fraction shift cap for very small doubles.
     // The path is taken when the input double has a negative exponent so large
@@ -733,7 +733,7 @@ void prop_interval_eq(fuzz_state& s) {
 
 void prop_expected_throws(fuzz_state& s) {
     // A fallible result holding an error throws std::bad_expected_access from
-    // .value() (std::expected's own); an inside does not store it.
+    // .value() (std::expected's own); a num does not store it.
     s.current_prop        = "expected_throws";
     s.iter                = 0;
     using B               = id<"[0..100]">;
@@ -750,15 +750,15 @@ void prop_expected_throws(fuzz_state& s) {
     FUZZ_REQUIRE(s, got_throw);
     FUZZ_REQUIRE(s, !what.empty());
 
-    // No inside stores an expected; try_make passes its error on.
+    // No num stores an expected; try_make passes its error on.
     using Q = std::remove_cvref_t<decltype(*(B{7} / B{1}))>;
     static_assert(!std::is_constructible_v<Q, decltype(B{7} / B{0})>);
     FUZZ_REQUIRE(s, Q::try_make(B{7} / B{0}).error() == error::division_by_zero);
 }
 
-template <insidable B>
-void prop_compound_add_same_inside(fuzz_state& s, long iters) {
-    // Targets the fallback path of inside::operator+=(insidable R) (inside/detail/core.hpp)
+template <num_like B>
+void prop_compound_add_same_num(fuzz_state& s, long iters) {
+    // Targets the fallback path of id::operator+=(num_like R) (id/detail/core.hpp)
     // when the fast path's encoding constraints don't hold (typically fractional
     // grids whose Lower != 0 on at least one side, or notches that mismatch).
     // For grids whose value ranges allow it, b += b should still produce 2*b
@@ -766,7 +766,7 @@ void prop_compound_add_same_inside(fuzz_state& s, long iters) {
     // (On an unanchored lattice b + b lies on another lattice: not assignable
     // back without rounding.)
     if constexpr (!rational_storage<B> && anchored<B>) {
-        s.current_prop = "compound_add_same_inside";
+        s.current_prop = "compound_add_same_num";
         for (long i = 0; i < iters; ++i) {
             s.iter             = i;
             B           a      = B::from_raw(random_in_range_raw<B>(s.rng), unsafe);
@@ -784,7 +784,7 @@ void prop_compound_add_same_inside(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_raw_rational_arith(fuzz_state& s, long iters) {
     // Targets the rational_storage<result> branches of addition<L, R>::add
     // (addition.hpp) and multiplication<L, R>::mul (multiplication.hpp). For raw-rational grids (notch=0)
@@ -836,7 +836,7 @@ void prop_raw_rational_arith(fuzz_state& s, long iters) {
 // points (and half-notch midpoints) are exactly representable as doubles, so
 // the arithmetic-only cast/predicate APIs can be driven without rounding the
 // oracle. (money's 1/100 notch is deliberately excluded.)
-template <insidable B>
+template <num_like B>
 inline constexpr bool DyadicNotch = [] {
     if constexpr (rational_storage<B> || integer_lattice<B>)
         return false;
@@ -846,7 +846,7 @@ inline constexpr bool DyadicNotch = [] {
     }
 }();
 
-template <insidable B>
+template <num_like B>
 void prop_casts(fuzz_state& s, long iters) {
     // Free-function cast API on integer grids: exact integer oracles.
     if constexpr (integer_lattice<B> && !rational_storage<B>) {
@@ -875,7 +875,7 @@ void prop_casts(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_casts_fixed(fuzz_state& s, long iters) {
     // the clamp constructor<B, round_floor / round_ceil> on dyadic fixed-point grids: a half-notch
     // midpoint floors to the notch below and ceils to the notch above.
@@ -897,7 +897,7 @@ void prop_casts_fixed(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_predicates(fuzz_state& s, long iters) {
     // conversion_overflows / conversion_rounds / conversion_loses must agree with the actual
     // checked conversion outcome.
@@ -948,9 +948,9 @@ void prop_predicates(fuzz_state& s, long iters) {
     }
 }
 
-template <insidable B>
+template <num_like B>
 void prop_range(fuzz_state& s, long iters) {
-    // inside_range walks every notch slot exactly once; a mid-range start rotates
+    // num_range walks every notch slot exactly once; a mid-range start rotates
     // the sequence. The first start walks the whole range; every other one checks
     // its ends, the wrap past the top (stepping across it) and random positions,
     // which is where a rotation can go wrong, so a 65536-slot grid costs one walk.
@@ -959,7 +959,7 @@ void prop_range(fuzz_state& s, long iters) {
         constexpr std::uint64_t N = max_index_of<B> + 1;
         if constexpr (N <= 100000) {
             s.current_prop                                  = "range";
-            using R                                         = inside_range<B>;
+            using R                                         = num_range<B>;
             long                                         it = std::min<long>(iters, 200);
             std::uniform_int_distribution<std::uint64_t> kdist(0, N - 1);
             for (long i = 0; i < it; ++i) {
@@ -1015,7 +1015,7 @@ void prop_cmath_exact(fuzz_state& s, long iters) {
         M        x  = M::from_raw(random_in_range_raw<M>(s.rng), unsafe);
         M        y  = M::from_raw(random_in_range_raw<M>(s.rng), unsafe);
         rational xr = x, yr = y;
-        FUZZ_REQUIRE(s, rational{math::abs(x)} == ins::detail::abs(xr));
+        FUZZ_REQUIRE(s, rational{math::abs(x)} == q::detail::abs(xr));
         FUZZ_REQUIRE(s, rational{math::floor(x)} == rational{floor(xr)});
         FUZZ_REQUIRE(s, rational{math::trunc(x)} == rational{trunc(xr)});
         FUZZ_REQUIRE(s, rational{math::round(x)} == rational{round(xr)});
@@ -1269,7 +1269,7 @@ void prop_extended_math(fuzz_state& s, long iters) {
     }
 }
 
-// Wrap on fractional / notch grids with a insidable rhs (#6). The integer
+// Wrap on fractional / notch grids with a num_like rhs (#6). The integer
 // fast path only fires on unit-integer grids; these destinations route through
 // the rational modular wrap. Oracle: the wrapped value must land in range and
 // within one notch of v reduced modulo the period (Upper - Lower + Notch).
@@ -1317,7 +1317,7 @@ void prop_wrap_fractional(fuzz_state& s, long iters) {
 //---------------------------------------------------------------------------
 // Per-grid runner
 //---------------------------------------------------------------------------
-template <insidable B>
+template <num_like B>
 void run_props(fuzz_state& s, long iters, const char* name) {
     s.current_grid = name;
     guarded(s, [&] { prop_storage_size<B>(s); });
@@ -1331,14 +1331,14 @@ void run_props(fuzz_state& s, long iters, const char* name) {
     guarded(s, [&] { prop_arith_vs_rational<B>(s, iters); });
     guarded(s, [&] { prop_mul_vs_rational<B>(s, iters); });
     guarded(s, [&] { prop_negation<B>(s, iters); });
-    guarded(s, [&] { prop_compound_add_inside<B>(s, iters); });
+    guarded(s, [&] { prop_compound_add_num<B>(s, iters); });
     guarded(s, [&] { prop_modulo<B>(s, iters); });
     guarded(s, [&] { prop_increment_wrap<B>(s, iters); });
     guarded(s, [&] { prop_div_by_zero<B>(s, iters); });
     guarded(s, [&] { prop_spaceship_symmetry<B>(s, iters); });
     guarded(s, [&] { prop_compound_div_mod_zero<B>(s, iters); });
-    guarded(s, [&] { prop_compound_inside_overshoot<B>(s, iters); });
-    guarded(s, [&] { prop_compound_add_same_inside<B>(s, iters); });
+    guarded(s, [&] { prop_compound_num_overshoot<B>(s, iters); });
+    guarded(s, [&] { prop_compound_add_same_num<B>(s, iters); });
     guarded(s, [&] { prop_non_notch_assign<B>(s, iters); });
     guarded(s, [&] { prop_subnormal_construct<B>(s, iters); });
     guarded(s, [&] { prop_raw_rational_arith<B>(s, iters); });
@@ -1355,7 +1355,7 @@ void run_props(fuzz_state& s, long iters, const char* name) {
 // cores run through the driver agree raw for raw.
 //---------------------------------------------------------------------------
 void prop_math_tiers(fuzz_state& s, long iters) {
-    namespace engine              = ins::math::detail::engine;
+    namespace engine              = q::math::detail::engine;
     using A                       = id<"[-8..8] 1/16384 round_half_away">;          // angle / general
     using P                       = id<"[0..4] 1/16384 round_half_away">;           // sqrt domain
     using O                       = id<"[-8..8] 1/1048576 round_half_away">;
@@ -1400,7 +1400,7 @@ int main(int argc, char** argv) {
     }
     s.rng.seed(s.seed);
 
-    std::cout << "inside.fuzz: seed=" << s.seed << " iters=" << iters << "\n";
+    std::cout << "libq.fuzz: seed=" << s.seed << " iters=" << iters << "\n";
 
     run_props<id<"[0..100]">>(s, iters, "u100");
     run_props<id<"[-100..100]">>(s, iters, "s100");

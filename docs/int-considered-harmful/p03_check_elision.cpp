@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Where inside's compile-time range information actually pays: a CHAIN of
+// Where num's compile-time range information actually pays: a CHAIN of
 // operations on values that are already typed.
 //
 // A native checked type must re-validate after every step, because each
-// intermediate has to fit back into the checked type. inside lets the
+// intermediate has to fit back into the checked type. libq lets the
 // intermediates widen -- their grids are computed at compile time and provably
 // cannot overflow -- so the only check is the final store.
 //
 //   4 inputs in [0,50]  ->  sum in [0,200]
 //     native checked : 3 checks (one per addition)
-//     inside<checked> : 0 checks
+//     num<checked> : 0 checks
 //
 // Zero, not one: four values in [0,50] sum to [0,200], which is exactly the
 // declared range of `total`, so even the final store is proved safe at compile
@@ -28,9 +28,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 template<typename T>
 [[gnu::always_inline]] inline void sink(T&& v)
@@ -61,8 +61,8 @@ struct checked_u8
   }
 };
 
-using part  = inside<{0, 50}, checked>;    // an input
-using total = inside<{0, 200}, checked>;   // the declared result range
+using part  = num<{0, 50}, checked>;    // an input
+using total = num<{0, 200}, checked>;   // the declared result range
 
 template<typename F>
 static double time_ns_per_op(F&& f)
@@ -104,7 +104,7 @@ int main()
       }
   });
 
-  const double ins_chain = time_ns_per_op([&] {
+  const double num_chain = time_ns_per_op([&] {
     for (int r = 0; r < kReps; ++r)
       for (int i = 0; i < kN; ++i)
       {
@@ -133,8 +133,8 @@ int main()
   std::printf("-----------------------------------------------------------\n");
   std::printf("%-24s %8.3f %9.1f%% %8s\n", "native unchecked", raw, 100.0 * raw / raw, "0");
   std::printf("%-24s %8.3f %9.1f%% %8s\n", "native checked",   native, 100.0 * raw / native, "3");
-  std::printf("%-24s %8.3f %9.1f%% %8s\n", "inside<checked>",   ins_chain, 100.0 * raw / ins_chain, "0");
+  std::printf("%-24s %8.3f %9.1f%% %8s\n", "num<checked>",   num_chain, 100.0 * raw / num_chain, "0");
   std::printf("\ninside<checked> vs native checked: %.1f%% "
-              "(>100%% means inside is faster)\n", 100.0 * native / ins_chain);
+              "(>100%% means libq is faster)\n", 100.0 * native / num_chain);
   return 0;
 }

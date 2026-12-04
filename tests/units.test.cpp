@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Units: dimensions, units, conversions, kinds, the API, inside's algorithms
+// Units: dimensions, units, conversions, kinds, the API, num's algorithms
 // on quantities, math on quantities, and the physical constants.
 
-#include <inside/units.hpp>
-#include <inside/units/constants.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/units.hpp>
+#include <q/units/constants.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
 #include "support.hpp"
 
@@ -23,7 +23,7 @@
 
 // units.hpp: dimensions, units, conversions, quantity kinds, arithmetic, text.
 namespace units_tests {
-using namespace ins;
+using namespace q;
 
 namespace {
 constexpr auto km = si::kilo(si::metre);
@@ -31,7 +31,7 @@ constexpr auto mm = si::milli(si::metre);
 
 template <class A, class B>
 consteval bool addable() {
-    return ins::detail::common_kind(std::remove_cvref_t<A>::reference, std::remove_cvref_t<B>::reference).Ok;
+    return q::detail::common_kind(std::remove_cvref_t<A>::reference, std::remove_cvref_t<B>::reference).Ok;
 }
 } // namespace
 
@@ -73,7 +73,7 @@ TEST(UnitsTest, numbers_name_their_unit) {
     using metres = id<"[0..5000] [m]">;
     const metres a{42, si::metre};
     EXPECT_TRUE(a == 42_q * si::metre);
-    // An inside in another unit of the quantity converts exactly; a policy for
+    // A num in another unit of the quantity converts exactly; a policy for
     // the one store, and the spec[unit] form.
     const metres b{id<"[0..4]">{2}, si::kilo(si::metre)};
     EXPECT_TRUE(b == 2000_q * si::metre);
@@ -129,10 +129,10 @@ TEST(UnitsTest, products_and_quotients) {
     const auto                                  v = d / t; // 1 ≤ t: no zero divisor, a plain value
     EXPECT_EQ(rational{v.numerical_value_in(si::metre / si::second)}, rational(21, 2));
     EXPECT_EQ(to_string(v), "10.5 m/s");
-    // A divisor whose grid holds 0: inside's expected.
+    // A divisor whose grid holds 0: num's expected.
     const id<"[0..10] [s]"> t0{0, si::second};
     const auto                                  e = d / t0;
-    static_assert(ins::detail::is_expected_v<std::remove_cvref_t<decltype(e)>>);
+    static_assert(q::detail::is_expected_v<std::remove_cvref_t<decltype(e)>>);
     EXPECT_FALSE(e.has_value());
     // N·m is an energy, implicitly a joule.
     const auto                            w = (3_q * si::newton) * d;
@@ -154,7 +154,7 @@ TEST(UnitsTest, dimensionless_quantities_are_numbers) {
     const auto           ratio = (3_q * km) / (2_q * si::metre);
     const id<"[1500]"> n     = ratio;
     EXPECT_EQ(n, 1500);
-    // Into a grid that must round: explicit, through that inside's constructor.
+    // Into a grid that must round: explicit, through that num's constructor.
     const auto x =
         *id<"[0..10] 1/10 round_half_away">::try_make((a / b * "1/3"_q).numerical_value_in(one));
     EXPECT_EQ(rational{x}, rational(12, 10));
@@ -171,8 +171,8 @@ TEST(UnitsTest, magnitudes_scale_the_unit_not_the_number) {
     EXPECT_EQ(p.numerical_value_in(pi * si::second), 3); // the number is untouched
     EXPECT_EQ(to_string(p), "3 [π·s]");
     EXPECT_EQ(unit_symbol(std::remove_cvref_t<decltype(p)>::unit, text_encoding::ascii), "[pi*s]");
-    EXPECT_EQ(to_string(t * ins::detail::mag<2>), "3 [2·s]");
-    EXPECT_EQ((t * ins::detail::mag<2>).numerical_value_in(si::second), 6);
+    EXPECT_EQ(to_string(t * q::detail::mag<2>), "3 [2·s]");
+    EXPECT_EQ((t * q::detail::mag<2>).numerical_value_in(si::second), 6);
     EXPECT_EQ(unit_symbol(std::remove_cvref_t<decltype(t / pi)>::unit), "[π⁻¹·s]");
     // π · π⁻¹ cancels: back to seconds, exactly.
     EXPECT_EQ((pi * t / pi).numerical_value_in(si::second), 3);
@@ -253,7 +253,7 @@ TEST(UnitsTest, separate_kinds_do_not_mix) {
         !std::is_convertible_v<id<"[0..10] [Hz]">, id<"[0..10] [Bq]">>);
     // Gy and Sv: both J/kg, different kinds.
     static_assert(!addable<decltype(1_q * si::gray), decltype(1_q * si::sievert)>());
-    static_assert(!ins::detail::kind_casts(std::remove_cvref_t<decltype(rad)>::reference, isq::dimensionless.value));
+    static_assert(!q::detail::kind_casts(std::remove_cvref_t<decltype(rad)>::reference, isq::dimensionless.value));
 }
 
 TEST(UnitsTest, text) {
@@ -265,7 +265,7 @@ TEST(UnitsTest, text) {
     EXPECT_EQ(unit_symbol(si::ohm), "Ω");
     EXPECT_EQ(to_string(90_q * si::degree), "90°");
     EXPECT_EQ(to_string(3_q * km / si::hour), "3 km/h");
-    EXPECT_EQ(to_string(3_q * ins::one), "3");
+    EXPECT_EQ(to_string(3_q * q::one), "3");
     std::ostringstream os;
     os << 5_q * si::newton;
     EXPECT_EQ(os.str(), "5 N");
@@ -280,7 +280,7 @@ TEST(UnitsTest, constants_are_units) {
 }
 
 TEST(UnitsTest, big_grid_prefixes_and_units) {
-    static_assert(magnitude_of(ins::detail::unit_prefixed(si::gram.value, -24)) == magnitude{1e-27_g});
+    static_assert(magnitude_of(q::detail::unit_prefixed(si::gram.value, -24)) == magnitude{1e-27_g});
     const auto e = (1_q * si::electronvolt).in(si::joule);
     EXPECT_EQ(to_string(e), "0.0000000000000000001602176634 J");
     // E = h·ν, exactly: one photon of the caesium frequency.
@@ -325,7 +325,7 @@ TEST(UnitsTest, points_from_a_number_and_their_unit) {
     EXPECT_TRUE(t[1] < t[0]);
     const celsius hot{80, si::degree_Celsius, clamp}; // a one-shot policy, as for a quantity
     EXPECT_EQ(to_string(hot), "60 ℃");
-    // Run-time numbers, as an inside takes them: an int under clamp, a double (maybe NaN) with a channel.
+    // Run-time numbers, as a num takes them: an int under clamp, a double (maybe NaN) with a channel.
     volatile int    whole   = 90;
     volatile double reading = 70.2;
     error           ec{};
@@ -365,7 +365,7 @@ TEST(UnitsTest, std_format) {
     const id<"[0..10] 1/4 [m/s]"> v{rational(9, 4), si::metre / si::second};
     EXPECT_EQ(std::format("{:.1f}", v), "2.2 m/s");
     EXPECT_EQ(std::format("{}", point<si::degree_Celsius>(id<"[-40..60]">{20})), "20 ℃");
-    EXPECT_EQ(std::format("{}", 3_q * ins::one), "3");
+    EXPECT_EQ(std::format("{}", 3_q * q::one), "3");
 }
 
 TEST(UnitsTest, point_in_and_value_cast_on_points) {
@@ -385,8 +385,8 @@ TEST(UnitsTest, point_in_and_value_cast_on_points) {
 // The units API review before 0.4: identity of specs and units, honest
 // constraints with reasons, spec queries, value_cast to a quantity type,
 // unit · magnitude, canonical common units, text, points.
-namespace ins::units::units_api_tests {
-using namespace ins;
+namespace q::units::units_api_tests {
+using namespace q;
 
 namespace {
 constexpr auto km = si::kilo(si::metre);
@@ -490,8 +490,8 @@ TEST(UnitsApiTest, units_compare_as_one_of_each) {
     using metre_t = decltype(si::metre);
     using hertz_t = decltype(si::hertz);
     // Two units compare by value; their types stay their texts.
-    static_assert(si::kilo(si::metre) == ins::detail::mag<1000> * si::metre);
-    static_assert(!std::same_as<decltype(si::kilo(si::metre)), decltype(ins::detail::mag<1000> * si::metre)>);
+    static_assert(si::kilo(si::metre) == q::detail::mag<1000> * si::metre);
+    static_assert(!std::same_as<decltype(si::kilo(si::metre)), decltype(q::detail::mag<1000> * si::metre)>);
     // Units whose points count from different zeros do not compare (℃: the ice point, K: absolute zero, ℉);
     // their steps and points do. Units at one origin compare by value, and so does a unit without an origin.
     using celsius_t = decltype(si::degree_Celsius);
@@ -500,7 +500,7 @@ TEST(UnitsApiTest, units_compare_as_one_of_each) {
     static_assert(1_q * si::degree_Celsius == 1_q * si::kelvin);
     static_assert(point<si::degree_Celsius>(0_q) == point<si::kelvin>(273.15_q));
     static_assert(si::milli(si::kelvin) < si::kelvin && si::milli(si::kelvin) != si::kelvin);
-    static_assert(si::degree_Celsius < ins::detail::mag<2> * si::kelvin);
+    static_assert(si::degree_Celsius < q::detail::mag<2> * si::kelvin);
     static_assert(si::degree_Celsius / si::second == si::kelvin / si::second);
     static_assert(isq::height[si::metre] == si::metre && si::joule == si::newton * si::metre);
     // Kinds as for quantities: a kindless 1/s meets either kind, the two kinds never meet each other.
@@ -531,7 +531,7 @@ TEST(UnitsApiTest, quantities_compare_with_compatible_quantities_and_number_like
     using celsius_q  = id<"[0..10] [deg_C]">;
     using celsius_pt = decltype(point<si::degree_Celsius>(plain{}));
     using kelvin_pt  = decltype(point<si::kelvin>(id<"[0..400]">{}));
-    // Only a plain inside compares with a standard integer (a double is rejected by design).
+    // Only a plain num compares with a standard integer (a double is rejected by design).
     static_assert(can_compare<plain, int> && cannot_compare<plain, double>);
     // A quantity compares with a quantity of its kind, in any unit.
     static_assert(can_compare<metres, kilometres>);
@@ -561,7 +561,7 @@ TEST(UnitsApiTest, quantities_compare_with_compatible_quantities_and_number_like
     static_assert(-si::metre == -1_q * si::metre);
 }
 
-TEST(UnitsApiTest, number_like_quantities_take_an_insides_grid_in_arithmetic) {
+TEST(UnitsApiTest, number_like_quantities_take_an_nums_grid_in_arithmetic) {
     using percents = id<"[0..100] [%]">;
     using rads     = id<"[0..7] [rad]">;
     // The number counts in unit one, under the rule of two quantities: 5 % + 1 is 105 %.
@@ -645,9 +645,9 @@ TEST(UnitsApiTest, value_cast_to_a_quantity_type) {
 }
 
 TEST(UnitsApiTest, units_scale_by_magnitudes_on_either_side) {
-    static_assert(si::metre * ins::detail::mag<2> == ins::detail::mag<2> * si::metre);
-    static_assert(si::metre / pi == ins::detail::mag<1> / pi * si::metre);
-    EXPECT_EQ(unit_symbol(si::metre * ins::detail::mag<2>), "[2·m]");
+    static_assert(si::metre * q::detail::mag<2> == q::detail::mag<2> * si::metre);
+    static_assert(si::metre / pi == q::detail::mag<1> / pi * si::metre);
+    EXPECT_EQ(unit_symbol(si::metre * q::detail::mag<2>), "[2·m]");
 }
 
 TEST(UnitsApiTest, sums_take_one_type_in_either_order) {
@@ -783,7 +783,7 @@ TEST(UnitsApiTest, a_unit_is_its_text) {
     static_assert(std::is_same_v<unit_type<(si::metre / si::second).value>, unit_t<"m/s">>);
     // A named unit's tag holds its definition (a text finds a unit of your own by it), a prefixed one its prefix.
     static_assert(si::kilo(si::metre).Named && si::kilo(si::metre).Prefix == 3
-                  && ins::detail::same(si::kilo(si::metre).Def, &si::metre_def));
+                  && q::detail::same(si::kilo(si::metre).Def, &si::metre_def));
     static_assert(!(si::metre / si::second).Named); // a product's tag names no unit of its own
     // A reference tag's type is its text too: the unit in brackets, the kind in braces.
     static_assert(std::is_same_v<decltype(isq::height[si::metre]), reference_t<"[m]{height}">>);
@@ -799,14 +799,14 @@ TEST(UnitsApiTest, named_definitions) {
     static_assert(defined_by<named_velocity_def> == isq::velocity);
     static_assert(defined_by<named_angle_def> == isq::angular_measure);
     static_assert(std::same_as<decltype(defined_by<named_e1_def>), decltype(basis_vector<"e1", geometric<+1>>)>);
-    static_assert(ins::detail::same(origin_ref{defined_by<named_ice_def>},
+    static_assert(q::detail::same(origin_ref{defined_by<named_ice_def>},
                                     origin_ref{origin<"ice", si::absolute_zero + 273.15_q * si::kelvin>}));
-    static_assert(ins::detail::same(origin_ref{defined_by<named_zero_def>},
+    static_assert(q::detail::same(origin_ref{defined_by<named_zero_def>},
                                     origin_ref{origin<"zero", base_dimension<"thermodynamic_temperature">>}));
 
     // The tag of the definition's type, holding the definition's address.
     static_assert(std::is_same_v<decltype(named_fathom), const unit_t<"ftm">>);
-    static_assert(named_fathom.Named && ins::detail::same(named_fathom.Def, &named_fathom_def) && named_fathom.Prefix == 0);
+    static_assert(named_fathom.Named && q::detail::same(named_fathom.Def, &named_fathom_def) && named_fathom.Prefix == 0);
     static_assert(std::is_same_v<decltype(defined_by<named_count_def>), const kind_t<&named_count_def>>);
     static_assert(std::is_same_v<decltype(defined_by<named_ice_def>), const origin_t<origin_ref{&named_ice_def}>>);
 
@@ -871,14 +871,14 @@ TEST(UnitsApiTest, adc_counts) {
     static_assert(!(dimension_of((cts / si::volt).value) == dimension_of((one / si::volt).value)));
     static_assert(!std::constructible_from<id<"[0..5] [A]">, decltype(v)>);
 }
-} // namespace ins::units::units_api_tests
+} // namespace q::units::units_api_tests
 
-// inside's algorithms on quantities: policy hooks, ++/--, try_make,
+// num's algorithms on quantities: policy hooks, ++/--, try_make,
 // mul<C>/div<C>, add_all/mul_all/sum, parse, the conversion predicates,
 // the clamp constructor/the wrap constructor, dot/cross/lerp, and sin/cos of an angle in
 // a unit with a factor of π.
-namespace ins::units::units_algorithms_tests {
-using namespace ins;
+namespace q::units::units_algorithms_tests {
+using namespace q;
 
 namespace {
 inline constexpr auto health_dim  = base_dimension<"health">;
@@ -945,7 +945,7 @@ TEST(UnitsAlgorithmsTest, mul_and_div_onto_a_named_output_fold_the_unit_factor) 
     EXPECT_EQ(to_string(d), "0.021 km");
     // A plain factor, rounded once onto the cent.
     EXPECT_EQ(to_string(mul<usd_t>(10_q * HP, id<"[0..4] 1/16">{1.0625})), "10.63 HP");
-    // A dimensionless quotient into a plain inside: 95.5 ms / 10 ms floors to 9.
+    // A dimensionless quotient into a plain num: 95.5 ms / 10 ms floors to 9.
     const id<"[0..100] 1/10 [ms]"> lat{rational{955, 10}, ms};
     const auto                                      bin = div<id<"[0..9] clamp|round_floor">>(lat, 10_q * ms);
     EXPECT_EQ(bin, 9);
@@ -1060,7 +1060,7 @@ TEST(UnitsAlgorithmsTest, math_of_a_dimensionless_quantity_and_lifted_chains) {
     EXPECT_EQ(g, (gain_t{rational{32846, 65536}}));
     const auto d = math::log10<decade_t>(1_q * si::metre / (1_q * si::metre));
     EXPECT_EQ(d, 0);
-    // An expected quantity chains through +, *, as an expected inside does.
+    // An expected quantity chains through +, *, as an expected num does.
     const auto chained = 1_q * si::volt / id<"[0..4]">{0} * 2_q + si::volt;
     ASSERT_FALSE(chained);
     EXPECT_EQ(chained.error(), error::division_by_zero);
@@ -1068,11 +1068,11 @@ TEST(UnitsAlgorithmsTest, math_of_a_dimensionless_quantity_and_lifted_chains) {
     ASSERT_TRUE(fine);
     EXPECT_EQ(to_string(*fine), "2 V");
 }
-} // namespace ins::units::units_algorithms_tests
+} // namespace q::units::units_algorithms_tests
 
 // units/math.hpp: pi conversions and math on quantities.
 namespace units_math_tests {
-using namespace ins;
+using namespace q;
 
 namespace {
 using rad_t = id<"[-4..4] 1/1'000'000 round_half_away">;
@@ -1118,7 +1118,7 @@ TEST(UnitsMathTest, roots_take_the_units_root) {
 TEST(UnitsMathTest, trigonometry_in_radians) {
     const id<"[-4..4] 1/1'000'000 [rad] round_half_away"> a{rational(1, 2), si::radian};
     EXPECT_EQ(rational{math::sin(a)}, rational(479426, 1'000'000)); // sin 0.5 = 0.4794255…
-    // Of a dimensionless quantity: an angle in radians (of a plain inside, a number).
+    // Of a dimensionless quantity: an angle in radians (of a plain num, a number).
     const auto t = math::atan(id<"[-1..1] 1/1000 [1] round_half_away">{1, one});
     EXPECT_EQ(to_string(t), "0.785 rad");
     EXPECT_EQ(to_string(math::atan(id<"[-1..1] 1/1000 round_half_away">{1})), "0.785");
@@ -1150,7 +1150,7 @@ TEST(UnitsMathTest, number_functions_keep_the_unit) {
     EXPECT_EQ(math::ceil(d).numerical_value_in(si::metre), -2);
     EXPECT_EQ(math::round(d).numerical_value_in(si::metre), -3);
     EXPECT_EQ(math::trunc(d).numerical_value_in(si::metre), -2);
-    EXPECT_EQ(to_string(ins::pow<2>(d)), "7.5625 m²");
+    EXPECT_EQ(to_string(q::pow<2>(d)), "7.5625 m²");
 }
 
 TEST(UnitsMathTest, pi_magnitudes_round_once_in_value_cast) {
@@ -1223,7 +1223,7 @@ TEST(UnitsMathTest, named_number_whole_quantity_and_specs) {
     // A number function of a dimensionless quantity: a number, named or by spec.
     using ratio_t = id<"[1..100] 1/64 [1] round_half_away">;
     EXPECT_EQ((math::log10<id<"[0..2] 1/8 round_half_away">>(ratio_t{10, one})), 1);
-    static_assert(insidable<decltype(math::log10<per<8>>(ratio_t{10, one}))>);
+    static_assert(num_like<decltype(math::log10<per<8>>(ratio_t{10, one}))>);
     // sin of degrees on a notch you name: exact at 30°.
     EXPECT_EQ((math::sin<per<2>>(id<"[0..90] [deg]">{30, si::degree})), 0.5_q);
 }
@@ -1231,11 +1231,11 @@ TEST(UnitsMathTest, named_number_whole_quantity_and_specs) {
 } // namespace units_math_tests
 
 // math/constants.hpp and units/constants.hpp: mathematical constants (math::) and physical constants as
-// quantities (ins::constants::), exact where the SI defines them.
+// quantities (q::constants::), exact where the SI defines them.
 namespace constants_tests {
-using namespace ins;
+using namespace q;
 
-namespace pc = ins::constants;
+namespace pc = q::constants;
 
 TEST(ConstantsTest, physical_constants_have_their_kind_and_value) {
     static_assert(pc::speed_of_light_in_vacuum.kind == isq::speed);
@@ -1292,7 +1292,7 @@ TEST(ConstantsTest, derived_constants_are_exact_products) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
+using namespace q;
 
 // A conversion keeps the number's policy; pow<3>, q-- and a prefix without
 // a symbol.
@@ -1306,7 +1306,7 @@ TEST(UnitsArmTest, conversion_policy_pow_decrement_and_unnamed_prefix) {
     const auto old = r--;
     EXPECT_EQ(to_string(r), "4 m");
     EXPECT_EQ(to_string(old), "5 m");
-    EXPECT_EQ(unit_symbol(ins::detail::unit_prefixed(si::metre.value, 4)), "?m"); // (no unit type: it has no text)
+    EXPECT_EQ(unit_symbol(q::detail::unit_prefixed(si::metre.value, 4)), "?m"); // (no unit type: it has no text)
 }
 
 // A quantity cursor in another unit is a cursor there: the rescale keeps
@@ -1315,7 +1315,7 @@ TEST(UnitsArmTest, a_quantity_cursor_converts_to_a_cursor) {
     cursor<id<"[0..10] [m]">, 1> c;
     ++c;
     const auto mm = c.in(si::milli(si::metre));
-    static_assert(has_flag(policy_of<std::remove_cvref_t<decltype(mm)>::rep>, ins::detail::cursor_marker));
+    static_assert(has_flag(policy_of<std::remove_cvref_t<decltype(mm)>::rep>, q::detail::cursor_marker));
     EXPECT_EQ(to_string(*mm), "1000 mm");
 }
 
@@ -1326,7 +1326,7 @@ constexpr bool converts_to_km = requires(const Q& q) { q.template in<km>(); };
 // point + quantity, where the quantity has no exact km (its fractions would
 // pass 1024 bits there): the sum in the common unit, metres.
 TEST(UnitsArmTest, point_plus_a_quantity_without_the_point_unit) {
-    using V = id<key{grid{{0, 1}, max_denominator{ins::grid_number{ins::detail::big_int{1} << 510}}}}>;
+    using V = id<key{grid{{0, 1}, max_denominator{q::grid_number{q::detail::big_int{1} << 510}}}}>;
     const id<quantity_key<si::metre, V>> q{rational{1, 3}, si::metre};
     static_assert(!converts_to_km<std::remove_cvref_t<decltype(q)>>);
     const auto p = point<km>(id<"[0..1/1000] 1/1000">{rational{1, 1000}}); // 1 m
@@ -1337,7 +1337,7 @@ TEST(UnitsArmTest, point_plus_a_quantity_without_the_point_unit) {
 // Q{v, u} with a plain number in another unit of the quantity: stored once,
 // onto Q's grid in u, by every rule of a store; then converted exactly.
 namespace number_in_another_unit_tests {
-using namespace ins;
+using namespace q;
 
 using minutes    = id<"[0..600] [min]">;
 using hundredths = id<"[0..600] 1/100 [min] round_half_even">;
@@ -1383,12 +1383,12 @@ TEST(NumberInAnotherUnitTest, run_time_numbers_take_a_channel) {
 // exact engine would: every value of the input grids, against
 // pi_trig_exact and pi_cast_exact, under directed and nearest modes.
 namespace pi_tier_tests {
-using namespace ins;
-namespace ud = ins::detail;
+using namespace q;
+namespace ud = q::detail;
 
 template <class Q, class Out>
 void trig_sweep() {
-#ifndef INSIDE_MATH_NO_FP
+#ifndef LIBQ_MATH_NO_FP
     static_assert(ud::pi_trig_fp<Out, false, Q::reference, typename Q::rep>, "the double tier applies");
 #endif
     for (const auto v : values<typename Q::rep>) {
@@ -1440,7 +1440,7 @@ bool degrees_ok(const Out& got, long double radians) {
            n / 2 + 1e-12L * (1 + std::fabs(want));
 }
 TEST(PiTierTest, arcs_into_degrees_round_once) {
-    namespace entry = ins::math::detail::entry;
+    namespace entry = q::math::detail::entry;
     using len       = id<"[-8..8] 1/4 [m]">;
     using deg       = id<"[-180..180] 1/1000 [deg] round_half_away">;
     int bad         = 0;
@@ -1509,7 +1509,7 @@ TEST(PiTierTest, tan_of_degrees_rounds_once) {
 
 // std::cw<v> is the point v for quantities and points too: v * unit, q * std::cw<2>, Q{std::cw<v>, u}.
 namespace constant_wrapper_tests {
-using namespace ins;
+using namespace q;
 
 template <int N>
 constexpr auto metres() { return std::cw<N> * si::metre; }

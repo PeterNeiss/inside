@@ -1,12 +1,12 @@
-// EXPECT: expected a symbol one unit in ins::units has
+// EXPECT: expected a symbol one unit in q::units has
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Two visible units with one symbol (and different content) leave the symbol unread.
-#include <inside/units.hpp>
-namespace ins::units {
-inline constexpr auto xa = ins::base_unit<"xu", "dim_a">;
-inline constexpr auto xb = ins::base_unit<"xu", "dim_b">;
-} // namespace ins::units
+#include <q/units.hpp>
+namespace q::units {
+inline constexpr auto xa = q::base_unit<"xu", "dim_a">;
+inline constexpr auto xb = q::base_unit<"xu", "dim_b">;
+} // namespace q::units
 int main() {
-    ins::id<"[0..9] [xu]"> x;
+    q::id<"[0..9] [xu]"> x;
     (void)x;
 }

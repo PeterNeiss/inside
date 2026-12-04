@@ -1,6 +1,6 @@
 # Conversions and text
 
-How values cross the boundary of an inside: native numbers in and out,
+How values cross the boundary of a num: native numbers in and out,
 casts, comparisons, and text.
 
 ```cpp
@@ -11,10 +11,10 @@ std::cout << b;                            // text: 42
 auto p = parse<id<"[0..1000]">>("42");     // text in: a std::expected
 ```
 
-## Into an inside
+## Into a num
 
-An inside is built from an integer, a `double`, a `float` or another
-inside (a constant such as `0.1_q` is one). The store follows the type's [policy](policies.md): a value
+A num is built from an integer, a `double`, a `float` or another
+num (a constant such as `0.1_q` is one). The store follows the type's [policy](policies.md): a value
 out of range or between notches is an error unless the policy clamps, wraps
 or rounds.
 
@@ -35,14 +35,14 @@ conversion_rounds<bounded>(3.5);      // true: not on notch 1
 conversion_loses<bounded>(150);       // true: either of the two
 ```
 
-## Out of an inside
+## Out of a num
 
 | Write | Gives |
 |---|---|
 | `x.to<T>()` | a `T` where it cannot fail (every value of the grid is an integer that fits `T`); else a `std::expected<T, error>`: `overflow` when it does not fit (a negative value into an unsigned type too), `rounding_error` for a fraction |
 | `x.to<int, round_floor>()` | the same, rounding a fraction by the given mode: a plain `int` when the grid fits |
 | `x.to<double>()` | a `double`, rounded once from the exact value (there is no `double(x)`) |
-| `x.numerator()`, `x.denominator()` | the exact value in lowest terms, as insides on the integers: `3` and `16` for 0.1875 (`.to<int>()` reads them) |
+| `x.numerator()`, `x.denominator()` | the exact value in lowest terms, as nums on the integers: `3` and `16` for 0.1875 (`.to<int>()` reads them) |
 | `x.step()` | the count of notches above Lower, a `step_t<T>`; `T::from_step(i)` goes back |
 
 The type of `to<T>()` says whether it can fail: where `T` holds the whole
@@ -59,7 +59,7 @@ is 2. A `float` or `double` result is rounded once from the exact value.
 
 ## Indices
 
-One conversion is implicit: an index, an inside whose every value is a
+One conversion is implicit: an index, a num whose every value is a
 non-negative integer, converts to the builtin integers. A container takes it
 as it is:
 
@@ -79,7 +79,7 @@ a[r] = 1;       // also std::vector, std::span, std::mdspan, a builtin array
   past the last index.
 - No builtin operator takes an index except the subscript and the pointer
   arithmetic behind it: `n + x`, `n += x`, `x << 2`, `x & 1` and `if (x)` do
-  not compile, so the arithmetic stays on insides.
+  not compile, so the arithmetic stays on nums.
 - The index type is the proof of the bounds, so give a container the extent
   its index reaches. A result is an index where its grid is: `a[r + 1_q]`
   compiles, and reaches 480. Store it into the index type first where that
@@ -89,7 +89,7 @@ a[r] = 1;       // also std::vector, std::span, std::mdspan, a builtin array
 
 ## Comparing
 
-An inside compares with other insides, integers and rationals, exactly, and
+A num compares with other nums, integers and rationals, exactly, and
 without narrowing either side:
 
 ```cpp
@@ -100,13 +100,13 @@ a + c == 100;     // true
 // a < 50.5;      // does not compile: no comparison with a double
 ```
 
-An inside does not compare with a `double`, because 0.1 is not 1/10 in
-binary: an inside holding 1/10 would compare unequal to 0.1. Compare with
+A num does not compare with a `double`, because 0.1 is not 1/10 in
+binary: a num holding 1/10 would compare unequal to 0.1. Compare with
 `0.1_q`.
 
 ## Printing
 
-With `<inside/inside/io.hpp>`, `to_string(x)`, `std::cout << x` and
+With `<q/id/io.hpp>`, `to_string(x)`, `std::cout << x` and
 `std::format("{}", x)` print the **exact** value:
 
 | Grid | Prints |
@@ -144,7 +144,7 @@ It reads every form `to_string` prints: `-1'000`, `1.25`, `1.5e2`, `0xff`,
 ## Quantities
 
 A quantity converts like its number, with the unit spelled out: `q.in(u)`
-changes the unit exactly, `q.numerical_value_in(u)` gives the inside in unit
+changes the unit exactly, `q.numerical_value_in(u)` gives the num in unit
 `u`, and text
 prints the number and the unit (`5 km`). See [Units](units.md#conversions).
 

@@ -6,15 +6,15 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
-using checked_100 = inside<{0, 100}, checked>;
-using clamp_100   = inside<{0, 100}, clamp>;
-using wrap_360    = inside<{0, 359}, wrap>;
-using digit       = inside<{0, 9}>;
+using checked_100 = num<{0, 100}, checked>;
+using clamp_100   = num<{0, 100}, clamp>;
+using wrap_360    = num<{0, 359}, wrap>;
+using digit       = num<{0, 9}>;
 
 int main(int argc, char**)
 {

@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //---------------------------------------------------------------------------
-// inside.certify — the library's own certified math pairs (certify/
+// libq.certify — the library's own certified math pairs (certify/
 // certify.hpp has the tool). Every input of each pair is computed as a
 // run-time call and on the integer path alone; a pair is certified when the
 // two agree everywhere and no result is a guess. docs/certified.md is this
 // program's table, and the test checks every hash against it:
 //
-//   ./inside.certify --estimate                the pairs and the time they take
-//   ./inside.certify                           certify them (seconds, optimized)
-//   ./inside.certify --check docs/certified.md and match the committed hashes
-//   ./inside.certify --markdown docs/certified.md   regenerate the page
+//   ./libq.certify --estimate                the pairs and the time they take
+//   ./libq.certify                           certify them (seconds, optimized)
+//   ./libq.certify --check docs/certified.md and match the committed hashes
+//   ./libq.certify --markdown docs/certified.md   regenerate the page
 //
 // An optimized build runs every pair, a debug build the pairs up to 4096
 // inputs.
 //---------------------------------------------------------------------------
 #include "certify/certify.hpp"
 
-using namespace ins;
-namespace am = ins::math;
+using namespace q;
+namespace am = q::math;
 
 namespace {
 // Inputs.

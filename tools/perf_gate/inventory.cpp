@@ -5,19 +5,19 @@
 // perfmap.py checks that each line maps to a family it generates kernels for.
 //
 // Build: g++-16 -std=c++26 -freflection -I include inventory.cpp
-#include <inside/inside.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/math.hpp>
-#include <inside/math/integer.hpp>
-#include <inside/units.hpp>
-#include <inside/units/geoalg.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
-#include <inside/units/mdspan.hpp>
-#include <inside/units/random.hpp>
+#include <q/id.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/id/random.hpp>
+#include <q/math.hpp>
+#include <q/math/integer.hpp>
+#include <q/units.hpp>
+#include <q/units/geoalg.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
+#include <q/units/mdspan.hpp>
+#include <q/units/random.hpp>
 
 #include <algorithm>
 #include <cstdio>
@@ -26,16 +26,16 @@
 #include <vector>
 
 namespace {
-namespace bi             = ins;
-namespace units          = ins;
-using num                = ins::id<ins::key{ins::grid{{0, 100}, bi::per<16>}}>;
-using qty                = ins::id<"[0..100] [m]">;
-using pt                 = ins::id<"[0..400] [K] @absolute_zero">;
-using cur                = bi::cursor<ins::id<"[0..10]">>;
-using rng                = bi::inside_range<ins::id<"[0..10]">>;
-inline constexpr auto e1 = ins::basis_vector<"e1", ins::geometric<+1>>;
-inline constexpr auto e2 = ins::basis_vector<"e2", ins::geometric<+1>>;
-using mv                 = ins::multivector<ins::id<"[0..10]">, ins::id<"[0..10] [e1*e2]">>;
+namespace bi             = q;
+namespace units          = q;
+using num                = q::id<q::key{q::grid{{0, 100}, bi::per<16>}}>;
+using qty                = q::id<"[0..100] [m]">;
+using pt                 = q::id<"[0..400] [K] @absolute_zero">;
+using cur                = bi::cursor<q::id<"[0..10]">>;
+using rng                = bi::num_range<q::id<"[0..10]">>;
+inline constexpr auto e1 = q::basis_vector<"e1", q::geometric<+1>>;
+inline constexpr auto e2 = q::basis_vector<"e2", q::geometric<+1>>;
+using mv                 = q::multivector<q::id<"[0..10]">, q::id<"[0..10] [e1*e2]">>;
 
 template <std::meta::info Scope, bool Members>
 void print(const char* scope) {
@@ -65,11 +65,11 @@ void print(const char* scope) {
 } // namespace
 
 int main() {
-    print<^^ins, false>("inside");
-    print<^^ins::math, false>("math");
-    print<^^ins, false>("units");
-    print<^^ins::formats, false>("formats");
-    print<^^num, true>("inside::member");
+    print<^^q, false>("num");
+    print<^^q::math, false>("math");
+    print<^^q, false>("units");
+    print<^^q::formats, false>("formats");
+    print<^^num, true>("num::member");
     print<^^qty, true>("quantity::member");
     print<^^pt, true>("point::member");
     print<^^cur, true>("cursor::member");

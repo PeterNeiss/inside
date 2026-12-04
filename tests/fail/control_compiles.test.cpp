@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Control case: valid code that MUST compile through the same harness — a
 // broken harness (misconfigured compiler, always-failing builds) fails here.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
-    ins::id<"[0..100]"> percent{50};
+    q::id<"[0..100]"> percent{50};
     auto                  sum = percent + 1_q;
     (void)sum;
 }

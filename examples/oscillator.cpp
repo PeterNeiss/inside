@@ -5,17 +5,17 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto slot = unit<"slot", "1/32768"_q * pi * si::radian>; // 65536 slots are a full turn
-} // namespace ins::units
+} // namespace q::units
 
 int main()
 {

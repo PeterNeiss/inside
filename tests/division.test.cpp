@@ -2,20 +2,20 @@
 // Division and modulo: the rounding mode on every path (integer,
 // Q-format, exact), round_quotient, and division by points.
 
-#include <inside/inside.hpp>
-#include <inside/inside/casts.hpp>
-#include <inside/inside/detail/rational.hpp>
-#include <inside/inside/formats.hpp>
-#include <inside/inside/grid.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/predicates.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/id/casts.hpp>
+#include <q/id/detail/rational.hpp>
+#include <q/id/formats.hpp>
+#include <q/id/grid.hpp>
+#include <q/id/io.hpp>
+#include <q/id/predicates.hpp>
+#include <q/math.hpp>
 
 #include <gtest/gtest.h>
 
 #include "support.hpp"
 
-using ins::test::exact;
+using q::test::exact;
 
 #include <cfloat>
 #include <cmath>
@@ -34,9 +34,9 @@ using ins::test::exact;
 // (a `round_half_away` grid divided like C++ `/`). These pin the behaviour: each mode rounds the quotient accordingly,
 // the remainder stays consistent (`(a/b)*b + a%b == a`), and the result lands inside its grid.
 namespace div_round_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
 // Reference: round the exact quotient a/b per each mode (integer math).
@@ -267,12 +267,12 @@ TEST(DivRoundTest, modulo_and_divmod_without_a_rounding_mode_truncate) {
 // agree for every rounding mode, on grids whose value index m is positive,
 // zero and negative, on unanchored grids, and near the 64-bit limits.
 namespace round_split_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 namespace {
-template <insidable L, typename P>
+template <num_like L, typename P>
 std::uint64_t reference_round_quotient(std::uint64_t num, std::uint64_t den) {
     constexpr auto zq = (!notched<L>) ? std::expected<rational, error>{rational{0}} : try_div(lower64<L>, notch64<L>);
     constexpr bool vidx         = zq.has_value() && abs_den(zq->Den) == 1 &&
@@ -356,14 +356,14 @@ TEST(RoundSplitTest, unanchored_lower_below_zero) { check_modes<grid{{-7.25_r, 3
 // gcd of their value units, and the remainder a − round(a/b)·b lies on g·ℤ,
 // exactly, under every rounding mode; q·b + r == a.
 namespace lattice_modulo_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 namespace {
 template <class A, class B>
 void check_all() {
-    for (const A a : inside_range<A>{})
-        for (const B b : inside_range<B>{}) {
+    for (const A a : num_range<A>{})
+        for (const B b : num_range<B>{}) {
             if (b == 0)
                 continue;
             const exact ea{a}, eb{b};
@@ -412,9 +412,9 @@ TEST(LatticeModuloTest, remainders_are_exact) {
 
 // Pinned defects: each case failed before its fix.
 namespace pinned_tests {
-using namespace ins;
-using namespace ins::formats;
-using namespace ins::detail;
+using namespace q;
+using namespace q::formats;
+using namespace q::detail;
 
 template <class L, class R>
 concept can_mod = requires(L l, R r) { l % r; };
@@ -667,8 +667,8 @@ TEST(DivisionTest, int32_native_div_mod_matches_wide_reference) {
 // Arms no other test reaches, found by the reachability audit (gcov and an
 // `if constexpr` probe over the suite).
 namespace reached_arms_tests {
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 using detail::rational;
 
 // % and divmod on a lattice past int64 units (2^64 quarters) compute in wide

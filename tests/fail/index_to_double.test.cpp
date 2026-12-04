@@ -1,10 +1,10 @@
 // EXPECT: an index converts to the builtin integers that hold its whole grid
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // An index converts to builtin integers only: not to a floating type.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 int main() {
-    using namespace ins;
+    using namespace q;
     id<"[0..7]"> i{};
     double         d = i;
     (void)d;

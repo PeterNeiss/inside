@@ -5,13 +5,13 @@
 #include <format>
 #include <iostream>
 
-#include <inside/math.hpp>
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/math.hpp>
+#include <q/math.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units/io.hpp>
+#include <q/units/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 using length_number = id<"[1e-41..1e27] 1e-41 round_half_away">; // positive: log10 needs it
 using metres        = id<"[1e-41..1e27] 1e-41 [m] round_half_away">;

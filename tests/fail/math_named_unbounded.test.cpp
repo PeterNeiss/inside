@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // pow over a base grid that reaches 0 has no bounded range: a checked named
 // output can be neither proven nor checked, so it names clamp or wrap.
-#include <inside/math.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main() {
     const id<"[0..4] 1/4"> b{2};

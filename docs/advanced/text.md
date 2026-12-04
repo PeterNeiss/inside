@@ -2,8 +2,8 @@
 
 Every printed form, the format specs and how they round, and the grammar
 `parse` reads. [Conversions and text](../guide/conversions.md) has the
-everyday view. Text needs `<inside/inside/io.hpp>` (and
-`<inside/units/io.hpp>` for quantities, which brings the units machinery;
+everyday view. Text needs `<q/id/io.hpp>` (and
+`<q/units/io.hpp>` for quantities, which brings the units machinery;
 include `units.hpp` to read and print the catalog's units).
 
 ## Printed forms
@@ -34,7 +34,7 @@ A non-empty spec formats the value:
 |---|---|
 | an integer grid whose values fit `int64` | the integer specs: `{:>4}`, `{:#x}`, `{:b}` |
 | an integer grid past `int64` (`uint64`, a grid past 64 bits) | `d`, `b`, `B`, `o`, `x`, `X` with fill, align, sign, `#` (the base prefix), `0` and width, of any size; and `f`, `e`, `g` |
-| every other inside | `f`, `e`, `g` with fill, align, sign, `#`, `0`, width and precision |
+| every other num | `f`, `e`, `g` with fill, align, sign, `#`, `0`, width and precision |
 
 The digits are **rounded once from the exact value by the type's own
 rounding mode**, the digits a store at that precision would give. A type
@@ -120,7 +120,7 @@ parse<minutes>("90", si::second); // a unit named in code
 | `parse<Q, F>(number, u)` | a bare number in the unit `u`, named in code; a `u` that does not convert exactly does not compile |
 | `is >> e`, `e` a `std::expected<Q, error>` | a number token and a unit token; `e` holds the value or the error, and the stream stays good on a parse error (only running out of input sets failbit). There is no `>>` into a plain quantity. |
 
-**Which units.** Any unit in `ins::units` where `parse` is called that converts
+**Which units.** Any unit in `q::units` where `parse` is called that converts
 **exactly** to Q's: the factor between them is a rational (km→m ×1000,
 h→min ×60, ‰→% ×1/10, ℉→℃ ×5/9 and a shift), so the value in Q's unit is
 computed with no rounding, and Q's number type then stores it (by its
@@ -128,7 +128,7 @@ policy and the flags `F`; `parse_exact` only where it is on the grid). A
 factor of π (° into rad) is not exact. A symbol reads as in a type's text
 ([which unit a symbol names](../guide/id.md#which-unit-a-symbol-names)): the
 catalog's tables first (its constants too, `c_0`, `g_0`), then every unit
-tag of your own declared before the call in `ins::units` or a namespace in it
+tag of your own declared before the call in `q::units` or a namespace in it
 (unnamed ones too), found by reflection. Each call site gets the
 set it sees as a template argument, so two translation units that see
 different units get different specializations.

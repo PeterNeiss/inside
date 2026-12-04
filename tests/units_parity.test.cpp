@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Parity between inside and quantity: every public function of ins
+// Parity between num and quantity: every public function of q
 // declared outside the units headers (the number's; quantities share the
-// namespace), and every public member function of an inside, either has a
+// namespace), and every public member function of a num, either has a
 // quantity form (checked below with a requires-expression) or is listed with
-// the reason it has none. Reflection lists the functions, so a new inside
+// the reason it has none. Reflection lists the functions, so a new num
 // function without either fails this test.
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/inside/mdspan.hpp>
-#include <inside/inside/random.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/units/mdspan.hpp>
-#include <inside/units/random.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/id/mdspan.hpp>
+#include <q/id/random.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/units/mdspan.hpp>
+#include <q/units/random.hpp>
 
 #include "support.hpp"
 
@@ -28,7 +28,7 @@
 #include <unordered_set>
 #include <vector>
 
-using namespace ins;
+using namespace q;
 
 namespace {
 using num     = id<"[0..100]">;
@@ -74,7 +74,7 @@ struct exception {
     std::string_view Name;
     std::string_view Reason;
 };
-constexpr std::array inside_only{
+constexpr std::array num_only{
     // Grids and intervals, not values.
     exception{"hull", "grid algebra"},
     exception{"includes", "grid algebra"},
@@ -86,13 +86,13 @@ constexpr std::array inside_only{
     exception{"set_error_handler", "shared vocabulary"},
     exception{"has_flag", "shared vocabulary"},
     exception{"make_policy", "shared vocabulary"},
-    // The raw and the grid of an inside; a quantity's is its number's.
-    exception{"to_string_debug", "an inside's raw and grid"},
+    // The raw and the grid of a num; a quantity's is its number's.
+    exception{"to_string_debug", "a num's raw and grid"},
     // Index tuples of an mdspan's extents: no values.
     exception{"indices", "index tuples, no values"},
 };
 
-// Member functions of an inside without a quantity counterpart: properties of
+// Member functions of a num without a quantity counterpart: properties of
 // the number in one unit (5 km and 5000 m have other raws, numerators and
 // notch indices). A quantity's number is numerical_value_in(u), and these are
 // its members.
@@ -115,7 +115,7 @@ constexpr bool listed(const std::array<std::string_view, N>& names, std::string_
     return std::ranges::find(names, n) != names.end();
 }
 constexpr bool excepted(std::string_view n) {
-    return std::ranges::any_of(inside_only, [n](const exception& e) { return e.Name == n; });
+    return std::ranges::any_of(num_only, [n](const exception& e) { return e.Name == n; });
 }
 
 // Declared in a units header: a quantity's function, not the number's.
@@ -142,17 +142,17 @@ std::vector<std::string> function_names() {
 }
 } // namespace
 
-TEST(UnitsParityTest, every_inside_function_has_a_quantity_form_or_a_reason) {
-    for (const auto& n : function_names<^^ins, false>())
+TEST(UnitsParityTest, every_num_function_has_a_quantity_form_or_a_reason) {
+    for (const auto& n : function_names<^^q, false>())
         EXPECT_TRUE(listed(with_quantity_form, n) || excepted(n))
-            << "ins::" << n << " has no quantity form: add one (and list it here) or list why not";
+            << "q::" << n << " has no quantity form: add one (and list it here) or list why not";
 }
 
-TEST(UnitsParityTest, every_inside_member_has_a_quantity_member_or_a_reason) {
+TEST(UnitsParityTest, every_num_member_has_a_quantity_member_or_a_reason) {
     const auto quantity_members = function_names<^^metres, true>();
     for (const auto& n : function_names<^^num, true>())
         EXPECT_TRUE(std::ranges::find(quantity_members, n) != quantity_members.end() || listed(member_only, n))
-            << "inside::" << n << " has no quantity member: add one or list why not";
+            << "num::" << n << " has no quantity member: add one or list why not";
 }
 
 // Each listed quantity form compiles.
@@ -222,12 +222,12 @@ TEST(UnitsParityTest, the_quantity_forms_compile) {
     static_assert(requires(vec v) { transform_into(v, v, [](metres x) { return x; }); });
 }
 
-// The new forms do what the inside forms do.
+// The new forms do what the num forms do.
 TEST(UnitsParityTest, the_new_forms_work) {
     metres m{40, si::metre};
     km     k{1, si::kilo(si::metre)};
 
-    // Unary + on a quantity and on an inside: the value itself.
+    // Unary + on a quantity and on a num: the value itself.
     static_assert(std::same_as<decltype(+m), metres>);
     EXPECT_TRUE(+m == m);
     EXPECT_TRUE(+num{7} == num{7});
@@ -290,7 +290,7 @@ TEST(UnitsParityTest, per_call_arithmetic) {
     EXPECT_EQ(ec, error::division_by_zero);
     (void)z;
 
-    static_assert(!add_with<metres, km, decltype(ins::detail::on_clamp([](auto&, auto) {}))>);
+    static_assert(!add_with<metres, km, decltype(q::detail::on_clamp([](auto&, auto) {}))>);
 }
 
 // cursor<Q, Step>, values<Q> and end(t) on a quantity: the number's grid,
@@ -312,7 +312,7 @@ TEST(UnitsParityTest, cursors_and_values_over_quantities) {
     EXPECT_TRUE(values<s_t>.back() == 2_q * si::second);
     EXPECT_EQ(std::ranges::find(values<s_t>, s_t{rational{3, 4}, si::second}) - values<s_t>.begin(), 3);
 
-    // A quantity's ++ steps one notch of its number, as an inside's does.
+    // A quantity's ++ steps one notch of its number, as a num's does.
     id<"[0..2] 1/4 [s] round_half_away|clamp"> q{
         0, si::second}; // (++ names its range handling)
     ++q;

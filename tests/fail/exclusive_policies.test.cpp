@@ -1,10 +1,10 @@
 // EXPECT: clamp and wrap are mutually exclusive
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Contradictory out-of-range policies on one inside are rejected in the class
+// Contradictory out-of-range policies on one num are rejected in the class
 // body's mutual-exclusion static_asserts.
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
 int main() {
-    ins::id<ins::key{ins::grid{0, 100}, ins::clamp | ins::wrap}> contradictory{};
+    q::id<q::key{q::grid{0, 100}, q::clamp | q::wrap}> contradictory{};
     (void)contradictory;
 }

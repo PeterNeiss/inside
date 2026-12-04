@@ -3,3 +3,7 @@
 d60a2618d3e1a9640cbe4a5242edf8c8666f72cd
 # Mechanical rename beman::inside -> ins, <beman/inside/...> -> <inside/...> (PR #63)
 75b014ff6fa64f1c4d888b62583d9f27f621e716
+# Mechanical rename ins -> q, <inside/...> -> <q/...>, INSIDE_ -> LIBQ_, inside -> libq (namespace, paths, macros, CMake)
+3b86081c0b2f35b7cdb525e7d39211ff83073934
+# Mechanical rename of the identifiers built on "inside" -> "num" (insidable -> num_like, inside_range -> num_range, ...)
+a65559813130adb86157e2b0612509b3e5a1ae23

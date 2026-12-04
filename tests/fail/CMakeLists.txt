@@ -12,10 +12,10 @@
 # diagnostic and fails the test.
 # control_compiles.test.cpp is the harness control: valid code that must build.
 #---------------------------------------------------------------------------
-file(GLOB INSIDE_FAIL_SOURCES CONFIGURE_DEPENDS *.test.cpp)
+file(GLOB LIBQ_FAIL_SOURCES CONFIGURE_DEPENDS *.test.cpp)
 
 # The compile line every case shares: C++26, the library's include directory,
-# compile options and definitions (-freflection, INSIDE_MATH_NO_FP, …),
+# compile options and definitions (-freflection, LIBQ_MATH_NO_FP, …),
 # and the build's own flags.
 string(TOUPPER "${CMAKE_BUILD_TYPE}" fail_build_type)
 separate_arguments(
@@ -28,8 +28,8 @@ if(CMAKE_CXX_EXTENSIONS)
 else()
     set(fail_std ${CMAKE_CXX26_STANDARD_COMPILE_OPTION})
 endif()
-get_target_property(fail_options inside INTERFACE_COMPILE_OPTIONS)
-get_target_property(fail_definitions inside INTERFACE_COMPILE_DEFINITIONS)
+get_target_property(fail_options libq INTERFACE_COMPILE_OPTIONS)
+get_target_property(fail_definitions libq INTERFACE_COMPILE_DEFINITIONS)
 if(NOT fail_options)
     set(fail_options "")
 endif()
@@ -48,7 +48,7 @@ set(fail_compile
     -fsyntax-only
 )
 
-foreach(src ${INSIDE_FAIL_SOURCES})
+foreach(src ${LIBQ_FAIL_SOURCES})
     get_filename_component(case_name ${src} NAME_WE)
     if(case_name STREQUAL "control_compiles")
         continue()
@@ -78,7 +78,7 @@ foreach(src ${INSIDE_FAIL_SOURCES})
         separate_arguments(extra_flags)
     endif()
 
-    set(fail_target inside.tests.fail.${case_name})
+    set(fail_target libq.tests.fail.${case_name})
     add_test(NAME ${fail_target} COMMAND ${fail_compile} ${extra_flags} ${src})
     set_tests_properties(
         ${fail_target}
@@ -89,11 +89,11 @@ foreach(src ${INSIDE_FAIL_SOURCES})
 endforeach()
 
 add_test(
-    NAME inside.tests.fail.control_compiles
+    NAME libq.tests.fail.control_compiles
     COMMAND
         ${fail_compile} ${CMAKE_CURRENT_SOURCE_DIR}/control_compiles.test.cpp
 )
 set_tests_properties(
-    inside.tests.fail.control_compiles
+    libq.tests.fail.control_compiles
     PROPERTIES LABELS "compile-fail"
 )

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// The text of an id (inside/detail/id_text.hpp): every spelling read into its grid and policy,
+// The text of an id (id/detail/id_text.hpp): every spelling read into its grid and policy,
 // the canonical text written back, and where a wrong text stops.
 
-#include <inside/inside.hpp>
-#include <inside/inside/detail/id_text.hpp>
+#include <q/id.hpp>
+#include <q/id/detail/id_text.hpp>
 
 #include <gtest/gtest.h>
 
@@ -12,7 +12,7 @@
 #include <type_traits>
 
 namespace id_tests {
-using namespace ins;
+using namespace q;
 using detail::parse_id_text;
 
 // The canonical text of a grid and a policy.
@@ -53,7 +53,7 @@ consteval bool round_trips(const grid& g, policy_flag p = 0) {
 
 constexpr grid_number two_70 = 1180591620717411303424_g;
 
-TEST(IdTextTest, intervals_spell_the_grids_inside_spells) {
+TEST(IdTextTest, intervals_spell_the_grids_id_spells) {
     static_assert(spells("[0..9]", grid{0, 9}));
     static_assert(spells("[0..10)", grid{0, 9}));
     static_assert(spells("(0..10)", grid{1, 9}));
@@ -163,7 +163,7 @@ TEST(IdTextTest, the_canonical_text_reads_back) {
     static_assert(round_trips(grid{0, 18446744073709551615ull}));
     static_assert(round_trips(grid{0, grid_number{detail::grid_int{1} << 20000}}));
     static_assert(round_trips(grid{{0, 1}, grid_number{1} / grid_number{detail::grid_int{3} << 150}}));
-    // Grids no inside holds read back too: a type names them (an operator's constraint tests the grid).
+    // Grids no num holds read back too: a type names them (an operator's constraint tests the grid).
     static_assert(round_trips(grid{{0, 1}, grid_number{0}}));            // continuous, unbounded
     static_assert(round_trips(grid{{0, 10}, 3}));                        // a notch that does not divide
     static_assert(round_trips(grid{{1, 1}, max_denominator{10}}));       // a point with a bound
@@ -243,7 +243,7 @@ TEST(IdTypeTest, results_read_as_ids) {
     EXPECT_EQ(digit{3} + digit{4}, 7);
 }
 
-// A key holds the characters written, so a type prints as it reads: ins::id<ins::key{"[0..9]"}>.
+// A key holds the characters written, so a type prints as it reads: q::id<q::key{"[0..9]"}>.
 TEST(IdTypeTest, a_key_holds_its_text) {
     static_assert(key{"[0..10)"}.text() == "[0..9]");
     static_assert(key{"[0..10) 1/4 clamp"}.text() == "[0..10) 1/4 clamp");

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Helpers shared by the test files.
-#ifndef INSIDE_TESTS_SUPPORT_HPP
-#define INSIDE_TESTS_SUPPORT_HPP
+#ifndef LIBQ_TESTS_SUPPORT_HPP
+#define LIBQ_TESTS_SUPPORT_HPP
 
 #include <gtest/gtest.h>
 
@@ -10,7 +10,7 @@
 
 #include "exact.hpp"
 
-namespace ins::test {
+namespace q::test {
 // v, hidden from the optimizer: what follows computes at run time.
 template <class T>
 T at_run_time(T v) {
@@ -95,14 +95,14 @@ template <class A, class B>
 constexpr auto rdivmod(const A& a, const B& b) {
     return divmod(a, b, make_policy<modes_of<A, B>>());
 }
-} // namespace ins::test
+} // namespace q::test
 
 // An exhaustive sweep runs in optimized builds; an unoptimized one skips it
 // (the release cells of every CI run cover it).
 #ifdef __OPTIMIZE__
-    #define INSIDE_RELEASE_ONLY() static_cast<void>(0)
+    #define LIBQ_RELEASE_ONLY() static_cast<void>(0)
 #else
-    #define INSIDE_RELEASE_ONLY() GTEST_SKIP() << "an exhaustive sweep: runs in optimized builds"
+    #define LIBQ_RELEASE_ONLY() GTEST_SKIP() << "an exhaustive sweep: runs in optimized builds"
 #endif
 
-#endif // INSIDE_TESTS_SUPPORT_HPP
+#endif // LIBQ_TESTS_SUPPORT_HPP

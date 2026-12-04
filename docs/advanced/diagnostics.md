@@ -1,22 +1,22 @@
 # Reading compiler errors
 
-An inside is `id<key K>`, its grid and policy as text (`id<key{G, P}>` names
+A num is `id<key K>`, its grid and policy as text (`id<key{G, P}>` names
 the same type), and so is a quantity, its unit and kind in the text too. Compilers
 print template arguments structurally, so an error shows the *whole* type.
 This page decodes the types, lists the named messages the library gives
 instead of bare "could not convert" errors, and shows how to probe an
 operation without an error at all.
 
-## Decoding an inside
+## Decoding a num
 
-An inside prints as the text that spells it ([spelling a type as
+A num prints as the text that spells it ([spelling a type as
 text](../guide/id.md)). The point `3_q`, the sum of two digits, and a
 heading:
 
 ```text
-ins::id<ins::key{"[3]"}>
-ins::id<ins::key{"[2..18]"}>
-ins::id<ins::key{"[0..359] wrap"}>
+q::id<q::key{"[3]"}>
+q::id<q::key{"[2..18]"}>
+q::id<q::key{"[0..359] wrap"}>
 ```
 
 The text is canonical: one per grid and policy, however the type was written,
@@ -43,10 +43,10 @@ after `@`
 ([quantities](../guide/id.md#quantities)):
 
 ```text
-ins::id<ins::key{"[0..100] [km/h]"}>
-ins::id<ins::key{"[0..100] [m]{height}"}>
-ins::id<ins::key{"[1..81] [m*s]{any duration*length}"}>
-ins::id<ins::key{"[-40..125] [deg_C] @ice_point"}>
+q::id<q::key{"[0..100] [km/h]"}>
+q::id<q::key{"[0..100] [m]{height}"}>
+q::id<q::key{"[1..81] [m*s]{any duration*length}"}>
+q::id<q::key{"[-40..125] [deg_C] @ice_point"}>
 ```
 
 | Text | Means |
@@ -94,10 +94,10 @@ Declare it as a named definition, as the catalog does, and it prints by name
 ([units of your own](../guide/units.md#units-of-your-own)):
 
 ```cpp
-namespace ins::units
+namespace q::units
 {
   inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
-  inline constexpr auto     fathom = defined_by<fathom_def>;   // unit_atom{(& ins::units::fathom_def), 0, 1}
+  inline constexpr auto     fathom = defined_by<fathom_def>;   // unit_atom{(& q::units::fathom_def), 0, 1}
 }
 ```
 
@@ -109,9 +109,9 @@ assignment checks print the numbers that failed:
 ```text
 error: static assertion failed: grid: the notch must divide Upper − Lower evenly
        (notch 3, Upper − Lower 10)
-error: static assertion failed: inside_assignable: incompatible notches — use
+error: static assertion failed: num_assignable: incompatible notches — use
        `with<round_toward_zero>()` or a rounding policy to allow rounding (lhs notch 1, rhs notch 1/2)
-error: static assertion failed: inside_assignable: rhs interval lies entirely outside
+error: static assertion failed: num_assignable: rhs interval lies entirely outside
        lhs interval … (lhs [0, 3], rhs [5, 10])
 ```
 
@@ -137,7 +137,7 @@ An impossible store or conversion is a deleted overload whose message names
 the failing clause, instead of the compiler's bare "could not convert":
 
 ```text
-error: use of deleted function '…': inside: the source's interval lies entirely
+error: use of deleted function '…': libq: the source's interval lies entirely
        outside this grid's, and the policy has no clamp or wrap - widen the grid, …
 ```
 
@@ -145,21 +145,21 @@ The two clauses are *interval lies entirely outside* (the value cannot fit
 the range) and *incompatible notches* (the value is off the grid's step:
 allow rounding with `with<round_toward_zero>()` or a rounding policy). Because the overload
 is deleted, `std::is_constructible`, `std::convertible_to` and `requires`
-probes answer `false`, so insides work in `std::variant`, `std::optional` and
+probes answer `false`, so nums work in `std::variant`, `std::optional` and
 other code that probes convertibility. For the two grids' numbers, ask:
 
 ```cpp
-static_assert(ins::explain_assignable<Dst, decltype(src)>);   // prints the intervals and notches
+static_assert(q::explain_assignable<Dst, decltype(src)>);   // prints the intervals and notches
 ```
 
 ## A store that names no channel
 
 A store the grids cannot prove (some values of the source fit, some may not)
-names what happens, or does not compile. For an inside, a compound
+names what happens, or does not compile. For a num, a compound
 assignment, `++` or a flag proxy, the deleted overload says so:
 
 ```text
-error: use of deleted function '…': inside: the source's values may fall outside
+error: use of deleted function '…': libq: the source's values may fall outside
        this grid, or off its notch, at run time - store with clamp, wrap or a
        rounding mode (x.with<clamp>() = v, T{v, clamp}), report with
        T::try_make(v), x.on_error(ec) = v or x.on_error(f) = v, or opt out with unsafe
@@ -170,7 +170,7 @@ A plain number (an `int`, a `double`) goes through a
 run-time value is the compiler's own message, with the variable named:
 
 ```text
-error: call to consteval function 'x.ins::id<ins::key{"[0..9]"}>::id<int>(n)' is not a constant expression
+error: call to consteval function 'x.q::id<q::key{"[0..9]"}>::id<int>(n)' is not a constant expression
 error: 'n' is not a constant expression
 ```
 
@@ -181,11 +181,11 @@ constructor exists, so `std::is_constructible_v<T, int>` is `true`; a generic
 `emplace_back(5_q)`). A constant that does not fit fails with the text:
 
 ```text
-error: uncaught exception of type 'ins::detail::inside_error'; 'what()': 'inside: a checked
+error: uncaught exception of type 'q::detail::error_exception'; 'what()': 'libq: a checked
        store in a constant expression is outside the grid's interval - widen the interval, …'
 ```
 
-(`inside_error` is thrown only during constant evaluation. Without
+(`error_exception` is thrown only during constant evaluation. Without
 exceptions the same text is the template argument of `constexpr_error`.)
 
 ## Named reasons for a unit mismatch
@@ -201,7 +201,7 @@ instead (`= delete("…")`):
 | `q.numerical_value()` | `units: a number alone has no unit - read q.numerical_value_in(si::metre)` |
 | `q * 2` | `units: a raw number has no grid - scale by 2_q, not 2` |
 | `length.in(si::second)` | `units: in() - the unit has another dimension` |
-| `degrees.in(si::radian)` | `units: this conversion multiplies by a power of pi, which has no exact grid - round it with value_cast<unit, Rep>(q) from <inside/units/math.hpp>, Rep declared with a rounding mode` |
+| `degrees.in(si::radian)` | `units: this conversion multiplies by a power of pi, which has no exact grid - round it with value_cast<unit, Rep>(q) from <q/units/math.hpp>, Rep declared with a rounding mode` |
 | `id<"[0..7]"> x = angle;` | `units: an angle (a distinct kind) or a pi-scaled ratio is no plain number - read numerical_value_in(si::radian), or value_cast it first` |
 | `math::sin(degrees)` (the deduced form) | `units: sin and cos of an angle with a factor of pi (°, a turn) - name the result's notch: sin<per<K>>(q)` |
 
@@ -213,7 +213,7 @@ cases pin each message.
 
 Every operator, `add`, `sub`, `mul`, `div`, `mod`, `divmod`, the compound
 assignments, the stores and `try_make` are constrained on whether the
-operation has a result, and so are the quantity operations. An inside with a
+operation has a result, and so are the quantity operations. A num with a
 raw scalar (`x + 1`) and a free function given a hook are deleted too. A requires-expression or
 `if constexpr` probe answers truthfully:
 

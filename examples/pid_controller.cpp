@@ -5,14 +5,14 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
-#include <inside/units.hpp>
-#include <inside/units/io.hpp>
-#include <inside/inside/formats.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
+#include <q/units.hpp>
+#include <q/units/io.hpp>
+#include <q/id/formats.hpp>
 
-using namespace ins;
-using namespace ins::formats;
+using namespace q;
+using namespace q::formats;
 
 using error_kelvins    = id<"[-10..10] 1/16 [K] round_half_away|clamp">;                                // 1/16 K
 using integral_kelvins = id<"[-200..200] 1/16 [K] round_half_away|clamp">;                              // anti-wind-up
@@ -20,10 +20,10 @@ using integral_kelvins = id<"[-200..200] 1/16 [K] round_half_away|clamp">;      
 using percent_per_kelvin = id<"[0..4] 1/256 [%/K] round_half_away">;
 using command_percent    = id<"[-100..100] [%] clamp|round_half_away">; // saturates and rounds
 
-namespace ins::units
+namespace q::units
 {
   inline constexpr auto windup = base_unit<"windup", "integrator_saturations">; // one step at the integrator's limit
-} // namespace ins::units
+} // namespace q::units
 
 struct pid
 {

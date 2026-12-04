@@ -5,16 +5,16 @@
 
 #include <iostream>
 
-#include <inside/inside.hpp>
-#include <inside/inside/io.hpp>
+#include <q/id.hpp>
+#include <q/id/io.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {
   // 0..$1,000,000 in 1-cent steps. 0.01 is not exact in binary, so the
   // notch is given as an exact rational -- not as 0.01.
-  using money = inside<{{0, 1'000'000}, per<100>}, round_half_away>;
+  using money = num<{{0, 1'000'000}, per<100>}, round_half_away>;
   static_assert(sizeof(money) == 4);   // still four bytes
 
   money total{0};

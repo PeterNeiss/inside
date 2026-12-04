@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// What correct rounding costs. ins::math returns the correctly
+// What correct rounding costs. q::math returns the correctly
 // rounded point of its OUTPUT grid, so its cost follows that grid: onto the
 // grid deduced from a 2^-14 input it often keeps pace with <cmath>; onto a
 // grid as fine as a double's own significand it is several times slower.
@@ -14,10 +14,10 @@
 #include <cstdio>
 #include <vector>
 
-#include <inside/inside.hpp>
-#include <inside/math.hpp>
+#include <q/id.hpp>
+#include <q/math.hpp>
 
-using namespace ins;
+using namespace q;
 
 namespace
 {
@@ -32,15 +32,15 @@ namespace
     return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / n;
   }
 
-  using angle = inside<{{-8, 8}, per<16384>}, round_half_away>;          // inputs
-  using pos   = inside<{{just<1, 256>, 256}, per<256>}, round_half_away>;
-  using unit4 = inside<{{0, 4}, per<65536>}, round_half_away>;
+  using angle = num<{{-8, 8}, per<16384>}, round_half_away>;          // inputs
+  using pos   = num<{{just<1, 256>, 256}, per<256>}, round_half_away>;
+  using unit4 = num<{{0, 4}, per<65536>}, round_half_away>;
 
   // Outputs as fine as a double: every one has close to 2^53 slots.
   using sin_fine  = math::unit_amplitude<(std::uint64_t{1} << 52)>;                                      // 2^-52
-  using exp_fine  = inside<{{0, 4096}, per<(std::uint64_t{1} << 40)>}, round_half_away>;  // 2^-40
-  using log_fine  = inside<{{-8, 8}, per<(std::uint64_t{1} << 48)>}, round_half_away>;    // 2^-48
-  using sqrt_fine = inside<{{0, 2}, per<(std::uint64_t{1} << 51)>}, round_half_away>;     // 2^-51
+  using exp_fine  = num<{{0, 4096}, per<(std::uint64_t{1} << 40)>}, round_half_away>;  // 2^-40
+  using log_fine  = num<{{-8, 8}, per<(std::uint64_t{1} << 48)>}, round_half_away>;    // 2^-48
+  using sqrt_fine = num<{{0, 2}, per<(std::uint64_t{1} << 51)>}, round_half_away>;     // 2^-51
 }
 
 int main()

@@ -5,12 +5,12 @@
 // runtime surprise. The equivalent `int` code (h11_narrowing.cpp) is
 // accepted silently.
 
-#include <inside/inside.hpp>
+#include <q/id.hpp>
 
-using namespace ins;
+using namespace q;
 
 int main()
 {
-  constexpr inside<{0, 100}> pct{150};   // error: 150 is outside [0, 100]
+  constexpr num<{0, 100}> pct{150};   // error: 150 is outside [0, 100]
   return pct;
 }

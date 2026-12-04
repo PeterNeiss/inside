@@ -1,16 +1,16 @@
 // EXPECT: is a logarithm
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // The antiderivative of 1/x is log x, no polynomial.
-#include <inside/units.hpp>
-#include <inside/units/polynomial.hpp>
-using namespace ins::literals;
+#include <q/units.hpp>
+#include <q/units/polynomial.hpp>
+using namespace q::literals;
 
-namespace ins::units {
-inline constexpr auto x = ins::basis_vector<"x", ins::polynomial>;
-} // namespace ins::units
-using namespace ins::units;
+namespace q::units {
+inline constexpr auto x = q::basis_vector<"x", q::polynomial>;
+} // namespace q::units
+using namespace q::units;
 
 int main() {
-    auto f = ins::antiderivative(1_q / (1_q * x), x);
+    auto f = q::antiderivative(1_q / (1_q * x), x);
     (void)f;
 }
