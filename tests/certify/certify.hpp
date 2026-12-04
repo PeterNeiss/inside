@@ -180,7 +180,7 @@ inline void hash_record(sha256& h, const record& r) {
 
 inline std::string record_text(const record& r) {
     if (r.Kind == 2)
-        return "errc " + std::to_string(r.Magnitude);
+        return "error " + std::to_string(r.Magnitude);
     return (r.Kind == 1 ? "-" : "") + std::to_string(r.Magnitude) + "/" + std::to_string(r.Denominator);
 }
 

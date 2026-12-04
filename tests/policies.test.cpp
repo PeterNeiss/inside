@@ -271,16 +271,16 @@ TEST(PolicyActionsTest, compound_store_failure_reaches_on_error) {
 }
 
 // free-fn div with q::error& sets ec on div/0 / success path leaves ec clear
-TEST(PolicyActionsTest, free_fn_div_with_ins_error_sets_ec_on_div_0__success_path_leaves_ec_clear) {
+TEST(PolicyActionsTest, free_fn_div_with_an_error_ref_sets_ec_on_div_0__success_path_leaves_ec_clear) {
     using c100 = id<"[0..100]">;
-    q::error ec{};
+    q::error   ec{};
     auto       q = div(c100{10}, c100{0}, ec);
     ASSERT_EQ(ec, error::division_by_zero);
     ASSERT_FALSE(q.has_value());
 
     {
         SCOPED_TRACE("success path leaves ec clear");
-        q::error ec2{};
+        q::error   ec2{};
         auto       r = div(c100{10}, c100{2}, ec2);
         ASSERT_EQ(ec2, error{});
         ASSERT_TRUE(r.has_value());
@@ -288,18 +288,18 @@ TEST(PolicyActionsTest, free_fn_div_with_ins_error_sets_ec_on_div_0__success_pat
 }
 
 // free-fn mod with q::error& sets ec on div/0
-TEST(PolicyActionsTest, free_fn_mod_with_ins_error_sets_ec_on_div_0) {
+TEST(PolicyActionsTest, free_fn_mod_with_an_error_ref_sets_ec_on_div_0) {
     using u100ic = id<"[0..100] round_toward_zero">;
-    q::error ec{};
+    q::error   ec{};
     auto       m = mod(u100ic{7}, u100ic{0}, ec);
     ASSERT_EQ(ec, error::division_by_zero);
     ASSERT_FALSE(m.has_value());
 }
 
 // free-fn add with q::error& compiles and clears on success
-TEST(PolicyActionsTest, free_fn_add_with_ins_error_compiles_and_clears_on_success) {
+TEST(PolicyActionsTest, free_fn_add_with_an_error_ref_compiles_and_clears_on_success) {
     using c100 = id<"[0..100]">;
-    q::error ec{};
+    q::error   ec{};
     auto       sum = add(c100{40}, c100{50}, ec);
     ASSERT_EQ(ec, error{});
     ASSERT_EQ(sum, 90);
@@ -343,7 +343,7 @@ TEST(PolicyActionsTest, on_error_catches_rounding_error_on_float_assignment) {
 TEST(PolicyActionsTest, policy_ec_catches_rounding_error_on_float_assignment) {
     using coarse = id<"[0..10] 2">;
     coarse     c{0};
-    q::error ec{};
+    q::error   ec{};
     c.on_error(ec) = 3.0;
     ASSERT_EQ(ec, error::rounding_error);
 }

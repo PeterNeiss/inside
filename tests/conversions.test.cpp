@@ -323,7 +323,7 @@ TEST(ConstantTest, point_num_assignment_rejected_when_not_representable) {
 // 0_q / 1_q — exact point constants.
 //---------------------------------------------------------------------------
 // 0_q / 1_q assign across storage kinds
-TEST(ConstantTest, just_0_and_just_1_assign_across_storage_kinds) {
+TEST(ConstantTest, zero_and_one_points_assign_across_storage_kinds) {
     static_assert([] {
         id<"[0..200]"> b = 0_q;
         return b == 0;
@@ -364,13 +364,13 @@ TEST(ConstantTest, just_0_and_just_1_assign_across_storage_kinds) {
 }
 
 // 0_q / 1_q rejected where not representable
-TEST(ConstantTest, just_0_and_just_1_rejected_where_not_representable) {
+TEST(ConstantTest, zero_and_one_points_rejected_where_not_representable) {
     static_assert(!num_assignable<id<"[5..10]">, decltype(0_q)>);       // 0 out of range
     static_assert(!num_assignable<id<"[0..9] 3">, decltype(1_q)>);      // 1 not on notch
 }
 
 // 0_q / 1_q in comparison and arithmetic
-TEST(ConstantTest, just_0_and_just_1_in_comparison_and_arithmetic) {
+TEST(ConstantTest, zero_and_one_points_in_comparison_and_arithmetic) {
     using B = id<"[0..200]">;
 
     // comparison (both orders — C++20 rewritten/reversed candidates)

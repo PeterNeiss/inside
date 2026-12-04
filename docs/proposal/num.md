@@ -101,7 +101,7 @@ using percent = num<{0, 100}>;
 auto add_percent(percent a, percent b) {
   return a + b;                         // num<{0, 200}>, by type
 }
-num<{0, 10}> volume{v, clamp};       // saturates at 10
+num<{0, 10}> volume{v, clamp};          // saturates at 10
 auto total = 0.1_q + 0.2_q;             // exactly 3/10
 auto third = div(100_q, 3_q, round_floor);  // 33: the rounding is named
 ```

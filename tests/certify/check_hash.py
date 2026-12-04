@@ -5,7 +5,7 @@
     check_hash.py -- <certify> --pair atanh --dump
 
 Each pair's dump is a "# function input -> output" line, one record per
-input ("n/d", "-n/d" or "errc k"), and a "# sha256 <hex>" line. The script
+input ("n/d", "-n/d" or "error k"), and a "# sha256 <hex>" line. The script
 rebuilds each 17-byte record (certify.hpp has the layout), hashes them and
 compares the digest with the program's: the hash is defined by the records,
 not by one implementation of SHA-256.
@@ -17,8 +17,8 @@ import sys
 
 
 def record(text):
-    if text.startswith("errc "):
-        return bytes([2]) + int(text[5:]).to_bytes(8, "little") + (0).to_bytes(8, "little")
+    if text.startswith("error "):
+        return bytes([2]) + int(text[len("error "):]).to_bytes(8, "little") + (0).to_bytes(8, "little")
     kind = 1 if text.startswith("-") else 0
     n, d = text.lstrip("-").split("/")
     return bytes([kind]) + int(n).to_bytes(8, "little") + int(d).to_bytes(8, "little")

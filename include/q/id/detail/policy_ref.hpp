@@ -47,7 +47,7 @@ namespace q
     // an error& policy or an on_error hook.
     template <num_like B, typename C, typename P, typename A>
     inline constexpr bool proxy_store_ok =
-      store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_errc<P> || error_action<A>;
+      store_proven<B, C, policy_of<B> | policy_of<P>> || reports_into_error<P> || error_action<A>;
 
     // A builtin integer that stands for a number: no bool, no character type.
     // An index converts to one (core.hpp), and a compound assignment takes one.
@@ -180,7 +180,7 @@ namespace q
                                        && proxy_store_ok<B, detail::unwrap_t<R>, P, A>;
       // A divisor whose grid holds 0 needs a channel for the zero, or unsafe.
       template <num_like C>
-      static constexpr bool divisor_ok = reports_into_errc<P> || error_action<A>
+      static constexpr bool divisor_ok = reports_into_error<P> || error_action<A>
                                       || !is_checked(policy_of<B> | plain_t<P>::Flags | policy_of<C>)
                                       || !grid_of<C>.representable(grid_number{0});
 

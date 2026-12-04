@@ -147,7 +147,7 @@ TEST(StorageTest, per_operation_policies_work_on_dyadic_bounds) {
     ASSERT_TRUE(static_cast<double>(rational{c}) == 2.5);
 
     // error mode: out-of-range reports, value unchanged.
-    q::error ec{};
+    q::error   ec{};
     R          d{2.0};
     d.on_error<checked>(ec) = 9.5;
     ASSERT_TRUE(ec != error{});
