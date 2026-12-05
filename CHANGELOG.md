@@ -72,8 +72,10 @@ github.com/PeterNeiss/libq.
 - An installed library compiles: the header file set left out
   `id/detail/constant.hpp` and `units/detail/unit_text.hpp`, so
   `#include <q/id.hpp>` failed after `cmake --install` (0.12.0 too).
-- The weekly `find_grids` test generates types the library has
-  (`id<key{…}>`; it wrote `inside<…>`, then `num<…>`).
+- The weekly `find_grids` test finds the examples' pairs again. Since the
+  string id (0.12.0) a demangled type spells its key text as a char array,
+  which the script did not read, so it found no pair; it now reads that text
+  and writes `id<"…">` types (it wrote `num<…>`, which no longer exist).
 - `tools/perf_gate/perfmap.py` parses again (three rows held unescaped
   quotes since the `_q` literal).
 
