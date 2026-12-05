@@ -281,7 +281,7 @@ namespace q::math::detail::entry
                   "(declare it with round_half_away, round_floor, ...)");
   }
 
-  // π as atan2(0, −1), for the bounds below.
+  // π as atan2(0, −1), for atan2's deduced range.
   inline constexpr engine::atan2_core<1> pi_core{engine::exact_of<1>(0), engine::exact_of<1>(-1)};
 
   // tan's domain: an input interval strictly inside one branch (kπ − π/2, kπ + π/2),
@@ -291,10 +291,10 @@ namespace q::math::detail::entry
   // Gap bounds the distance from the nearer pole below: |tan| < 1/Gap on In.
   namespace tan_branch
   {
-    using ::q::detail::grid_int;
-    inline constexpr grid_number notch = grid_number{1} / grid_number{grid_int{1} << 200};
-    inline constexpr grid_number pi_lo = engine::lattice_bound<notch, false>(pi_core);
-    inline constexpr grid_number pi_hi = engine::lattice_bound<notch, true>(pi_core);
+    // π below and above on 2^-200, written out: the engine's own bounds of atan2(0, −1) on that notch, which
+    // math_engine.test.cpp checks them against (computed here, they cost every translation unit 1.7 s).
+    inline constexpr grid_number pi_lo = 0x3.243f6a8885a308d313198a2e03707344a4093822299f31d008p0_g;
+    inline constexpr grid_number pi_hi = 0x3.243f6a8885a308d313198a2e03707344a4093822299f31d009p0_g;
 
     // A bound on m·π: below (up false) or above.
     consteval grid_number pi_times(const grid_number& m, bool up) { return (m < 0) != up ? m * pi_hi : m * pi_lo; }

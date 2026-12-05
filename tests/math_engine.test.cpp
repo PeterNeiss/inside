@@ -1711,6 +1711,18 @@ TEST(DeterminismTest, determinism_sin_cos_tan_radian_corners) {
     EXACT(math::tan(BRANCH{0}), 0, 1);
     EXACT(math::tan(BRANCH{1}), 25517, 16384); // ~1.5574
 }
+
+// tan's domain bounds π by two literals (math/detail/entry.hpp): the engine's own bounds of atan2(0, −1) on 2^-200.
+namespace pi_bounds
+{
+    namespace engine = q::math::detail::engine;
+    using q::math::detail::entry::pi_core;
+    using q::math::detail::entry::tan_branch::pi_hi;
+    using q::math::detail::entry::tan_branch::pi_lo;
+    constexpr q::grid_number pi_notch = q::grid_number{1} / q::grid_number{q::detail::grid_int{1} << 200};
+    static_assert(engine::lattice_bound<pi_notch, false>(pi_core) == pi_lo);
+    static_assert(engine::lattice_bound<pi_notch, true>(pi_core) == pi_hi);
+} // namespace pi_bounds
 } // namespace determinism_tests
 
 // Pinned defects: each case failed before its fix.
