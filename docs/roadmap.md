@@ -49,6 +49,13 @@ change, not an example workaround:
   touch every operator and predicate, so it stays a sketch until a use case
   needs it.
 - **Modules.** Parked; modules are C++20, not a blocker.
+- **A shared exact fallback for the math functions.** Each call compiles the
+  exact integer fallback behind its double and double-double tiers once per
+  output type and precision width. Sharing its decision functions across output
+  types (the lattice passed as values) would save at most 8–12 % of the compile
+  time of a math-heavy translation unit (measured December 2026: audio_math
+  −12 %, navigation −11 %, moon_rocket −8 %, most others nothing), for a second
+  mode in the engine's core and slower cold calls. Parked.
 
 [P0784]: https://wg21.link/p0784
 [P1974]: https://wg21.link/p1974

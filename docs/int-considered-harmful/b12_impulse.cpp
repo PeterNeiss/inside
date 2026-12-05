@@ -8,6 +8,7 @@
 
 #include <q/id/io.hpp>
 #include <q/units.hpp>
+#include <q/units/international.hpp>
 #include <q/units/io.hpp>
 
 using namespace q;

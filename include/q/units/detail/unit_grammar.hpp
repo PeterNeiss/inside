@@ -44,12 +44,13 @@ namespace q::detail
     return name != "detail" && !name.starts_with('_');
   }
   // The catalog's namespaces in q::units (units/systems.hpp, units/constants.hpp), which its tables hold.
+  // (units/international.hpp has no table: a text finds its units as it finds units of your own.)
   consteval bool catalog_namespace(std::meta::info ns)
   {
     if (!std::meta::has_identifier(ns) || std::meta::parent_of(ns) != ^^q::units)
       return false;
     const std::string_view name{std::meta::identifier_of(ns)};
-    return name == "isq" || name == "si" || name == "si2019" || name == "international" || name == "codata2022";
+    return name == "isq" || name == "si" || name == "si2019" || name == "codata2022";
   }
 
   // The tags' definitions a key's text may name: the units (each with its prefix: a tag of km names km), kinds and

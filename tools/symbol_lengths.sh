@@ -41,7 +41,7 @@ TYPES=(
 # Units of your own, in q::units, where a text reads them. A unit's type is its text, so a one-line unit and a named
 # one (defined_by) print and mangle alike.
 prologue() {
-  printf '#include <q/units.hpp>\n'
+  printf '#include <q/units.hpp>\n#include <q/units/international.hpp>\n'
   printf 'using namespace q;\n'
   printf 'namespace q::units {\n'
   printf 'inline constexpr auto ftm = unit<"ftm", 1.8288_q * si::metre>;\n'

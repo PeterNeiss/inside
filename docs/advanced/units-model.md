@@ -130,9 +130,10 @@ common ancestor: width + height is a length.
 
 `id<point_key<R, O, Rep>>` counts a quantity from an origin. An origin is
 absolute (`si::absolute_zero`) or at an exact offset from one: `si::ice_point`
-is absolute zero + 273.15 K, `international::zeroth_degree_Fahrenheit` is
-45967/180 K. Changing the origin shifts the grid by the offset in the point's
-unit, and num's offset grids keep that exact:
+is absolute zero + 273.15 K, `international::zeroth_degree_Fahrenheit`
+(`<q/units/international.hpp>`) is 45967/180 K. Changing the origin shifts
+the grid by the offset in the point's unit, and num's offset grids keep that
+exact:
 
 ```cpp
 auto room = point<si::degree_Celsius>(id<"[-50..50] 1/10">{20});
@@ -336,8 +337,8 @@ through `+ - * / %` as an `expected` num does; the first error wins.
 |---|---|
 | `isq` | about 85 kinds: base quantities, space and time, mechanics, thermodynamics, electromagnetism, light and radiation; `time` and `work` are aliases |
 | `si` | the base units, the 22 named derived units, the prefixes quecto … quetta, the accepted non-SI units min, h, d, au, °, ′, ″, a, ha, L, t; the eV and the Da; the origins `absolute_zero` and `ice_point` |
-| `si2019` | the defining constants as units (Δν_Cs, c, K_cd, h, e, k, N_A) and g₀: `1_q * si2019::speed_of_light_in_vacuum` is c exactly |
-| `international` | yd, ft, in, mi, nmi, lb, oz, lbf, kn, ℉ |
+| `si2019` | in `<q/units/constants.hpp>`: the defining constants as units (Δν_Cs, c, K_cd, h, e, k, N_A) and g₀: `1_q * si2019::speed_of_light_in_vacuum` is c exactly |
+| `international` | in `<q/units/international.hpp>`: yd, ft, in, mi, nmi, lb, oz, lbf, kn, ℉ |
 | `q::units` | `percent` (%) and `per_mille` (‰): dimensionless; `one`, the unit of a number |
 
 [Constants](constants.md) adds the constants that follow from the SI ones
@@ -346,10 +347,21 @@ CODATA 2022 measured values, as quantities of their kind. Grid numbers have
 any size, so the prefixes past 10^±18, the eV, the Da and the SI constants h,
 e, k and N_A are exact; E = h·ν comes out exact.
 
+The catalog gives each unit by its magnitude and its kind, or its dimension
+where it has no kind of its own (`unit_def{"N", isq::force}`,
+`unit_def{"W", detail::mag<1>, detail::si_dimension({.L = 2, .M = 1, .T = -3})}`),
+and a derived constant by its formula on the defining constants' magnitudes and
+dimensions. That forms no unit to define one, where the forms of your own units
+(`si::kilogram * si::metre / square(si::second)`) form a unit type and read its
+text back for each step. `tests/units_catalog.test.cpp` defines every entry the
+second way and checks that the two are the same.
+
 ## Headers
 
 `units.hpp` is `units/core.hpp` (the machinery) plus `units/systems.hpp` (the
-catalog); units of your own need only `units/core.hpp`. `units/math.hpp` adds
+catalog); units of your own need only `units/core.hpp`. The international units
+(`units/international.hpp`) and the physical constants with their units
+(`units/constants.hpp`) are headers of their own. `units/math.hpp` adds
 the functions that need the math engine, `units/io.hpp` the text,
 `units/random.hpp` `uniform<Q>(rng)`, and `units/geoalg.hpp` multivectors and
 the products of geometric algebra. They are separate headers so that
@@ -372,11 +384,11 @@ translation units (best of three). On the maintainer's machine:
 
 | Compiler | id.hpp | units.hpp | 200 num expressions | as quantities |
 |---|---:|---:|---:|---:|
-| GCC 16, C++26 | 0.59 s | 1.83 s | 5.37 s | 11.04 s |
+| GCC 16, C++26 | 0.61 s | 1.24 s | 5.54 s | 10.66 s |
 
-The header adds about 1.2 s; printing (`units/io.hpp`, through
+The header adds about 0.6 s; printing (`units/io.hpp`, through
 `id/io.hpp`) adds another 0.4 s. Units of your own need only
-`units/core.hpp`, without the catalog, which saves about 1.0 s of it: the
+`units/core.hpp`, without the catalog, which saves about 0.4 s of it: the
 catalog defines and indexes each of its kinds and units, so a text can read
 them. Each of the 200 expressions uses its own grid, so half of the time is
 num's arithmetic on those grids; units add about 22 ms per expression.

@@ -4,6 +4,7 @@
 
 #include <q/units.hpp>
 #include <q/units/constants.hpp>
+#include <q/units/international.hpp>
 #include <q/units/io.hpp>
 #include <q/units/math.hpp>
 

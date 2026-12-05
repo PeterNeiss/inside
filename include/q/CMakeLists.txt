@@ -75,6 +75,7 @@ target_sources(
                 units/detail/unit_key.hpp
                 units/detail/unit_text.hpp
                 units/geoalg.hpp
+                units/international.hpp
                 units/io.hpp
                 units/mdspan.hpp
                 units/math.hpp

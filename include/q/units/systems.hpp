@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// The catalog: ISQ kinds, SI units and prefixes, si2019's defining constants, international units, and the
-// dimensionless percent and per_mille. Part of <q/units.hpp>.
+// The catalog: ISQ kinds, SI units and prefixes, and the dimensionless percent and per_mille. Part of <q/units.hpp>.
+// (si2019's defining constants are in <q/units/constants.hpp>, the international units in
+// <q/units/international.hpp>.)
 #ifndef LIBQ_UNITS_SYSTEMS_HPP
 #define LIBQ_UNITS_SYSTEMS_HPP
 
@@ -10,15 +11,45 @@
 
 #include <initializer_list>
 
+// A dimension by its SI base exponents (length, mass, time, electric current, thermodynamic temperature, amount of
+// substance, luminous intensity), si_dimension({.L = 2, .M = 1, .T = -3}): the catalog gives a unit without a kind
+// of its own by its magnitude and this.
+namespace q::detail
+{
+  struct si_exponents
+  {
+    int L{0}, M{0}, T{0}, I{0}, Th{0}, N{0}, J{0};
+  };
+  consteval dimension si_dimension(si_exponents e)
+  {
+    exponents  x;
+    const auto add = [&](const dimension& base, int n)
+    {
+      if (n != 0)
+        x.add(base.Base[0], n);
+    };
+    add(base_dimension<"length">, e.L);
+    add(base_dimension<"mass">, e.M);
+    add(base_dimension<"time">, e.T);
+    add(base_dimension<"electric_current">, e.I);
+    add(base_dimension<"thermodynamic_temperature">, e.Th);
+    add(base_dimension<"amount_of_substance">, e.N);
+    add(base_dimension<"luminous_intensity">, e.J);
+    return x.intern();
+  }
+} // namespace q::detail
+
 // In q::units, where a text reads its units, kinds and origins; q sees them (si::metre).
 namespace q::units
 {
 
-  // The catalog: ISQ kinds, SI units and prefixes, international units.
+  // The catalog: ISQ kinds, SI units and prefixes.
   // Each entry is a named definition and its name, as one of your own can be (units/detail/define.hpp):
   // diagnostics and symbols spell si::volt as (& q::units::si::volt_def).
-  // A scaled unit is spelled detail::mag<N> * u here, not the quantity N * u:
-  // a quantity type costs about thirty times as much to compile, and the catalog has thirty of them.
+  // Each unit is given by its magnitude and kind (or dimension), which forms no unit to define it: the forms of
+  // one of your own, si::kilogram * si::metre / square(si::second) or 1.8288_q * si::metre, form a unit type and
+  // read its text back for each step, more than half the catalog's compile time. tests/units_catalog.test.cpp
+  // checks each entry against its definition by other units.
 
   // Base quantities (ISO 80000-1) and the dimensionless one.
   // The seven base dimensions are declared as one of your own is.
@@ -263,7 +294,7 @@ namespace q::units
     inline constexpr unit_def metre_def{"m", isq::length};
     inline constexpr auto     metre = defined_by<metre_def>;
     // (The gram is 1/1000 of the coherent unit of mass, which the kilogram names.)
-    inline constexpr unit_def gram_def{"g", detail::mag<1_g / 1000_g>, isq::mass};
+    inline constexpr unit_def gram_def{"g", detail::mag<0.001_g>, isq::mass};
     inline constexpr auto     gram = defined_by<gram_def>;
     inline constexpr auto kilogram = kilo(gram);
 
@@ -273,7 +304,7 @@ namespace q::units
     inline constexpr auto       absolute_zero = defined_by<absolute_zero_def>;
     inline constexpr unit_def kelvin_def{"K", isq::thermodynamic_temperature, {.origin = si::absolute_zero}};
     inline constexpr auto     kelvin = defined_by<kelvin_def>;
-    inline constexpr origin_def ice_point_def{"ice_point", si::absolute_zero + 273.15_q * si::kelvin};
+    inline constexpr origin_def ice_point_def{"ice_point", &si::absolute_zero_def, 273.15_g};
     inline constexpr auto       ice_point = defined_by<ice_point_def>;
     inline constexpr unit_def mole_def{"mol", isq::amount_of_substance};
     inline constexpr auto     mole = defined_by<mole_def>;
@@ -281,159 +312,98 @@ namespace q::units
     inline constexpr auto     candela = defined_by<candela_def>;
 
     // SI derived units with special names.
-    inline constexpr unit_def radian_def{"rad", si::metre / si::metre, {.kind = isq::angular_measure}};
+    inline constexpr unit_def radian_def{"rad", isq::angular_measure};
     inline constexpr auto     radian = defined_by<radian_def>;
-    inline constexpr unit_def steradian_def{"sr", square(si::metre) / square(si::metre),
-                                            {.kind = isq::solid_angular_measure}};
+    inline constexpr unit_def steradian_def{"sr", isq::solid_angular_measure};
     inline constexpr auto     steradian = defined_by<steradian_def>;
-    inline constexpr unit_def hertz_def{"Hz", one / si::second, {.kind = isq::frequency}};
+    inline constexpr unit_def hertz_def{"Hz", isq::frequency};
     inline constexpr auto     hertz = defined_by<hertz_def>;
-    inline constexpr unit_def newton_def{"N", si::kilogram * si::metre / square(si::second), {.kind = isq::force}};
+    inline constexpr unit_def newton_def{"N", isq::force};
     inline constexpr auto     newton = defined_by<newton_def>;
-    inline constexpr unit_def pascal_def{"Pa", si::newton / square(si::metre), {.kind = isq::pressure}};
+    inline constexpr unit_def pascal_def{"Pa", isq::pressure};
     inline constexpr auto     pascal = defined_by<pascal_def>;
-    inline constexpr unit_def joule_def{"J", si::newton * si::metre, {.kind = isq::energy}};
+    inline constexpr unit_def joule_def{"J", isq::energy};
     inline constexpr auto     joule = defined_by<joule_def>;
-    inline constexpr unit_def watt_def{"W", si::joule / si::second};
+    inline constexpr unit_def watt_def{"W", detail::mag<1>, detail::si_dimension({.L = 2, .M = 1, .T = -3})};
     inline constexpr auto     watt = defined_by<watt_def>;
-    inline constexpr unit_def coulomb_def{"C", si::ampere * si::second};
+    inline constexpr unit_def coulomb_def{"C", detail::mag<1>, detail::si_dimension({.T = 1, .I = 1})};
     inline constexpr auto     coulomb = defined_by<coulomb_def>;
-    inline constexpr unit_def volt_def{"V", si::watt / si::ampere, {.kind = isq::electric_potential}};
+    inline constexpr unit_def volt_def{"V", isq::electric_potential};
     inline constexpr auto     volt = defined_by<volt_def>;
-    inline constexpr unit_def farad_def{"F", si::coulomb / si::volt, {.kind = isq::capacitance}};
+    inline constexpr unit_def farad_def{"F", isq::capacitance};
     inline constexpr auto     farad = defined_by<farad_def>;
-    inline constexpr unit_def ohm_def{"Ω", si::volt / si::ampere, {.ascii = "ohm", .kind = isq::impedance}};
+    inline constexpr unit_def ohm_def{"Ω", isq::impedance, {.ascii = "ohm"}};
     inline constexpr auto     ohm = defined_by<ohm_def>;
-    inline constexpr unit_def siemens_def{"S", one / si::ohm, {.kind = isq::admittance}};
+    inline constexpr unit_def siemens_def{"S", isq::admittance};
     inline constexpr auto     siemens = defined_by<siemens_def>;
-    inline constexpr unit_def weber_def{"Wb", si::volt * si::second};
+    inline constexpr unit_def weber_def{"Wb", detail::mag<1>,
+                                        detail::si_dimension({.L = 2, .M = 1, .T = -2, .I = -1})};
     inline constexpr auto     weber = defined_by<weber_def>;
-    inline constexpr unit_def tesla_def{"T", si::weber / square(si::metre), {.kind = isq::magnetic_flux_density}};
+    inline constexpr unit_def tesla_def{"T", isq::magnetic_flux_density};
     inline constexpr auto     tesla = defined_by<tesla_def>;
-    inline constexpr unit_def henry_def{"H", si::weber / si::ampere};
+    inline constexpr unit_def henry_def{"H", detail::mag<1>,
+                                        detail::si_dimension({.L = 2, .M = 1, .T = -2, .I = -2})};
     inline constexpr auto     henry = defined_by<henry_def>;
-    inline constexpr unit_def degree_Celsius_def{"℃", si::kelvin, {.ascii = "deg_C", .origin = si::ice_point}};
+    inline constexpr unit_def degree_Celsius_def{"℃", isq::thermodynamic_temperature,
+                                                 {.ascii = "deg_C", .origin = si::ice_point}};
     inline constexpr auto     degree_Celsius = defined_by<degree_Celsius_def>;
-    inline constexpr unit_def lumen_def{"lm", si::candela * si::steradian, {.kind = isq::luminous_flux}};
+    inline constexpr unit_def lumen_def{"lm", isq::luminous_flux};
     inline constexpr auto     lumen = defined_by<lumen_def>;
-    inline constexpr unit_def lux_def{"lx", si::lumen / square(si::metre), {.kind = isq::illuminance}};
+    inline constexpr unit_def lux_def{"lx", isq::illuminance};
     inline constexpr auto     lux = defined_by<lux_def>;
-    inline constexpr unit_def becquerel_def{"Bq", one / si::second, {.kind = isq::activity}};
+    inline constexpr unit_def becquerel_def{"Bq", isq::activity};
     inline constexpr auto     becquerel = defined_by<becquerel_def>;
-    inline constexpr unit_def gray_def{"Gy", si::joule / si::kilogram, {.kind = isq::absorbed_dose}};
+    inline constexpr unit_def gray_def{"Gy", isq::absorbed_dose};
     inline constexpr auto     gray = defined_by<gray_def>;
-    inline constexpr unit_def sievert_def{"Sv", si::joule / si::kilogram, {.kind = isq::dose_equivalent}};
+    inline constexpr unit_def sievert_def{"Sv", isq::dose_equivalent};
     inline constexpr auto     sievert = defined_by<sievert_def>;
-    inline constexpr unit_def katal_def{"kat", si::mole / si::second, {.kind = isq::catalytic_activity}};
+    inline constexpr unit_def katal_def{"kat", isq::catalytic_activity};
     inline constexpr auto     katal = defined_by<katal_def>;
 
     // Non-SI units accepted for use with the SI.
-    inline constexpr unit_def minute_def{"min", detail::mag<60> * si::second};
+    inline constexpr unit_def minute_def{"min", detail::mag<60>, isq::duration};
     inline constexpr auto     minute = defined_by<minute_def>;
-    inline constexpr unit_def hour_def{"h", detail::mag<60> * si::minute};
+    inline constexpr unit_def hour_def{"h", detail::mag<3600>, isq::duration}; // 60 min
     inline constexpr auto     hour = defined_by<hour_def>;
-    inline constexpr unit_def day_def{"d", detail::mag<24> * si::hour};
+    inline constexpr unit_def day_def{"d", detail::mag<86400>, isq::duration}; // 24 h
     inline constexpr auto     day = defined_by<day_def>;
-    inline constexpr unit_def astronomical_unit_def{"au", detail::mag<149'597'870'700> * si::metre};
+    inline constexpr unit_def astronomical_unit_def{"au", detail::mag<149'597'870'700>, isq::length};
     inline constexpr auto     astronomical_unit = defined_by<astronomical_unit_def>;
-    inline constexpr unit_def degree_def{"°", detail::mag<1_g / 180_g> * detail::mag_pi * si::radian,
+    inline constexpr unit_def degree_def{"°", detail::mag<1_g / 180_g> * detail::mag_pi, isq::angular_measure,
                                          {.ascii = "deg", .space_before = false}};
     inline constexpr auto     degree = defined_by<degree_def>;
-    inline constexpr unit_def arcminute_def{"′", detail::mag<1_g / 60_g> * si::degree,
-                                            {.ascii = "arcmin", .space_before = false}};
+    inline constexpr unit_def arcminute_def{"′", detail::mag<1_g / 10800_g> * detail::mag_pi,
+                                            isq::angular_measure, {.ascii = "arcmin", .space_before = false}}; // °/60
     inline constexpr auto     arcminute = defined_by<arcminute_def>;
-    inline constexpr unit_def arcsecond_def{"″", detail::mag<1_g / 60_g> * si::arcminute,
-                                            {.ascii = "arcsec", .space_before = false}};
+    inline constexpr unit_def arcsecond_def{"″", detail::mag<1_g / 648000_g> * detail::mag_pi,
+                                            isq::angular_measure, {.ascii = "arcsec", .space_before = false}}; // ′/60
     inline constexpr auto     arcsecond = defined_by<arcsecond_def>;
-    inline constexpr unit_def are_def{"a", detail::mag<100> * square(si::metre)};
+    inline constexpr unit_def are_def{"a", detail::mag<100>, detail::si_dimension({.L = 2})};
     inline constexpr auto     are = defined_by<are_def>;
-    inline constexpr unit_def litre_def{"L", detail::mag<1_g / 1000_g> * cubic(si::metre)};
+    inline constexpr unit_def litre_def{"L", detail::mag<0.001_g>, detail::si_dimension({.L = 3})};
     inline constexpr auto     litre = defined_by<litre_def>;
-    inline constexpr unit_def tonne_def{"t", detail::mag<1000> * si::kilogram};
+    inline constexpr unit_def tonne_def{"t", detail::mag<1000>, isq::mass};
     inline constexpr auto     tonne = defined_by<tonne_def>;
     inline constexpr auto hectare = hecto(are);
 
-    inline constexpr unit_def dalton_def{"Da", detail::mag<1.66053906892e-27_g> * si::kilogram}; // CODATA 2022
+    inline constexpr unit_def dalton_def{"Da", detail::mag<1.66053906892e-27_g>, isq::mass}; // CODATA 2022
     inline constexpr auto     dalton = defined_by<dalton_def>;
-    inline constexpr unit_def electronvolt_def{"eV", detail::mag<1.602176634e-19_g> * si::joule};
+    inline constexpr unit_def electronvolt_def{"eV", detail::mag<1.602176634e-19_g>, isq::energy};
     inline constexpr auto     electronvolt = defined_by<electronvolt_def>;
   } // namespace si
 
-  // The defining constants of the SI (2019) and standard gravity, as units:
-  // 1_q * si2019::speed_of_light_in_vacuum is c, exactly, and .in(m/s) gives its number.
-  // h, e, k and N_A need grid numbers past 64 bits.
-  namespace si2019
-  {
-    inline constexpr unit_def hyperfine_structure_transition_frequency_of_cs_def{
-      "Δν_Cs", detail::mag<9'192'631'770> * si::hertz, {.ascii = "dv_Cs"}};
-    inline constexpr auto     hyperfine_structure_transition_frequency_of_cs =
-      defined_by<hyperfine_structure_transition_frequency_of_cs_def>;
-    inline constexpr unit_def speed_of_light_in_vacuum_def{"c", detail::mag<299'792'458> * (si::metre / si::second),
-                                                           {.ascii = "c_0"}}; // (c is free: a cent's)
-    inline constexpr auto     speed_of_light_in_vacuum = defined_by<speed_of_light_in_vacuum_def>;
-    inline constexpr unit_def luminous_efficacy_def{"K_cd", detail::mag<683> * (si::lumen / si::watt)};
-    inline constexpr auto     luminous_efficacy = defined_by<luminous_efficacy_def>;
-    inline constexpr unit_def standard_gravity_def{"g₀",
-                                                   detail::mag<980665_g / 100000_g> * (si::metre / square(si::second)),
-                                                   {.ascii = "g_0"}};
-    inline constexpr auto     standard_gravity = defined_by<standard_gravity_def>;
-    inline constexpr unit_def planck_constant_def{"h", detail::mag<6.62607015e-34_g> * si::joule * si::second,
-                                                  {.ascii = "h_P"}}; // (h is the hour)
-    inline constexpr auto     planck_constant = defined_by<planck_constant_def>;
-    inline constexpr unit_def elementary_charge_def{"e", detail::mag<1.602176634e-19_g> * si::coulomb};
-    inline constexpr auto     elementary_charge = defined_by<elementary_charge_def>;
-    inline constexpr unit_def boltzmann_constant_def{"k", detail::mag<1.380649e-23_g> * (si::joule / si::kelvin),
-                                                     {.ascii = "k_B"}}; // (k is free: a quaternion's)
-    inline constexpr auto     boltzmann_constant = defined_by<boltzmann_constant_def>;
-    inline constexpr unit_def avogadro_constant_def{"N_A", detail::mag<6.02214076e23_g> / si::mole};
-    inline constexpr auto     avogadro_constant = defined_by<avogadro_constant_def>;
-  } // namespace si2019
-
-  // International (yard and pound agreement, 1959) and nautical units.
-  namespace international
-  {
-    inline constexpr unit_def yard_def{"yd", detail::mag<9144_g / 10000_g> * si::metre};
-    inline constexpr auto     yard = defined_by<yard_def>;
-    inline constexpr unit_def foot_def{"ft", detail::mag<1_g / 3_g> * international::yard};
-    inline constexpr auto     foot = defined_by<foot_def>;
-    inline constexpr unit_def inch_def{"in", detail::mag<1_g / 12_g> * international::foot};
-    inline constexpr auto     inch = defined_by<inch_def>;
-    inline constexpr unit_def mile_def{"mi", detail::mag<1760> * international::yard};
-    inline constexpr auto     mile = defined_by<mile_def>;
-    inline constexpr unit_def nautical_mile_def{"nmi", detail::mag<1852> * si::metre};
-    inline constexpr auto     nautical_mile = defined_by<nautical_mile_def>;
-
-    inline constexpr unit_def pound_def{"lb", detail::mag<45359237_g / 100000000_g> * si::kilogram};
-    inline constexpr auto     pound = defined_by<pound_def>;
-    inline constexpr unit_def ounce_def{"oz", detail::mag<1_g / 16_g> * international::pound};
-    inline constexpr auto     ounce = defined_by<ounce_def>;
-    inline constexpr unit_def pound_force_def{
-      "lbf", detail::mag<980665_g / 100000_g> * (international::pound * si::metre / square(si::second))};
-    inline constexpr auto     pound_force = defined_by<pound_force_def>;
-
-    inline constexpr unit_def knot_def{"kn", international::nautical_mile / si::hour};
-    inline constexpr auto     knot = defined_by<knot_def>;
-
-    inline constexpr origin_def zeroth_degree_Fahrenheit_def{"zeroth_degree_Fahrenheit",
-                                                             si::absolute_zero + "45967/180"_q * si::kelvin};
-    inline constexpr auto       zeroth_degree_Fahrenheit = defined_by<zeroth_degree_Fahrenheit_def>;
-    inline constexpr unit_def degree_Fahrenheit_def{
-      "℉", detail::mag<5_g / 9_g> * si::kelvin, {.ascii = "deg_F", .origin = international::zeroth_degree_Fahrenheit}};
-    inline constexpr auto     degree_Fahrenheit = defined_by<degree_Fahrenheit_def>;
-  } // namespace international
-
   // Scaled dimensionless units, as in mp-units: 8 % is the number 2/25.
-  inline constexpr unit_def percent_def{"%", detail::mag<0.01_g> * one};
+  inline constexpr unit_def percent_def{"%", detail::mag<0.01_g>, dim_one};
   inline constexpr auto     percent = defined_by<percent_def>;
-  inline constexpr unit_def per_mille_def{"‰", detail::mag<0.001_g> * one, {.ascii = "permille"}};
+  inline constexpr unit_def per_mille_def{"‰", detail::mag<0.001_g>, dim_one, {.ascii = "permille"}};
   inline constexpr auto     per_mille = defined_by<per_mille_def>;
 
 } // namespace q::units
 
 // The catalog's units, kinds and origins, read once here after the catalog: a quantity type's unit, kind and origin
 // are looked up here first (units/detail/unit_key.hpp), so a type of the catalog's searches nothing else.
-// Its tags are in q::units itself (percent, per_mille), q::units::isq, q::units::si and
-// q::units::international; the constants of q::units::si2019 come after them.
+// Its tags are in q::units itself (percent, per_mille), q::units::isq and q::units::si; <q/units/constants.hpp>
+// adds the tables of q::units::si2019 and q::units::codata2022 after it.
 namespace q::detail::catalog_index
 {
   // The widely used prefixed units, which a quantity's text names by their symbols (km, ms, kHz, mV). No other
@@ -451,7 +421,6 @@ namespace q::detail::catalog_index
     collect_tags(^^q::units, tags, false, false);
     collect_tags(^^q::units::isq, tags);
     collect_tags(^^q::units::si, tags);
-    collect_tags(^^q::units::international, tags);
     add_prefixed(tags, si::metre_def, {3, -2, -3, -6, -9, -12});
     add_prefixed(tags, si::gram_def, {-3, -6, -9});
     add_prefixed(tags, si::second_def, {-3, -6, -9, -12});
@@ -476,12 +445,6 @@ namespace q::detail::catalog_index
     add_prefixed(tags, si::tesla_def, {-9, -6, -3});
     add_prefixed(tags, si::radian_def, {-6, -3});
     add_prefixed(tags, si::electronvolt_def, {3, 6, 9, 12});
-    return intern_tags(tags);
-  }();
-  inline constexpr catalog_sets si2019_table = []
-  {
-    tag_vectors tags;
-    collect_tags(^^q::units::si2019, tags);
     return intern_tags(tags);
   }();
 } // namespace q::detail::catalog_index

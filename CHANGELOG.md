@@ -40,8 +40,24 @@ github.com/PeterNeiss/libq.
 - A name `q` of your own at namespace scope (a helper function `q(n, d)`, a
   variable) is ambiguous with the namespace where both are visible: rename it.
   A local variable `q` is fine.
+- `<q/units.hpp>` no longer has the international units or the SI 2019
+  defining constants' units. Include `<q/units/international.hpp>` for
+  `international::` (yd, ft, in, mi, nmi, lb, oz, lbf, kn, ℉, and their
+  symbols in a quantity's text), and `<q/units/constants.hpp>` for `si2019::`
+  (c, h, e, k, N_A, g₀, …, and their symbols `c_0`, `h_P`, …). `units.hpp`
+  compiles in 1.2 s instead of 1.9 s.
 
 ### Changed
+
+- The catalog gives each unit by its magnitude and its kind or dimension
+  (`unit_def{"N", isq::force}`), and a derived constant by its formula on the
+  defining constants' magnitudes and dimensions, instead of by other units
+  (`si::kilogram * si::metre / square(si::second)`): that formed a unit type and
+  read its text back for each step. The units are the same, field for field
+  (`tests/units_catalog.test.cpp` defines each the old way and compares);
+  `units/constants.hpp` compiles in 2.3 s instead of 3.0 s. `unit_def` and
+  `origin_def` have the constructors for that form: a magnitude and a dimension,
+  an absolute origin and an offset.
 
 - Compiles take about a quarter less time and a third less memory: the 46
   examples 313 s → 238 s of CPU, the largest translation unit 1.33 GB →
