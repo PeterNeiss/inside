@@ -108,6 +108,39 @@ namespace q::detail
       return r;
     }
 
+    // m·b + d, in place: a number read one digit at a time.
+    constexpr void mul_add(mag& m, std::uint64_t b, std::uint64_t d)
+    {
+      if (const std::uint64_t top{limb::mul_1(m.data(), m.data(), m.size(), b)}; top != 0)
+        m.push_back(top);
+      for (std::size_t i = 0; d != 0; ++i)
+      {
+        if (i == m.size())
+        {
+          m.push_back(d);
+          break;
+        }
+        m[i] += d;
+        d = m[i] < d ? 1 : 0; // the carry
+      }
+    }
+
+    // The twos a nonzero m ends with, and m / 2^k (k at most those).
+    constexpr int countr_zero(const mag& m)
+    {
+      std::size_t i{0};
+      while (m[i] == 0)
+        ++i;
+      return static_cast<int>(i) * 64 + std::countr_zero(m[i]);
+    }
+    constexpr mag shr(const mag& m, int k)
+    {
+      mag r(m.size(), 0);
+      limb::shift_right(r.data(), r.size(), m.data(), m.size(), k);
+      trim(r);
+      return r;
+    }
+
     // x·(−1)^xn + y·(−1)^yn as a magnitude and a sign.
     struct signed_mag
     {
@@ -471,12 +504,25 @@ namespace q::detail
         r = limb::div(r, a.Limbs[i], b.Small).Lo;
       return of_limb(r, a.Negative);
     }
-    return divmod(a, b).Remainder;
+    if (a.Size == 0 && b.Size == 0)
+      return divmod(a, b).Remainder;
+    if (b.is_zero())
+      fail_hard<"big_int: division by zero">(error::division_by_zero);
+    return from_mag(big::divmod(a.magnitude(), b.magnitude()).Remainder, a.Negative); // (the quotient not interned)
   }
 
+  // Euclid, after the twos both share are shifted out: then a power of two (a binary denominator) is 1, and needs no
+  // division. Past a limb each step of Euclid interns its remainder.
   constexpr big_int gcd(const big_int& a, const big_int& b)
   {
-    return euclid_gcd(abs(a), abs(b), [](const big_int& x, const big_int& y) { return big_int::rem(x, y); });
+    const auto euclid = [](const big_int& x, const big_int& y)
+    { return euclid_gcd(abs(x), abs(y), [](const big_int& p, const big_int& q) { return big_int::rem(p, q); }); };
+    if ((a.fits_limb() && b.fits_limb()) || a.is_zero() || b.is_zero())
+      return euclid(a, b);
+    const big::mag x{a.magnitude()}, y{b.magnitude()};
+    const int      zx{big::countr_zero(x)}, zy{big::countr_zero(y)};
+    const big_int  ox{big_int::from_mag(big::shr(x, zx), false)}, oy{big_int::from_mag(big::shr(y, zy), false)};
+    return big_int::shl(ox == big_int{1} || oy == big_int{1} ? big_int{1} : euclid(ox, oy), std::min(zx, zy));
   }
 
   constexpr int bit_width_of(const big_int& v) { return v.bit_width(); }

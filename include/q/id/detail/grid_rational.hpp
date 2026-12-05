@@ -328,8 +328,9 @@ namespace q::detail
   {
     // The value is m·B^e (B the radix), times 2^±n or 10^±n.
     // Zero digits are held back (zeros) and multiplied in only before a later nonzero digit,
-    // so trailing zeros (1.000…) never grow m.
-    grid_int m{0};
+    // so trailing zeros (1.000…) never grow m. m is a transient magnitude, interned once at the end
+    // (as a grid_int each digit past 64 bits interned a value).
+    big::mag m;
     int      e{0}, zeros{0};
     const scanned_number sc{scan_number(
       first, last,
@@ -340,8 +341,8 @@ namespace q::detail
         else
         {
           for (; zeros > 0; --zeros)
-            m = m * grid_int{b};
-          m = m * grid_int{b} + grid_int{d};
+            big::mul_add(m, static_cast<std::uint64_t>(b), 0);
+          big::mul_add(m, static_cast<std::uint64_t>(b), static_cast<std::uint64_t>(d));
         }
         e -= in_frac;
         return true;
@@ -350,12 +351,12 @@ namespace q::detail
       return sc.Fail;
     if (sc.Exp > max_exp)
       return parse_fail::e_exponent_numerator_overflow;
-    if (m == grid_int{0})
+    if (m.empty())
     {
       out = grid_number{0};
       return parse_fail::none;
     }
-    grid_int num{m}, den{1};
+    grid_int num{grid_int::from_mag(std::move(m), false)}, den{1};
     const auto scale = [&](int x, int k) // ·x^k
     {
       const grid_int p{pow_by_squaring(grid_int{x}, static_cast<unsigned>(k < 0 ? -k : k))};
