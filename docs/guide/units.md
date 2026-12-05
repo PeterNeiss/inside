@@ -35,8 +35,10 @@ with its unit named too: `d.numerical_value_in(si::metre)`.
 
 Units combine with `*` and `/` (`km / si::hour`), take prefixes
 (`si::milli(si::second)`) and powers (`square(si::metre)`). The catalog has
-the SI units, the ISQ quantity kinds, and the international units: `si::`,
-`isq::`, `international::` (foot, pound, ℉, …), and `percent`.
+the SI units and the ISQ quantity kinds, `si::` and `isq::`, and `percent`.
+The international units, `international::` (foot, pound, ℉, …), are in
+`<q/units/international.hpp>`, and the physical constants with their units
+(`si2019::`, `codata2022::`) in `<q/units/constants.hpp>`.
 
 ## Conversions
 
@@ -102,7 +104,7 @@ amount. 20 ℃ + 5 ℃ is a point plus a difference:
 
 ```cpp
 auto room   = point<si::degree_Celsius>(id<"[-50..50] 1/10">{20});
-room.point_in(international::degree_Fahrenheit);                 // 68.00 ℉
+room.point_in(international::degree_Fahrenheit);                 // 68.00 ℉ (units/international.hpp)
 room.point_in(si::kelvin);                                       // 293.15 K
 auto warmer = room + delta<si::degree_Celsius>(id<"[0..10]">{5});   // 25 ℃
 auto rise   = warmer - room;                                     // 5 ℃, a difference

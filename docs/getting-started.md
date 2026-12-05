@@ -143,7 +143,7 @@ as a percentage, does (`p < 1`). Temperatures are points
 on a scale:
 
 ```cpp
-auto oven = point<international::degree_Fahrenheit>(id<"[0..600]">{350});
+auto oven = point<international::degree_Fahrenheit>(id<"[0..600]">{350}); // <q/units/international.hpp>
 oven.point_in(si::degree_Celsius);                       // 530/3 ℃, exactly
 ```
 

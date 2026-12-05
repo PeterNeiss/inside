@@ -515,6 +515,10 @@ namespace q
     template <auto R>
     inline constexpr mag_t<magnitude{grid_number{R}}>    mag{};
     inline constexpr mag_t<magnitude{grid_number{1}, 1}> mag_pi{};
+    // A named definition's magnitude, to a power: the catalog multiplies these into a derived constant's,
+    // mag<2> * mag_of<elementary_charge_def> / mag_of<planck_constant_def>, forming no unit.
+    template <const auto& D, int N = 1>
+    inline constexpr mag_t<D.Mag.pow(N)> mag_of{};
   } // namespace detail
 
   template <magnitude A, magnitude B>
@@ -839,6 +843,14 @@ namespace q
     constexpr origin_def(std::string_view name, dimension d) : Name{named(name)}, Dim{d} {}
     template <const kind_def* K>
     constexpr origin_def(std::string_view name, kind_t<K>) : Name{named(name)}, Dim{K->Dim} {}
+    // One at an offset (in the coherent unit) from an absolute origin (the catalog's form, which forms no point):
+    // origin_def{"ice_point", &si::absolute_zero_def, 273.15_g}.
+    constexpr origin_def(std::string_view name, const origin_def* absolute, grid_number offset)
+      : Name{named(name)}, Dim{absolute->Dim}, Absolute{absolute}, Offset{offset}
+    {
+      if (!absolute->Absolute->Name.empty()) // (by its name, not its address: see detail::has)
+        q::detail::constexpr_error<"units: an origin's offset is from an absolute origin">();
+    }
     // One at a constant point of another origin: origin_def{"ice_point", si::absolute_zero + 273.15_q * si::kelvin}
     // (defined in units/detail/define.hpp).
     template <class P>
@@ -1037,6 +1049,19 @@ namespace q
     constexpr unit_def(std::string_view sym, mag_t<M>, kind_t<K>, unit_options o = {})
       : Utf8{detail::unit_symbol_of(sym)}, Ascii{detail::checked_ascii(o.ascii)}, Dim{K->Dim}, Mag{M}, Kind{K},
         SpaceBefore{o.space_before}, Origin{o.origin} {}
+    // A unit given by its magnitude and dimension, its kind and origin the options' (the catalog's form:
+    // unit_def{"W", detail::mag<1>, q::detail::si_dimension({.L = 2, .M = 1, .T = -3})}, which forms no unit to
+    // define one).
+    template <magnitude M>
+    constexpr unit_def(std::string_view sym, mag_t<M>, dimension d, unit_options o = {})
+      : Utf8{detail::unit_symbol_of(sym)}, Ascii{detail::checked_ascii(o.ascii)}, Dim{d}, Mag{M}, Kind{o.kind},
+        SpaceBefore{o.space_before}, Origin{o.origin}
+    {
+      if (detail::has(Kind) && !(Kind->Dim == Dim))
+        q::detail::constexpr_error<"units: a unit's kind must have the unit's dimension">();
+      if (detail::has(Origin) && !(Origin->Dim == Dim))
+        q::detail::constexpr_error<"units: a unit's origin must have the unit's dimension">();
+    }
     // A unit defined by others: unit_def{"N", kg * m / s², isq::force}.
     // Its kind is the given one, else .kind, else its one factor's (min: 60 s).
     template <unit_key U>

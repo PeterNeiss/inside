@@ -72,14 +72,15 @@ and the [certified math pairs](certified.md).
 | `<q/units/math.hpp>` | math on quantities: roots of units, angles in degrees, `value_cast` across π |
 | `<q/units/random.hpp>` | `uniform<Q>(rng)` |
 | `<q/units/mdspan.hpp>` | `std::mdspan` of quantities, `view_in` (with `units/core.hpp`) |
-| `<q/units/constants.hpp>` | the physical constants as quantities |
+| `<q/units/constants.hpp>` | the physical constants as quantities, and their units: `si2019::` (c, h, e, k, N_A, …) and `codata2022::` |
+| `<q/units/international.hpp>` | the international units: `international::` yd, ft, in, mi, nmi, lb, oz, lbf, kn, ℉ |
 | `<q/units/geoalg.hpp>` | geometric algebra: `multivector`, `wedge`, the contractions, `reverse`, `grade<K>`, `inverse`, `dual`, `regressive` |
 | `<q/units/polynomial.hpp>` | polynomials: `substitute`, `derivative`, `antiderivative`, `divmod` |
 
 Each header includes what it needs and nothing more, so a translation unit
 pays only for the features it includes: `id.hpp` parses in about 0.6 s,
 most of it the standard library, `math.hpp` in about 0.7 s and `units.hpp`
-in about 1.8 s.
+in about 1.3 s.
 
 ## Examples
 

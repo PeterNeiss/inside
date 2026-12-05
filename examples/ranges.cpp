@@ -11,6 +11,7 @@
 #include <q/id.hpp>
 #include <q/id/io.hpp>
 #include <q/units.hpp>
+#include <q/units/international.hpp>
 #include <q/units/io.hpp>
 
 namespace rng   = std::ranges;

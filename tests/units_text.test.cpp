@@ -2,6 +2,8 @@
 // Quantities and points read from text with their units: parse, parse_exact, >> into an expected.
 
 #include <q/units.hpp>
+#include <q/units/constants.hpp>
+#include <q/units/international.hpp>
 #include <q/units/io.hpp>
 
 #include "units_text_other.hpp"

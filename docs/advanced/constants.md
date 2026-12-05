@@ -63,7 +63,9 @@ stay exact: `R`, `F` and `E = h·ν` are exact rationals. `.in(u)` gives the
 number in unit `u`, and `std::format` with `{:e}` prints it compactly. A
 factor of π, as in ħ or σ, rounds once, through `value_cast` (units/math.hpp).
 
-The constant's unit is in `si2019::` or `codata2022::`, under the same name.
+The constant's unit is in `si2019::` or `codata2022::`, under the same name;
+both are in this header, as the SI defining constants' units (c, h, e, k,
+N_A, …) are.
 
 ### Exact: the SI 2019 definitions and what follows
 

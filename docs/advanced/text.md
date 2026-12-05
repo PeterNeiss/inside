@@ -127,8 +127,9 @@ computed with no rounding, and Q's number type then stores it (by its
 policy and the flags `F`; `parse_exact` only where it is on the grid). A
 factor of π (° into rad) is not exact. A symbol reads as in a type's text
 ([which unit a symbol names](../guide/id.md#which-unit-a-symbol-names)): the
-catalog's tables first (its constants too, `c_0`, `g_0`), then every unit
-tag of your own declared before the call in `q::units` or a namespace in it
+catalog's tables first (its constants too, `c_0`, `g_0`, where
+`<q/units/constants.hpp>` is included), then every unit tag declared before
+the call in `q::units` or a namespace in it (the international units too)
 (unnamed ones too), found by reflection. Each call site gets the
 set it sees as a template argument, so two translation units that see
 different units get different specializations.
