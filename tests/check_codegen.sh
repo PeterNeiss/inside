@@ -47,7 +47,7 @@ calls_besides_raise() {
     /[[:space:]]call[a-z]*[[:space:]]/ { call = $0; pending = 1 }
     END { if (pending) print call }'
 }
-for fn in num_perf_add_fast num_perf_add_loop num_perf_mul_fast num_perf_sub_compound num_perf_to_double num_perf_range_sum num_perf_unit_in num_perf_unit_sum; do
+for fn in num_perf_add_fast num_perf_add_loop num_perf_mul_fast num_perf_sub_compound num_perf_to_double num_perf_store_q_format num_perf_range_sum num_perf_unit_in num_perf_unit_sum; do
   body="$(printf '%s\n' "$DIS" | sed -n "/<$fn>:/,/^\$/p")"
   [ -n "$body" ] || fail "could not find $fn in the disassembly" "$DIS"
   if [ -n "$(calls_besides_raise "$body")" ]; then
