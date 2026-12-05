@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // The SI defining constants as quantities, exact: h, e, N_A, k, the photon
-// energy E = h·ν, and the constants that follow from them. Needs C++26 big
-// grids:
+// energy E = h·ν, and the constants that follow from them, with grid numbers
+// past 64 bits:
 //
 //   g++-16 -std=c++26 -freflection -O2 -I ../../include b14_constants.cpp
 
@@ -28,7 +28,7 @@ int main()
   std::cout << std::format("k    = {:.6e}\n", pc::boltzmann_constant.in(si::joule / si::kelvin));
 
   // E = h·nu for green light, 540 THz: an exact product.
-  const quantity<si::tera(si::hertz), num<{0, 1000}>> nu{540, si::tera(si::hertz)};
+  const id<"[0..1000] [THz]"> nu{540, si::tera(si::hertz)};
   std::cout << std::format("h nu = {:.9e}\n", (pc::planck_constant * nu).in(si::joule));
 
   // R = N_A·k and F = N_A·e: every digit.
@@ -36,7 +36,7 @@ int main()
   std::cout << "F    = " << pc::faraday_constant.in(si::coulomb / si::mole) << "\n";
 
   // hbar = h/2pi: the factor of pi rounds once, onto a 10^-45 grid.
-  using fine = num<{{0, 1}, 1e-45_g}, round_half_away>;
+  using fine = id<"[0..1] 1e-45 round_half_away">;
   std::cout << std::format("hbar = {:.9e}\n", value_cast<si::joule * si::second, fine>(pc::reduced_planck_constant));
   return 0;
 }

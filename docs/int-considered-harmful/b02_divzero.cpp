@@ -13,7 +13,7 @@ using namespace q;
 
 int main()
 {
-  using val = num<{0, 100}>;
+  using val = id<"[0..100]">;
 
   val a = 7;
   val b = 3;

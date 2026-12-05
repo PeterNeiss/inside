@@ -1,8 +1,13 @@
 # Programs for "int considered harmful"
 
-Every listing and every output block in [`../int-considered-harmful.tex`](../int-considered-harmful.tex)
-comes from a program in this directory. Nothing in the paper was written by
-hand; each block was captured by compiling and running the corresponding file.
+Every program listing and every output block in
+[`../int-considered-harmful.tex`](../int-considered-harmful.tex) comes from a
+program in this directory: each block was captured by compiling and running the
+corresponding file. The few declarations quoted from the library itself (the
+`id` and `error` declarations, `examples/clock.cpp`'s carry) name their source.
+The library's CMake build compiles every program and runs the `b*` and `m*`
+ones as tests (`ctest -L paper`); `x01` and `x02` must fail with the
+diagnostics the paper quotes.
 
 ## Building
 

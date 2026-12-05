@@ -2,13 +2,13 @@
 // A like-for-like benchmark: libq against native code that enforces the
 // SAME guarantee, not against unchecked native code that enforces nothing.
 //
-// The four contenders, all computing the same sums over [0, 200]:
+// The five contenders, all computing the same sums over [0, 200]:
 //   1. native unchecked   -- plain uint8_t. No range enforcement at all.
 //   2. native clamped     -- std::clamp on every result.
 //   3. native checked     -- hand-rolled bounded struct, throws out_of_range.
-//   4. num<checked>     -- the library's default policy: the run-time inputs
+//   4. num<checked>       -- the library's default policy: the run-time inputs
 //                            and the narrowing store report into an error.
-//   5. num<unsafe>      -- the library with checking switched off.
+//   5. num<unsafe>        -- the library with checking switched off.
 //
 // Contenders 2, 3 and 4 provide the same guarantee. Those are the rows that
 // belong in a fair comparison. 1 is included only to show what the guarantee
@@ -58,8 +58,8 @@ struct checked_u8
   }
 };
 
-using bchecked = num<{0, 200}, checked>;
-using bunsafe  = num<{0, 200}, unsafe>;
+using bchecked = id<"[0..200]">;   // checked: the default
+using bunsafe  = id<"[0..200] unsafe">;
 
 template<typename F>
 static double time_ns_per_op(F&& f)

@@ -12,20 +12,23 @@
 
 using namespace q;
 
-// Units of our own: a currency, samples per second. The catalogue has
-// the per cent.
-inline constexpr auto euro = base_unit<"EUR", "currency">;
-inline constexpr auto           cent = unit<"ct", 0.01_q * euro>;
-inline constexpr auto           sps = unit<"SPS", one / si::second, {.kind = isq::frequency}>;
+// Units of our own, in q::units, where a type's text reads them: a currency,
+// samples per second. The catalogue has the per cent.
+namespace q::units
+{
+  inline constexpr auto euro = base_unit<"EUR", "currency">;
+  inline constexpr auto cent = unit<"ct", 0.01_q * euro>;
+  inline constexpr auto sps  = unit<"SPS", one / si::second, {.kind = isq::frequency}>;
+} // namespace q::units
 
-using pct         = quantity<percent, num<{0, 100}>>;
-using money       = quantity<euro, num<{{0, 1'000'000}, per<100>}, round_half_away>>;
-using angle       = quantity<si::degree, num<{0, 359}, wrap>>;   // modular
-using rad_number  = num<{{0, 7}, per<10'000>}, round_half_away>;
-using deg_number  = num<{{0, 360}, per<100>}, round_half_away>;
-using sample_rate = quantity<sps, num<{0, 192'000}>>;
-using trip        = quantity<si::kilo(si::metre), num<{{0, 500}, per<1000>}>>;
-using height      = quantity<isq::height[si::metre], num<{0, 9000}>>;
+using pct         = id<"[0..100] [%]">;
+using money       = id<"[0..1'000'000] 1/100 [EUR] round_half_away">;
+using angle       = id<"[0..359] [deg] wrap">;   // modular
+using rad_number  = id<"[0..7] 1/10'000 round_half_away">;
+using deg_number  = id<"[0..360] 1/100 round_half_away">;
+using sample_rate = id<"[0..192'000] [SPS]">;
+using trip        = id<"[0..500] 1/1000 [km]">;
+using height      = id<"[0..9000] [m]{height}">;
 
 int main()
 {
@@ -36,7 +39,7 @@ int main()
   std::cout << "angle        = " << angle{370, si::degree} << "   (370° wraps)\n";
   // Degrees <-> radians is a factor of pi: exact, then rounded once.
   auto rad = value_cast<si::radian, rad_number>(angle{90, si::degree});
-  auto deg = value_cast<si::degree, deg_number>(quantity<si::radian, num<{0, 6}>>{1, si::radian});
+  auto deg = value_cast<si::degree, deg_number>(id<"[0..6] [rad]">{1, si::radian});
   std::cout << "90° in rad   = " << rad << "\n";
   std::cout << "1 rad in deg = " << deg << "\n";
   std::cout << "sample_rate  = " << sample_rate{48'000, sps} << "\n";

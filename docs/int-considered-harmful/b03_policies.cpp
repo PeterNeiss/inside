@@ -11,10 +11,10 @@
 
 using namespace q;
 
-using checked_100 = num<{0, 100}, checked>;
-using clamp_100   = num<{0, 100}, clamp>;
-using wrap_360    = num<{0, 359}, wrap>;
-using digit       = num<{0, 9}>;
+using checked_100 = id<"[0..100]">;   // checked: the default policy
+using clamp_100   = id<"[0..100] clamp">;
+using wrap_360    = id<"[0..359] wrap">;
+using digit       = id<"[0..9]">;
 
 int main(int argc, char**)
 {

@@ -32,15 +32,15 @@ namespace
     return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() / n;
   }
 
-  using angle = num<{{-8, 8}, per<16384>}, round_half_away>;          // inputs
-  using pos   = num<{{just<1, 256>, 256}, per<256>}, round_half_away>;
-  using unit4 = num<{{0, 4}, per<65536>}, round_half_away>;
+  using angle = id<"[-8..8] 1/16384 round_half_away">;          // inputs
+  using pos   = id<"[1/256..256] 1/256 round_half_away">;
+  using unit4 = id<"[0..4] 1/65536 round_half_away">;
 
   // Outputs as fine as a double: every one has close to 2^53 slots.
   using sin_fine  = math::unit_amplitude<(std::uint64_t{1} << 52)>;                                      // 2^-52
-  using exp_fine  = num<{{0, 4096}, per<(std::uint64_t{1} << 40)>}, round_half_away>;  // 2^-40
-  using log_fine  = num<{{-8, 8}, per<(std::uint64_t{1} << 48)>}, round_half_away>;    // 2^-48
-  using sqrt_fine = num<{{0, 2}, per<(std::uint64_t{1} << 51)>}, round_half_away>;     // 2^-51
+  using exp_fine  = id<"[0..4096] 0x1p-40 round_half_away">;   // 2^-40
+  using log_fine  = id<"[-8..8] 0x1p-48 round_half_away">;     // 2^-48
+  using sqrt_fine = id<"[0..2] 0x1p-51 round_half_away">;      // 2^-51
 }
 
 int main()

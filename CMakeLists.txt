@@ -188,6 +188,7 @@ if(LIBQ_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
     add_subdirectory(docs/proposal)
+    add_subdirectory(docs/int-considered-harmful)
 endif()
 
 if(LIBQ_BUILD_EXAMPLES)

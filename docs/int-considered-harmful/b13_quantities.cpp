@@ -18,32 +18,32 @@ concept addable = requires(A a, B b) { a + b; };
 int main()
 {
   // A conversion multiplies the grid, not the number: same raw, exact.
-  quantity<si::kilo(si::metre), num<{{0, 500}, per<1000>}>> trip{12.5, si::kilo(si::metre)};
+  id<"[0..500] 1/1000 [km]"> trip{12.5, si::kilo(si::metre)};
   auto metres = trip.in(si::metre);
   std::cout << "12.5 km in m       = " << metres << "   (raw "
             << trip.numerical_value_in(si::kilo(si::metre)).raw() << " -> "
             << metres.numerical_value_in(si::metre).raw() << ")\n";
 
   // A temperature is a point; its origin moves by an exact offset.
-  auto room = point<si::degree_Celsius>(num<{{-50, 50}, per<10>}>{20});
+  auto room = point<si::degree_Celsius>(id<"[-50..50] 1/10">{20});
   std::cout << "20 C in K          = " << room.point_for(si::absolute_zero).in(si::kelvin) << "\n";
 
   // One dimension, two kinds: hertz and becquerel are both 1/s.
-  quantity<si::hertz, num<{0, 1000}>>     f{50, si::hertz};
-  quantity<si::becquerel, num<{0, 1000}>> a{50, si::becquerel};
+  id<"[0..1000] [Hz]"> f{50, si::hertz};
+  id<"[0..1000] [Bq]"> a{50, si::becquerel};
   static_assert(!addable<decltype(f), decltype(a)>);
   std::cout << "50 Hz + 50 Bq      : does not compile\n";
 
   // A width times a height is an area.
-  quantity<isq::width[si::metre], num<{0, 10}>>  w{3, si::metre};
-  quantity<isq::height[si::metre], num<{0, 10}>> h{4, si::metre};
-  quantity<isq::area[square(si::metre)], num<{0, 100}>> floor_area = w * h;
+  id<"[0..10] [m]{width}">     w{3, si::metre};
+  id<"[0..10] [m]{height}">    h{4, si::metre};
+  id<"[0..100] [m^2]{area}">   floor_area = w * h;
   std::cout << "3 m x 4 m          = " << floor_area << "\n";
 
   // A ratio of two lengths is dimensionless: it converts to a plain num.
-  quantity<si::kilo(si::metre), num<{1, 10}>> run{3, si::kilo(si::metre)};
-  quantity<si::metre, num<{1, 10}>>           step{2, si::metre};
-  num<{0, 10000}, round_half_away> ratio = run / step;
+  id<"[1..10] [km]">                 run{3, si::kilo(si::metre)};
+  id<"[1..10] [m]">                  step{2, si::metre};
+  id<"[0..10000] round_half_away">   ratio = run / step;
   std::cout << "3 km / 2 m         = " << ratio << "\n";
   return 0;
 }

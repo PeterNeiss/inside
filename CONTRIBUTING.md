@@ -54,6 +54,7 @@ math functions.
 |---|---|
 | `example` | the 46 programs in `examples/` |
 | `proposal` | the programs the papers in `docs/proposal/` quote, and that the papers quote them verbatim |
+| `paper` | the programs of *int considered harmful* (`docs/int-considered-harmful/`): the `b*` and `m*` ones run, `x01` and `x02` keep their diagnostics (the others only compile) |
 | `compile-fail` | `tests/fail/`: ill-formed uses that must keep their diagnostics; each case names the expected message on its first line (`// EXPECT: …`) |
 | `fuzz` | the property fuzzer (in an optimized build only: `Release`, `RelWithDebInfo`, `MinSizeRel`) |
 | `differential` | the differential oracle (`tests/differential`, when Python 3 is found), which recomputes arithmetic, stores and conversions exactly in Python |

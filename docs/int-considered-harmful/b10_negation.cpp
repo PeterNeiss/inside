@@ -12,11 +12,11 @@ using namespace q;
 
 int main()
 {
-  using temp = num<{-40, 125}>;   // an asymmetric range, on purpose
+  using temp = id<"[-40..125]">;   // an asymmetric range, on purpose
 
   constexpr temp coldest{-40};
 
-  // -coldest has type num<{-125, 40}> -- the interval is mirrored.
+  // -coldest has type id<"[-125..40]"> -- the interval is mirrored.
   static_assert(-coldest == 40);
   std::cout << "coldest            = " << coldest << "\n";
   std::cout << "-coldest           = " << (-coldest) << "   (representable by construction)\n";

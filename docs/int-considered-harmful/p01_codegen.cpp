@@ -14,12 +14,12 @@
 
 using namespace q;
 
-using val = num<{0, 1000}>;
+using val = id<"[0..1000]">;
 
 // The libq version.
 [[gnu::noinline]] auto num_add(val a, val b)
 {
-  return a + b;   // num<{0, 2000}>: the sum widens, nothing to check
+  return a + b;   // id<"[0..2000]">: the sum widens, nothing to check
 }
 
 // The native version, for comparison.
@@ -29,7 +29,7 @@ using val = num<{0, 1000}>;
 }
 
 // A unit conversion rescales the grid and keeps the raw.
-using km = quantity<si::kilo(si::metre), num<{{0, 100}, per<1000>}>>;
+using km = id<"[0..100] 1/1000 [km]">;
 
 [[gnu::noinline]] auto to_mm(km d)
 {
@@ -40,7 +40,7 @@ using km = quantity<si::kilo(si::metre), num<{{0, 100}, per<1000>}>>;
 // [0, 1000], so on a checked element it names a channel (on_error(ec) checks
 // every pass, and the loop stays scalar); unsafe states that the caller keeps
 // it in range.
-using fast = num<{0, 1000}, unsafe>;
+using fast = id<"[0..1000] unsafe">;
 
 [[gnu::noinline]] void num_loop(fast* data, int n)
 {
