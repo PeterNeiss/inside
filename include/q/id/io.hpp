@@ -867,13 +867,15 @@ struct std::formatter<q::id<K>>
       return this->Numeric.format(d::to_value(b), ctx);
     else if (!this->HasSpec)
     {
+      // (The text through std::formatter<std::string_view>, which writes it at once; ranges::copy into
+      // ctx.out() wrote a character at a time.)
       if constexpr (d::buffered_text<B>)
       {
         char buf[d::text_buffer];
-        return std::ranges::copy(std::string_view(buf, d::write_text(buf, b)), ctx.out()).out;
+        return std::formatter<std::string_view>{}.format(std::string_view(buf, d::write_text(buf, b)), ctx);
       }
       else
-        return std::ranges::copy(q::to_string(b), ctx.out()).out;
+        return std::formatter<std::string_view>{}.format(q::to_string(b), ctx);
     }
     else
       return this->Numeric.write_exact(d::exact_of(b), this->Numeric.plain_text(b), d::display_rounding<B>, ctx);
