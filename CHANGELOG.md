@@ -43,6 +43,25 @@ github.com/PeterNeiss/libq.
 
 ### Changed
 
+- Compiles take about a quarter less time and a third less memory: the 46
+  examples 313 s → 238 s of CPU, the largest translation unit 1.33 GB →
+  0.9 GB.
+  - `<q/math.hpp>` no longer computes π's bounds for `tan` in every
+    translation unit; they are literals now, checked against the computed
+    ones by a test (the header alone 2.4 s → 0.7 s).
+  - A number past 64 bits (a literal, an id's text, grid arithmetic) is no
+    longer interned at each step of reading or reducing it
+    (`examples/rsa.cpp` 21 s → 7.6 s, 1.33 GB → 0.61 GB).
+  - A quantity's unit symbol is written while compiling, so a translation
+    unit that prints quantities holds 10–18 % less code.
+- Faster at run time (perfmap's instruction counts):
+  - an integer stored onto a grid whose limits are no integers
+    (`formats::uq8_8`, `[0..1) 1/4`) is two compares and a shift (60
+    instructions and 4 calls before, under `unsafe` too);
+  - `to_string` of a quantity 715 → 264 instructions; `std::format` of a
+    num that is no integer 7–14 % fewer;
+  - `parse` 37 instructions fewer: its plain-decimal fast path is always
+    inline.
 - The benchmarks (`libq.bench`, docs/performance.md, tools/perf_gate) are
   measured by a harness of the repository's own, tests/bench_harness.hpp,
   instead of nanobench: the same method (11 epochs of about 1 ms, medians,

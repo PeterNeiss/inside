@@ -258,11 +258,15 @@ namespace q::detail
           {
             return assign_exact<R>(lhs, exact_of(rhs), policy, action); // fractional limits: exactly
           }
-          else if (not includes(interval_of<L>, rhs))
+          else
           {
-            // Limits that are no integers:
-            // the rational path, so a fractional Lower or Upper drives the clamp or the error correctly.
-            return assignment<L, rational>::assign(lhs, rational{rhs}, policy, action);
+            // Limits that are no integers: an integer lies in [Lower, Upper] when it lies in [⌈Lower⌉, ⌊Upper⌋],
+            // two int64 compares. Past them the rational path, so a fractional Lower or Upper drives the clamp or
+            // the error correctly.
+            constexpr std::int64_t nlo{static_cast<std::int64_t>(ceil(lower64<L>))};
+            constexpr std::int64_t nhi{static_cast<std::int64_t>(floor(upper64<L>))};
+            if (std::cmp_less(rhs, nlo) || std::cmp_greater(rhs, nhi)) [[unlikely]]
+              return assignment<L, rational>::assign(lhs, rational{rhs}, policy, action);
           }
         }
 

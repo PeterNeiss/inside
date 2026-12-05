@@ -294,13 +294,15 @@ namespace q::detail
 
   // [-+]digits[.digits] with at most 18 digits in all, and nothing else
   // (no separators, exponent or base prefix: the full grammar reads those).
+  // (Always inline: parse's fast path, which GCC's unit-growth limit otherwise leaves out of line in some
+  // translation units, 30 instructions more a call.)
   struct plain_decimal_t
   {
     std::int64_t Value;
     int          Decimals;
     bool         Ok;
   };
-  constexpr plain_decimal_t plain_decimal(const char* first, const char* last) noexcept
+  [[gnu::always_inline]] constexpr plain_decimal_t plain_decimal(const char* first, const char* last) noexcept
   {
     constexpr plain_decimal_t no{0, 0, false};
     bool neg{false};

@@ -17,6 +17,7 @@
 // disassembly is easy to slice. x86-64 GCC only (see CMakeLists guard).
 
 #include <q/id.hpp>
+#include <q/id/formats.hpp>
 #include <q/units.hpp>
 #include <cstddef>
 
@@ -57,6 +58,10 @@ extern "C" long num_perf_mul_fast(long a, long b) {
 using D = id<"[-8..8] 1/16384 round_half_away">;
 
 extern "C" double num_perf_to_double(D a) { return to<double>(a); }
+
+// An integer stored onto a Q format whose upper limit is no integer (uq8_8, [0, 65535/256]): its range test is two
+// integer compares against [⌈Lower⌉, ⌊Upper⌋], not the rational comparison of a fractional limit.
+extern "C" long num_perf_store_q_format(int a) { return static_cast<long>(formats::uq8_8{a, unsafe}.raw()); }
 
 // Compound subtraction fast path: `-=` on same-notch integer-backed grids
 // must subtract raws directly (index-raw Q8.8 here — the case that would

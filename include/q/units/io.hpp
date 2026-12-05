@@ -12,10 +12,12 @@
 #include <q/units/detail/unit_text.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cstdint>
 #include <expected>
 #include <format>
 #include <istream>
+#include <meta>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -118,29 +120,27 @@ namespace q
       return p != 0 && s.empty() ? "?" : s;
     }
 
-    inline void append_exponent(std::string& s, int e, text_encoding enc)
+    constexpr void append_exponent(std::string& s, int e, text_encoding enc)
     {
       if (e == 1)
         return;
+      char       digits[12];
+      const auto end{std::to_chars(digits, digits + sizeof digits, enc == text_encoding::ascii ? e : e < 0 ? -e : e).ptr};
       if (enc == text_encoding::ascii)
       {
         s += '^';
-        s += std::to_string(e);
+        s.append(digits, end);
         return;
       }
       if (e < 0)
-      {
         s += text_superscripts[10];
-        e = -e;
-      }
-      const std::string digits{std::to_string(e)};
-      for (char c : digits)
-        s += text_superscripts[c - '0'];
+      for (const char* c = digits; c != end; ++c)
+        s += text_superscripts[*c - '0'];
     }
 
     // The atoms of one sign with |exponent| (sign ±1), or all of them with their own exponent (sign 0).
     // The blade atoms and polynomial variables come last, in their order: 2 m·e₁, 3 m·x².
-    inline void append_atoms(std::string& s, const unit_value& u, int sign, text_encoding enc)
+    constexpr void append_atoms(std::string& s, const unit_value& u, int sign, text_encoding enc)
     {
       bool first{true};
       for (const bool blades : {false, true})
@@ -161,7 +161,7 @@ namespace q
 
   // The symbol of a unit: "km", "kg·m²/s²", "s⁻¹", "[1/381·ft]" (a scaled unit); ASCII joins with '*'.
   // A symbol holds no space, so a quantity's text is a number and one unit token.
-  inline std::string unit_symbol(const unit_value& u, text_encoding enc = text_encoding::utf8)
+  constexpr std::string unit_symbol(const unit_value& u, text_encoding enc = text_encoding::utf8)
   {
     std::string s;
     const int   num{
@@ -199,18 +199,32 @@ namespace q
     return unit_symbol(unit_t<U>::value, enc);
   }
 
+  namespace detail
+  {
+    // A unit's symbol, written while compiling: a program that prints a quantity holds its symbol's text, not the
+    // code that writes symbols (and prints a scale's ratio).
+    template <unit_value U, text_encoding E>
+    inline constexpr std::string_view unit_symbol_text{std::define_static_string(unit_symbol(U, E))};
+    template <unit_value U>
+    constexpr std::string_view symbol_text_of(text_encoding enc)
+    {
+      return enc == text_encoding::ascii ? unit_symbol_text<U, text_encoding::ascii>
+                                         : unit_symbol_text<U, text_encoding::utf8>;
+    }
+  } // namespace detail
+
   // "5 km", "90°", "3" (unit one).
   template <quantity_like QR>
   std::string to_string(const QR& q, text_encoding enc = text_encoding::utf8)
   {
     constexpr q::reference R{QR::reference};
-    std::string       s  {q::to_string(q::detail::value_of(q))};
-    const std::string sym{unit_symbol(R.unit(), enc)};
+    std::string            s  {q::to_string(q::detail::value_of(q))};
+    const std::string_view sym{detail::symbol_text_of<R.unit()>(enc)};
     if (sym.empty())
       return s;
     const bool space{enc == text_encoding::ascii ? detail::space_before_ascii(R.unit())
                                                  : detail::space_before(R.unit())};
-    return s + (space ? " " : "") + sym;
+    return (s += space ? " " : "") += sym;
   }
 
   template <quantity_like QR>
@@ -276,7 +290,7 @@ struct std::formatter<Q> : std::formatter<typename Q::rep>
   {
     constexpr q::reference R{Q::reference};
     auto              out{std::formatter<typename Q::rep>::format(q::detail::value_of(q), ctx)};
-    const std::string sym{q::unit_symbol(R.unit())};
+    constexpr std::string_view sym{q::detail::unit_symbol_text<R.unit(), q::text_encoding::utf8>};
     if (sym.empty())
       return out;
     if constexpr (q::detail::space_before(R.unit()))
