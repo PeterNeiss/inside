@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// Opt-in: the math functions on q::quantity, over the correctly rounded engine (math.hpp).
+// Opt-in: the math functions on quantities, over the correctly rounded engine (math.hpp).
 // Kept apart from units.hpp, which stays free of the engine's compile time.
 // Each math::fn takes quantities too, in every call form (math/detail/functions.hpp):
 //

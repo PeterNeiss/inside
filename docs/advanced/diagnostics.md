@@ -65,31 +65,33 @@ or a trait's parts), it prints as the structure behind it: its kind, its unit, w
 kinds a product is made of. km, a unit and its own kind:
 
 ```text
-reference{(& isq::length_def), unit_value{unit_atom [6]{unit_atom{(& si::metre_def), 3, 1}},
-                                          magnitude{grid_number{1, 1, 0}, 0}},
-          true, recipe{kind_factor [6](), 0}}
+q::reference{(& q::units::isq::length_def),
+             q::unit_value{q::unit_atom [6]{q::unit_atom{(& q::units::si::metre_def), 3, 1}},
+                           q::magnitude{q::grid_number{1, 1, 0}, 0}},
+             true, q::recipe{q::kind_factor [6](), 0}}
 ```
 
 | Part | Means |
 |---|---|
-| `(& isq::length_def)` | the quantity kind, `isq::length`, by its definition object; `(& kind_def::none)` for none (any quantity of the dimension, as `si::metre / si::second` gives) |
-| `unit_value{unit_atom [6]{…}, …}` | the unit's factors, each a named unit (`si::metre`, by its definition object), its decimal prefix as a power of 10 (3: kilo) and its exponent (1) |
-| `magnitude{grid_number{1, 1, 0}, 0}` | the unit's extra factor as a grid number and a power of π: here 1·π⁰ |
+| `(& q::units::isq::length_def)` | the quantity kind, `isq::length`, by its definition object; `(& q::kind_def::none)` for none (any quantity of the dimension, as `si::metre / si::second` gives) |
+| `q::unit_value{q::unit_atom [6]{…}, …}` | the unit's factors, each a named unit (`si::metre`, by its definition object), its decimal prefix as a power of 10 (3: kilo) and its exponent (1) |
+| `q::magnitude{q::grid_number{1, 1, 0}, 0}` | the unit's extra factor as a grid number and a power of π: here 1·π⁰ |
 | `true` | whether the kind is a unit's own (any kind of it) rather than exactly that kind |
-| `recipe{…}` | the kinds a product is made of (`isq::width * isq::height`), empty otherwise |
+| `q::recipe{…}` | the kinds a product is made of (`isq::width * isq::height`), empty otherwise |
 
 A velocity in m/s, exactly the kind `isq::velocity`:
 
 ```text
-reference{(& isq::velocity_def),
-          unit_value{unit_atom [6]{unit_atom{(& si::metre_def), 0, 1}, unit_atom{(& si::second_def), 0, -1}},
-                     magnitude{grid_number{1, 1, 0}, 0}},
-          false, recipe{kind_factor [6](), 0}}
+q::reference{(& q::units::isq::velocity_def),
+             q::unit_value{q::unit_atom [6]{q::unit_atom{(& q::units::si::metre_def), 0, 1},
+                                            q::unit_atom{(& q::units::si::second_def), 0, -1}},
+                           q::magnitude{q::grid_number{1, 1, 0}, 0}},
+             false, q::recipe{q::kind_factor [6](), 0}}
 ```
 
 A unit or kind of your own declared in one line is spelled by its content
-instead: `(& definition<unit_def, symbol_text{"ftm", 3}, …>::value)`, with
-what it is defined by, and `(& definition<kind_def, symbol_text{"depth", 5}, …>::value)`.
+instead: `(& q::definition<q::unit_def, q::symbol_text{"ftm", 3}, …>::value)`, with
+what it is defined by, and `(& q::definition<q::kind_def, q::symbol_text{"depth", 5}, …>::value)`.
 Declare it as a named definition, as the catalog does, and it prints by name
 ([units of your own](../guide/units.md#units-of-your-own)):
 
@@ -97,7 +99,7 @@ Declare it as a named definition, as the catalog does, and it prints by name
 namespace q::units
 {
   inline constexpr unit_def fathom_def{"ftm", 1.8288_q * si::metre};
-  inline constexpr auto     fathom = defined_by<fathom_def>;   // unit_atom{(& q::units::fathom_def), 0, 1}
+  inline constexpr auto     fathom = defined_by<fathom_def>;   // q::unit_atom{(& q::units::fathom_def), 0, 1}
 }
 ```
 

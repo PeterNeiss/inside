@@ -19,7 +19,7 @@
 //   sum, dot, matrix_vector_product, matrix_product
 //                                           exact totals in the elements' (or products') unit,
 //                                           converted to the target's unit and checked once
-//   q::view_in(m, u)                      the same quantities read in unit u: q.in<U>(), the raw unchanged
+//   q::view_in(m, u)                        the same quantities read in unit u: q.in<U>(), the raw unchanged
 namespace q::detail
 {
   // A quantity's number is its rep. Its total into Q: the exact sum of the numbers in the elements' unit,

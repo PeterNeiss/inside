@@ -106,11 +106,10 @@ the floating-point tiers only ever return the integer path's point
 
 - It turns on by itself when `__STDC_HOSTED__ == 0` (`-ffreestanding`), or set
   the CMake option `LIBQ_MATH_NO_FP=ON`, or define the macro.
-- The smoke `nofp_smoke` compiles every header but the text ones and the
-  random ones with a *poison* `<cmath>` first on the include path, so any
-  `<cmath>` that sneaks in breaks the build. The text headers are left out
-  because `<format>` includes `<cmath>`, the random ones because `<random>`
-  does.
+- The smoke `nofp_smoke` compiles every header but the random ones with a
+  *poison* `<cmath>` first on the include path, so any `<cmath>` that sneaks
+  in breaks the build. The random ones are left out because `<random>`
+  includes `<cmath>`.
 - The whole test suite also runs with `LIBQ_MATH_NO_FP=ON` on a hosted
   build, units included.
 - Every math function is `constexpr`, so it works at compile time too.

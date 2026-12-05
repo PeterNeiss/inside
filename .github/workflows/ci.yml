@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests and pushes run every build option once; the weekly run
+        # Pull requests and pushes run the four main configurations; the weekly run
         # (and workflow_dispatch) adds the slow tests, the certify test over
         # every certified pair, and TSan.
         config: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -44,7 +44,7 @@ jobs:
           san="-fsanitize=address,leak,pointer-compare,pointer-subtract,undefined -fsanitize-undefined-trap-on-error"
           case "${{ matrix.config }}" in
             debug-maxsan)         args=(-DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=$san") ;;
-            release)              args=(-DCMAKE_BUILD_TYPE=Release) ;;
+            release)              args=(-DCMAKE_BUILD_TYPE=Release -DLIBQ_BUILD_TOOLS=ON) ;;
             release-nofp)         args=(-DCMAKE_BUILD_TYPE=Release -DLIBQ_MATH_NO_FP=ON) ;;
             debug-werror)         args=(-DCMAKE_BUILD_TYPE=Debug -DLIBQ_WARNINGS_AS_ERRORS=ON) ;;
             debug-slow)           args=(-DCMAKE_BUILD_TYPE=Debug -DLIBQ_SLOW_TESTS=ON) ;;

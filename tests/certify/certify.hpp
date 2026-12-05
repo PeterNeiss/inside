@@ -73,23 +73,6 @@
 
 namespace q::certify {
 
-// A grid from its fields' raw parts (numerator magnitude, signed
-// denominator), as a demangled symbol spells them: find_grids.py's form.
-constexpr grid grid_from(std::uint64_t lo_n,
-                         std::int64_t  lo_d,
-                         std::uint64_t hi_n,
-                         std::int64_t  hi_d,
-                         std::uint64_t notch_n,
-                         std::int64_t  notch_d,
-                         std::uint64_t max_n = 0,
-                         std::int64_t  max_d = 1) {
-    using detail::rational_from_parts;
-    grid g{interval{rational_from_parts(lo_n, lo_d), rational_from_parts(hi_n, hi_d)},
-           rational_from_parts(notch_n, notch_d)};
-    g.MaxDenominator = rational_from_parts(max_n, max_d);
-    return g;
-}
-
 // "{[-4, 4], 1/4} round_half_away, clamp": the grid's limits and notch as
 // fractions, and the policy's flags by name.
 inline std::string number_text(const grid_number& v) {
@@ -180,7 +163,7 @@ inline void hash_record(sha256& h, const record& r) {
 
 inline std::string record_text(const record& r) {
     if (r.Kind == 2)
-        return "errc " + std::to_string(r.Magnitude);
+        return "error " + std::to_string(r.Magnitude);
     return (r.Kind == 1 ? "-" : "") + std::to_string(r.Magnitude) + "/" + std::to_string(r.Denominator);
 }
 
@@ -457,9 +440,9 @@ inline const char* page_header =
     "Every input of each pair was computed twice, as a run-time call and on the integer path alone (what\n"
     "constant evaluation and an `LIBQ_MATH_NO_FP` build compute). A certified pair has no input where\n"
     "the two differ and no result left undecided at the engine's precision cap: every result is the correctly\n"
-    "rounded point, the same in every build. The hash covers every result, so a build on another compiler,\n"
-    "platform or FPU reproduces it exactly. Every CI configuration checks the pairs up to 2^20 inputs, and\n"
-    "the weekly run all of them.\n"
+    "rounded point, the same in every build. The hash covers every result, so a build on another platform,\n"
+    "FPU or GCC version reproduces it exactly. CI's optimized configurations check the pairs up to 2^20\n"
+    "inputs, its debug ones those up to 4096, and the weekly run all of them.\n"
     "[advanced/certify.md](advanced/certify.md) explains the tool, the hash, and how to certify the grids of your own "
     "program.\n"
     "\n";

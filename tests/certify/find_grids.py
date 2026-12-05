@@ -24,6 +24,7 @@ an inlined call leaves no symbol. docs/advanced/certify.md has the whole workflo
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -43,11 +44,12 @@ BINARY = {"atan2", "hypot", "pow"}  # atan2<Out, Y, X>, hypot<Out, X, Y>, pow<Ou
 EVAL = re.compile(r"q::math::detail::entry::(\w+?)_fn(?:<(-?\d+)[uUlL]*>)?::eval<")
 PI_TRIG = re.compile(r"q::detail::pi_trig<")
 NUMBER = r"(-?\d+)[uUlL]*"
-# A grid number: grid_number{Num, Den[, Big]}, the magnitude and the signed
-# denominator, with trailing defaults left out (Den 1, Big null). Den 0 marks
-# a value past 64 bits, held by Big.
-GRID_NUMBER = re.compile(r"grid_number\{(\d+)[uUlL]*(?:, (-?\d+)[uUlL]*)?(?:, [^{}]*)?\}")
-FLAGS = re.compile(r"^\s*" + NUMBER + r"\s*$")
+# A type's key is its canonical text (include/q/id/detail/id_text.hpp has the grammar), which a demangled
+# name spells as a char array: q::key{char [2048]{(char)91, (char)48, ...}} is "[0...". KEY finds them.
+KEY = re.compile(r"q::key\{char \[\d+\]\{((?:\(char\)-?\d+(?:, )?)*)\}\}")
+NUM = r"-?(?:0x[0-9a-f]+(?:p\d+)?|\d+)(?:/(?:0x[0-9a-f]+(?:p\d+)?|\d+))?"
+# A num's canonical text: the interval, the step or a continuous grid's <max denominator>, the flags.
+ID_TEXT = re.compile(rf"([\[(])({NUM})(?:\.\.({NUM}))?([\])])(?: ({NUM}|<{NUM}>))?(?: ([a-z_0-9|]+))?")
 OBJECT_SUFFIXES = {".o", ".obj", ".a", ".so", ".dylib", ".lib"}
 MAGICS = (b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe", b"\xcf\xfa\xed\xfe",
           b"!<arch>")
@@ -65,23 +67,32 @@ def is_binary(path):
 
 
 def symbols(nm, path):
-    """The demangled defined symbols of one file that mention the math engine."""
+    """The demangled defined symbols of one file that mention the math engine, each key as its text."""
     for command in ([nm, "-C", "--defined-only", str(path)], [nm, "-C", str(path)]):
         try:
             out = subprocess.run(command, capture_output=True, text=True, errors="replace")
         except FileNotFoundError:
             sys.exit(f"find_grids.py: {nm} not found (pass --nm)")
         if out.returncode == 0:
-            return [line for line in out.stdout.splitlines() if "q::" in line]
+            return [KEY.sub(key_text, line) for line in out.stdout.splitlines() if "q::" in line]
     return []
+
+
+def key_text(m):
+    chars = bytes(int(c) & 0xFF for c in re.findall(r"-?\d+", m.group(1)))
+    return 'q::key{"' + chars.decode("utf-8", "replace") + '"}'
 
 
 def template_args(text, start):
     """The top-level arguments of the template argument list opening at text[start] == '<'."""
-    args, depth, braces, begin = [], 0, 0, start + 1
+    args, depth, braces, quoted, begin = [], 0, 0, False, start + 1
     for i in range(start, len(text)):
         c = text[i]
-        if c == "<":
+        if c == '"':
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif c == "<":
             depth += 1
         elif c == ">":
             depth -= 1
@@ -103,95 +114,73 @@ class Unsupported(Exception):
 
 
 def parse_num(arg):
-    """A num<grid{...}, flags> argument: the grid's raw fields and the flags."""
-    if "num<" not in arg or "grid{" not in arg:
+    """An id<"text"> argument of a num: its text, its grid as certify prints it, and its count of points."""
+    m = re.fullmatch(r'q::id<q::key\{"(.*)"\}>', arg)
+    if not m:
         raise Unsupported("not a num")
-    open_ = arg.index("grid{") + len("grid")
-    depth = 0
-    for close in range(open_, len(arg)):
-        depth += {"{": 1, "}": -1}.get(arg[close], 0)
-        if depth == 0:
-            break
-    literal = arg[open_:close + 1]
-    parts = [grid_number_field(n, d) for n, d in GRID_NUMBER.findall(literal)]
-    if len(parts) != 4:
-        raise Unsupported(f"unexpected grid {literal!r}")
-    rest = arg[close + 1:].lstrip(", ").rstrip(">").strip()
-    flags = FLAGS.match(rest)
-    if not flags:
-        raise Unsupported(f"unexpected policy {rest!r}")
-    return {"fields": parts, "flags": int(flags.group(1))}
+    text = m.group(1)
+    g = ID_TEXT.fullmatch(text)
+    if not g:
+        raise Unsupported(f"not a num: {text!r}")
+    open_lo, lo, hi, open_hi, step, flags = g.groups()
+    lo = fraction(lo)
+    hi = fraction(hi) if hi is not None else lo
+    max_den = Fraction(0)
+    if step is not None and step.startswith("<"):  # continuous
+        notch, max_den = Fraction(0), fraction(step[1:-1])
+    elif step is not None:
+        notch = fraction(step)
+    elif lo == hi and g.group(3) is None:  # a point
+        notch = Fraction(0)
+    else:  # the notch the written limits derive: gcd(1, lo, hi)
+        den = lo.denominator * hi.denominator
+        notch = Fraction(math.gcd(den, int(lo * den), int(hi * den)), den)
+    if open_lo == "(":
+        lo += notch
+    if open_hi == ")":
+        hi -= notch
+    count = None if notch == 0 and lo != hi else 1 if notch == 0 else int((hi - lo) / notch) + 1
+    extra = f", den ≤ {number(max_den)}" if max_den != 0 else ""
+    return {"text": text, "grid": f"{{[{number(lo)}, {number(hi)}], {number(notch)}{extra}}} {flags_text(flags)}",
+            "slots": count}
 
 
-def grid_number_field(num, den):
-    """A printed grid number's fields: the magnitude and the signed denominator."""
-    d = int(den) if den else 1
-    if d == 0:
-        raise Unsupported("a grid number past the 64-bit rational")
-    return rational_field(-int(num) if d < 0 else int(num), abs(d))
+def fraction(text):
+    """A number of the canonical text: decimal, 0x hexadecimal, or 0x…p… (times 2 to the power)."""
+    def whole(s):
+        if not s.startswith("0x"):
+            return int(s)
+        digits, _, exp = s[2:].partition("p")
+        return int(digits, 16) << int(exp or 0)
+
+    sign = -1 if text.startswith("-") else 1
+    n, _, d = text.lstrip("-").partition("/")
+    return sign * Fraction(whole(n), whole(d) if d else 1)
 
 
-def rational_field(n, d):
-    """A grid number as the 64-bit rational's fields: the magnitude and the
-    denominator with the sign. Past them the pair has no certify spelling."""
-    if abs(n) >= 1 << 64 or d >= 1 << 63:
-        raise Unsupported("a grid number past the 64-bit rational")
-    return (abs(n), -d if n < 0 else d)
-
-
-def value(field):
-    n, d = field
-    return Fraction(-n if d < 0 else n, abs(d))
+def number(v):
+    return str(v.numerator) if v.denominator == 1 else f"{v.numerator}/{v.denominator}"
 
 
 def slots(t):
-    lo, hi, notch, max_den = (value(f) for f in t["fields"])
-    if notch == 0:
-        if lo != hi:
-            raise Unsupported("a continuous input grid has no finite set of inputs")
-        return 1
-    return int((hi - lo) / notch) + 1
+    if t["slots"] is None:
+        raise Unsupported("a continuous input grid has no finite set of inputs")
+    return t["slots"]
 
 
-FLAG_NAMES = [(1 << 32, "clamp"), (1 << 33, "wrap")]
-ROUNDING = [((1 << 8) | 16, "round_half_even"), ((1 << 7) | 16, "round_ceil"), ((1 << 6) | 16, "round_floor"),
-            ((1 << 5) | 16, "round_half_away"), (16, "round_toward_zero")]
+ROUNDING = ["round_half_even", "round_ceil", "round_floor", "round_half_away", "round_toward_zero"]
 
 
-def flags_text(f):
-    """The policy by name, as certify.hpp prints it."""
-    names = []
-    unsafe = (1 << 36) | 16
-    if f & (1 << 36):
-        names.append("unsafe")
-        f &= ~unsafe
-    for bits, name in ROUNDING:
-        if f & bits == bits:
-            names.append(name)
-            break
-    f &= ~((1 << 8) | (1 << 7) | (1 << 6) | (1 << 5) | 16)
-    for bits, name in FLAG_NAMES:
-        if f & bits:
-            names.append(name)
-            f &= ~bits
-    if f:
-        names.append(hex(f))
-    return ", ".join(names) or "checked"  # the default policy has no bits
-
-
-def grid_text(t):
-    def num(f):
-        v = value(f)
-        return str(v.numerator) if v.denominator == 1 else f"{v.numerator}/{v.denominator}"
-
-    lo, hi, notch, max_den = t["fields"]
-    extra = f", den ≤ {num(max_den)}" if value(max_den) != 0 else ""
-    return f"{{[{num(lo)}, {num(hi)}], {num(notch)}{extra}}} {flags_text(t['flags'])}"
+def flags_text(flags):
+    """The policy by name, in certify.hpp's order: unsafe, the rounding mode, clamp, wrap, the rest."""
+    words = flags.split("|") if flags else []
+    order = ["unsafe"] + ROUNDING + ["clamp", "wrap"]
+    words.sort(key=lambda w: order.index(w) if w in order else len(order))
+    return ", ".join(words) or "checked"  # the default policy has no flags
 
 
 def spelling(t):
-    raw = ", ".join(f"{n}ull, {d}ll" for n, d in t["fields"])
-    return f"bi::num<bi::certify::grid_from({raw}), {t['flags']}ull>"
+    return f'bi::id<"{t["text"]}">'
 
 
 def scan(folders, nm):
@@ -288,9 +277,9 @@ def main():
     pairs.sort(key=lambda p: (p["function"], p["slots"]))
     print(f"find_grids: {scanned} files scanned, {len(pairs)} math pairs found")
     for p in pairs:
-        ins = " x ".join(grid_text(t) for t in p["inputs"])
+        ins = " x ".join(t["grid"] for t in p["inputs"])
         name = p["function"] + (f"<{p['base']}>" if p["base"] is not None else "")
-        print(f"  {name:<12} {p['slots']:>12} inputs  {ins} -> {grid_text(p['out'])}")
+        print(f"  {name:<12} {p['slots']:>12} inputs  {ins} -> {p['out']['grid']}")
     for u in unsupported:
         print(f"  {u['function']:<12} not certifiable: {u['reason']}")
     if pi_trig:

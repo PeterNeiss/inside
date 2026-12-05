@@ -11,7 +11,7 @@ precision cap is a deterministic guess; [what is guaranteed](#what-is-guaranteed
 says when that can happen. So:
 
 - **A result does not depend on how it was computed.** The same value comes
-  out on every platform and compiler, at compile time and at run time, with or
+  out on every platform and GCC build, at compile time and at run time, with or
   without an FPU, under the build rules of [determinism](determinism.md).
 - **There is no precision ceiling.** A 2⁻¹⁰⁰ output grid gets a correctly
   rounded result, and inputs and outputs may be grids past 64 bits.
@@ -75,10 +75,10 @@ and the speed each guard costs, are in
   `LIBQ_MATH_INSTRUMENT=1` gives a program of your own the counters
   (`math::driver`); such a build has no table path, so the counters see every
   call.
-- **Inverse trigonometry into degrees rounds twice.** `asin`, `acos`, `atan`
-  and `atan2` return radians; `value_cast` to degrees then rounds a second
-  time, so the angle in degrees is not correctly rounded
-  ([roadmap](../roadmap.md#units)).
+- **Inverse trigonometry into degrees rounds once.** `asin`, `acos`, `atan`
+  and `atan2` with a named result in degrees or turns (a unit with a factor of
+  π) round once into it. Only `value_cast` of a radian result to degrees rounds
+  a second time, so that angle is not correctly rounded.
 - **Measured accuracy.** [accuracy.md](../accuracy.md) checks every function
   on dyadic, decimal and 2⁻⁴⁰ grids against a `long double` reference. Every
   maximum error is 0.5 notch, up to the reference's own error: a result

@@ -13,7 +13,7 @@
 using namespace q;
 
 // Dollars in 1-cent steps, up to $10M. The scale is part of the type.
-using money = num<{{0, 10'000'000}, per<100>}, round_half_away>;
+using money = id<"[0..10'000'000] 1/100 round_half_away">;
 
 int main()
 {
@@ -26,7 +26,7 @@ int main()
 
   // A third of the subtotal is not representable in cents. It stays exact
   // until it is stored, and then rounds by the stated rule.
-  auto  disc_exact = subtotal * just<1, 3>;
+  auto  disc_exact = subtotal * "1/3"_q;
   money discount   = disc_exact;
 
   auto  total = subtotal + tax - discount;   // exact, on the sum's own grid
@@ -38,7 +38,7 @@ int main()
 
   // The intermediate really is exact: a grid in thirds of a cent stores
   // the same value with nothing rounded away.
-  using third_cent = num<{{0, 10'000'000}, per<300>}, round_half_away>;
+  using third_cent = id<"[0..10'000'000] 1/300 round_half_away">;
   third_cent discount_exact = disc_exact;
 
   std::cout << "\ndiscount on a 1/300 grid       = $" << discount_exact

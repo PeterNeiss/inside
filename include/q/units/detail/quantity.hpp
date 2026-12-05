@@ -1189,7 +1189,7 @@ namespace q
   LIBQ_UNITS_NUMBER_ASSIGN(+=)
   LIBQ_UNITS_NUMBER_ASSIGN(-=)
   // No raw scalars: 5 % + 1 needs a grid for the 1.
-#define LIBQ_UNITS_NUMBER_NO_SCALAR(op)                                                       \
+#define LIBQ_UNITS_NUMBER_NO_SCALAR(op)                                                         \
   template <detail::number_quantity Q, class N>                                                 \
     requires std::is_arithmetic_v<N>                                                            \
   void operator op(const Q&, N) = delete ("units: a raw number has no grid - write 1_q, not 1"); \
@@ -1444,7 +1444,7 @@ namespace q
     template <class T>
     struct number_traits
     {
-      using number                          = T;
+      using number                        = T;
       static constexpr q::reference  ref  = {};
       static constexpr q::unit_value unit = {};
       template <class N>
@@ -1453,7 +1453,7 @@ namespace q
     template <quantity_like Q>
     struct number_traits<Q>
     {
-      using number                          = typename Q::rep;
+      using number                        = typename Q::rep;
       static constexpr q::reference  ref  = Q::reference;
       static constexpr q::unit_value unit = Q::reference.unit();
       template <class N>

@@ -8,13 +8,13 @@
 // can silently break either property while every functional test still passes.
 //
 // This TU is never run. It is compiled at -O2 and inspected with objdump by
-// tests/check_codegen.sh, which asserts that both functions are call-free — i.e.
+// tests/check_codegen.sh, which asserts that every function is call-free — i.e.
 // the integer fast path stayed fully inlined to a bare machine add, with no
 // fallback to the error handler / rational path leaking in. Whether add_loop
 // autovectorizes is reported but not gated (it varies by compiler version).
 //
-// Both functions are extern "C" so the symbol names survive un-mangled and the
-// disassembly is easy to slice. x86-64 GNU/Clang only (see CMakeLists guard).
+// The functions are extern "C" so the symbol names survive un-mangled and the
+// disassembly is easy to slice. x86-64 GCC only (see CMakeLists guard).
 
 #include <q/id.hpp>
 #include <q/units.hpp>

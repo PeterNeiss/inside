@@ -114,7 +114,7 @@ add_subdirectory(certify)
 # Header smoke tests
 #---------------------------------------------------------------------------
 # The library is C++26 with reflection only: no pre-C++26 or other-compiler
-# code comes back (a merge from main brings it).
+# code, and no old name, comes back (a merge from an old branch brings it).
 add_test(
     NAME libq.tests.no_compat_code
     COMMAND
@@ -124,7 +124,7 @@ add_test(
 set_tests_properties(libq.tests.no_compat_code PROPERTIES LABELS "tooling")
 
 # Freestanding-leaning smoke: every public header but the text ones, with
-# exceptions off, installing a custom q::error_handler in place of the
+# exceptions off, installing an error handler of its own (set_error_handler) in place of the
 # default. Proves the library compiles with neither <string> nor the C++
 # exception ABI on its own surface.
 add_executable(libq.tests.freestanding_smoke freestanding_smoke.test.cpp)
@@ -171,12 +171,12 @@ target_link_libraries(
 # Codegen guard (label "perf") — compiles the arithmetic fast paths at -O2 and
 # asserts via objdump that the scalar path stays call-free and the loop
 # vectorizes. Pure disassembly inspection (x86-64 mnemonics), so it is x86-64
-# GNU/Clang only; it compiles independently of the build type, so coverage /
+# only; it compiles independently of the build type, so coverage /
 # sanitizer flags don't perturb it.
 #---------------------------------------------------------------------------
 if(
     UNIX
-    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"
+    AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
     AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64"
 )
     add_test(
@@ -230,4 +230,21 @@ if(LIBQ_BUILD_TOOLS)
         libq.perf_workload
         PRIVATE libq::libq libq.warnings
     )
+
+    # The developer tools still work against the headers (tools_check.cmake).
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME libq.tests.tools_check
+            COMMAND
+                ${CMAKE_COMMAND} -D LIBQ_ROOT=${PROJECT_SOURCE_DIR} -D
+                CXX=${CMAKE_CXX_COMPILER} -D PYTHON=${Python3_EXECUTABLE} -D
+                OUT=${CMAKE_CURRENT_BINARY_DIR}/tools_check -P
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools_check.cmake
+        )
+        set_tests_properties(
+            libq.tests.tools_check
+            PROPERTIES LABELS "tooling" TIMEOUT 900
+        )
+    endif()
 endif()

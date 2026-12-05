@@ -8,8 +8,8 @@
 // cycles, branches) appear when the kernel grants perf_event access;
 // otherwise the table has the time columns only.
 //
-//   ./bench                     # tables to stdout
-//   ./bench <file.md>           # write tables to <file.md> (docs/performance.md)
+//   ./libq.bench                # tables to stdout
+//   ./libq.bench <file.md>      # write tables to <file.md> (docs/performance.md)
 //
 // The `libq.perf_report` CMake target (LIBQ_BUILD_TOOLS=ON) regenerates docs/performance.md with it.
 //---------------------------------------------------------------------------
@@ -1264,8 +1264,7 @@ static void bench_range() {
 }
 
 //---------------------------------------------------------------------------
-// cmath — num math engines vs std double, per function. Inputs pre-built
-// (grids match tests/cmath.test.cpp).
+// cmath — num math engines vs std double, per function. Inputs pre-built.
 //---------------------------------------------------------------------------
 static void bench_cmath() {
     using algeb_t    = id<"[-8..8] 1/16384 round_half_away">;
@@ -1620,10 +1619,11 @@ int main(int argc, char** argv) {
                   "its cost is measured directly in the continuous-grid / rational-engine\n"
                   "tables against a hand-rolled reduced int64 fraction (the mixed\n"
                   "integer/notch-offset add and cross-grid non-integer stores have folded\n"
-                  "integer fast paths, gated on int64-safe spans); a rational RHS in a\n"
-                  "compound assign adds to the raw when it is a whole number of notches,\n"
-                  "else takes the same exact branch; a checked type's element-wise loops\n"
-                  "report each element's store into an error (`x.on_error(ec) += v`) —\n"
+                  "integer fast paths, gated on int64-safe spans); a point RHS in a\n"
+                  "compound assign (`x += 0.5_q`) adds a constant to the raw when it is a\n"
+                  "whole number of notches, else takes the exact branch; a checked type's\n"
+                  "element-wise loops report each element's store into an error\n"
+                  "(`x.on_error(ec) += v`) —\n"
                   "prefer `q::sum`'s bulk check, which validates the total instead.\n\n";
 
     bench_scalar_u8();

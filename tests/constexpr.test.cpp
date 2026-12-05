@@ -8,9 +8,8 @@
 //   - A rational division by zero is a compile error (the operators are
 //     consteval) — it cannot appear in a constant expression.
 //   - The unhandled-`checked` path (out-of-range value, no clamp/wrap)
-//     still aborts constant evaluation via the
-//     `is_constant_evaluated()` guard inside `policy::report` (clearer
-//     than the prior unconditional throw).
+//     aborts constant evaluation through the `if consteval` branch of
+//     `call_policy::report`, with a message that names the error.
 
 #include <q/id.hpp>
 #include <q/id/predicates.hpp>
@@ -451,21 +450,21 @@ TEST(ConstexprTest, constexpr_implied_flags) {
     static_assert(implied_flags<error_tag> == checked);
 }
 
-// constexpr: is_policy_v / reports_into_errc
-TEST(ConstexprTest, constexpr_ispolicy_reportsintoerrc) {
+// constexpr: is_policy_v / reports_into_error
+TEST(ConstexprTest, constexpr_ispolicy_reportsintoerror) {
     static_assert(is_policy_v<call_policy<checked>>);
     static_assert(is_policy_v<call_policy<checked, error_ref>>);
     static_assert(!(is_policy_v<int>));
 
-    static_assert(!(reports_into_errc<call_policy<checked>>));
-    static_assert(reports_into_errc<call_policy<checked, error_ref>>);
+    static_assert(!(reports_into_error<call_policy<checked>>));
+    static_assert(reports_into_error<call_policy<checked, error_ref>>);
 }
 
 //---------------------------------------------------------------------------
-// just / _q literal
+// std::cw / _q literal
 //---------------------------------------------------------------------------
 // constexpr: std::cw<N> and _q literal
-TEST(ConstexprTest, constexpr_just_n_and_ins_literal) {
+TEST(ConstexprTest, constexpr_cw_and_q_literal) {
     static_assert(1_q == 1);
     static_assert(42_q == 42);
 
@@ -480,7 +479,7 @@ TEST(ConstexprTest, constexpr_just_n_and_ins_literal) {
 }
 
 //---------------------------------------------------------------------------
-// lift — additional coverage beyond test_lift.cpp
+// lift — additional coverage beyond arithmetic.test.cpp
 //---------------------------------------------------------------------------
 // constexpr: lift over multiple expected args
 TEST(ConstexprTest, constexpr_lift_over_multiple_expected_args) {

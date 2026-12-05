@@ -154,9 +154,9 @@ makes GCC emit \emph{no machine code at all} for \code{main}. The paper then
 shows, more briefly, that reaching for \code{double} trades one kind of silent
 wrongness for another.
 
-It then presents \code{libq}, a header-only library (C++23 and later) with
-two layers. The number, \code{num}, carries its range and step size in its
-type. The quantity layer, \code{units.hpp}, adds units, dimensions and quantity
+It then presents \code{libq}, a header-only C++26 library with
+two layers. The number, a \emph{num} (\code{q::id<"[0..100]">}), carries its
+range and step size in its type. The quantity layer, \code{units.hpp}, adds units, dimensions and quantity
 kinds on top of it, following Mateusz Pusz's mp-units. Arithmetic widens its
 result type at compile time, so overflow is unreachable. Division by zero is a
 value you can test. Fractions are exact rationals, a unit conversion is an
@@ -180,7 +180,7 @@ programs or from the repository's generated \file{docs/performance.md}. Every
 program is built as C++26 (\code{-std=c++26}), and every language rule cited is
 C++26's. The compiler is GCC 16.0.1 on \mbox{x86-64} Linux unless stated
 otherwise.
-\code{libq} is at version 0.5 and still under development, so its API may
+\code{libq} is at version 0.12.0 and still under development, so its API may
 change. The paper and the library were developed with
 \href{https://claude.com/claude-code}{Claude Code}, which wrote and ran the
 programs, extracted the figures and typeset the document. The argument and the
@@ -318,7 +318,7 @@ There are $2^{31}$ negative \code{int} values and only $2^{31}-1$ positive
 ones. At one point in the range, negation and absolute value have no correct
 answer.
 
-\lstinputlisting[firstline=14,lastline=19]{int-considered-harmful/h03_intmin.cpp}
+\lstinputlisting[firstline=11,lastline=19]{int-considered-harmful/h03_intmin.cpp}
 \begin{lstlisting}[style=term]
 INT_MIN            = -2147483648
 INT_MAX            = 2147483647
@@ -355,7 +355,7 @@ divides by a runtime value must check two special cases, and almost none does.
 When an \code{int} meets an \code{unsigned}, both become unsigned, and a
 negative value becomes a huge positive one.
 
-\lstinputlisting[firstline=13,lastline=24]{int-considered-harmful/h05_signed_unsigned.cpp}
+\lstinputlisting[firstline=11,lastline=24]{int-considered-harmful/h05_signed_unsigned.cpp}
 \begin{lstlisting}[style=term]
 -1 < 0u            = false
 v.size()           = 0
@@ -626,15 +626,16 @@ record all of it.
 % ============================================================================
 \section{libq: the range and the unit in the type}\label{sec:inside}
 
-\code{libq} is a header-only library with two layers. It needs C++23; C++26
-adds grids past 64 bits and diagnostics that show values.
+\code{libq} is a header-only library with two layers. It needs C++26 with
+static reflection (GCC~16, \code{-freflection}).
 
-\paragraph{The number.} \code{num} is a number whose type holds its grid
-and its edge policy:
+\paragraph{The number.} A \emph{num} is a number whose type holds its grid
+and its edge policy. The type is spelled as text, or computed from values:
 
 \begin{lstlisting}
-template<grid G, policy_flag P>
-struct id;                        // include/q/id/detail/core.hpp:211
+template <key Key>
+struct id;                        // include/q/id/detail/core.hpp:217
+using pct = id<"[0..100] clamp">; // the grid [0, 100], step 1, and the policy
 \end{lstlisting}
 
 \noindent
@@ -651,13 +652,13 @@ alone determines the storage:
 \end{itemize}
 
 \paragraph{The quantity.} \file{units.hpp} gives a number a unit and a kind.
-The number is always an \code{num}:
+A quantity is an \code{id} whose text has a unit, and a point one whose text
+also has an origin; its number is always a num:
 
 \begin{lstlisting}
-template<reference R, num_like Rep>
-class quantity;                       // include/q/units/detail/quantity.hpp:403
-template<reference R, origin_ref O, num_like Rep>
-class quantity_point;                 // include/q/units/detail/point.hpp:72
+id<"[0..300] [km/h]">              // include/q/units/detail/quantity.hpp:476
+id<"[0..9000] [m]{height}">        // a kind other than the unit's own
+id<"[-40..125] [deg_C] @ice_point"> // include/q/units/detail/point.hpp:84
 \end{lstlisting}
 
 \noindent
@@ -671,7 +672,7 @@ samples per second. The catalogue supplies the per cent, the degree, the
 radian, the kilometre and the height kind. A number goes into a quantity with
 its unit named:
 
-\lstinputlisting[firstline=15,lastline=45]{int-considered-harmful/b00_declarations.cpp}
+\lstinputlisting[firstline=15,lastline=48]{int-considered-harmful/b00_declarations.cpp}
 \begin{lstlisting}[style=term]
 pct          = 42 %
 money        = 19.99 EUR = 1999 ct
@@ -695,10 +696,10 @@ WG21 proposal P3045, \emph{Quantities and units library}. The design is
 mp-units':
 the ISQ tree of quantity kinds, references as unit plus kind, the conversion
 rules between kinds, and quantity points with origins. \file{units.hpp}
-reimplements that model with an \code{num} as the number and does not
+reimplements that model with a num as the number and does not
 depend on mp-units. Three things differ:
 \begin{itemize}
-\item the representation is always an \code{num}: no \code{double} or
+\item the representation is always a num: no \code{double} or
       \code{int} representations;
 \item conversions and mixed-unit sums are exact, and their result grids are
       inferred;
@@ -755,9 +756,9 @@ process in \S2.4 becomes a value you can test.
 \begin{lstlisting}[style=term]
 n / d               = -3.5   (exact)
 round_half_away     = -4
-round_floor       = -4
-round_ceil        = -3
-round_toward_zero = -3
+round_floor         = -4
+round_ceil          = -3
+round_toward_zero   = -3
 \end{lstlisting}
 
 \begin{sloppypar}
@@ -766,7 +767,7 @@ round_toward_zero = -3
 mode is honoured for negative operands, where truncation and flooring differ.
 A property test pins $(a/b) \cdot b + a \bmod b = a$ across whole grids, in
 every mode and with negative divisors
-(\file{tests/division.test.cpp:151}).
+(\file{tests/division.test.cpp:152}).
 \end{sloppypar}
 
 \subsection{The edge is a policy you declare}
@@ -829,8 +830,8 @@ grid it belongs to. The diagnostic says so:
 $ g++-16 -std=c++26 -freflection -I ../../include x01_bare_int_rejected.cpp
 x01_bare_int_rejected.cpp:16:18: error: use of deleted function 'operator+(...)':
    a num cannot be combined with a raw scalar: give the scalar a grid --
-   `1_q`, `just<1>`, or `num<{lo,hi}>::try_make(n)` for a run-time value
-   with a known range
+   `1_q`, `0.5_q`, `std::cw<n>` for a computed integer, or
+   `id<"[lo..hi]">::try_make(n)` for a run-time value with a known range
    16 |   auto bad = x + 1;      // error: no grid for the literal
 \end{lstlisting}
 
@@ -842,13 +843,13 @@ length does not compile:
 
 \lstinputlisting[firstline=15,lastline=33]{int-considered-harmful/b12_impulse.cpp}
 \begin{lstlisting}[style=term]
-100 N·s + 10 lbf·s = 144.4822161526050 N s
+100 N·s + 10 lbf·s = 144.4822161526050 N·s
 N·s + m            : does not compile
 \end{lstlisting}
 
 \noindent
 A sum runs in the common unit of its operands. Both sides are rescaled exactly,
-and then the \code{num} addition runs, so a mixed-unit sum cannot overflow.
+and then the num addition runs, so a mixed-unit sum cannot overflow.
 A rejected call states its reason as a deleted overload:
 \code{units: adding or comparing quantities of different dimensions}.
 
@@ -876,7 +877,7 @@ share a dimension:
       \code{units: adding or comparing quantities of different kinds}. A width
       times a height, by contrast, is an area.
 \item \textbf{A ratio is a number.} 3\,km / 2\,m has dimension one and
-      converts to a plain \code{num}.
+      converts to a plain num.
 \end{itemize}
 
 \noindent
@@ -901,9 +902,7 @@ and an index that would not be in range is never created.
 
 \subsection{No 64-bit ceiling}\label{sec:noceiling}
 
-Without static reflection, the limits and notch of a grid are 64-bit fractions.
-With C++26 static reflection (GCC~16, \code{-freflection}) they have no size
-limit:
+The limits and notch of a grid have no size limit:
 \begin{itemize}
 \item large grid numbers are interned in static storage
       (\code{std::define\_static\_array}), so equal grids are the same type
@@ -925,27 +924,26 @@ The first line is not a typo. The literal \code{1e30} is a \code{double}, and
 that is its exact value; an exact $10^{30}$ is spelled \code{1e30\_g}. The
 product lives in $[0, 2^{200}]$, so the widening rule still applies: the result
 is a plain 32-byte value, with no allocation. No \code{double} and no 64-bit
-ratio can hold the notch $10^{-30}$. Compiled without reflection, the file is
-rejected with a message naming the C++26 big-grid requirement.
+ratio can hold the notch $10^{-30}$.
 
 Big grids also complete the unit catalogue: the SI prefixes past
 $10^{\pm18}$, the eV, and the physical constants. Since 2019 the SI defines
 $h$, $e$, $k$ and $N_A$ as exact numbers. \file{units/constants.hpp} holds each of
 them as a quantity of its kind: $h$ is an action and $e$ an electric charge.
 It also holds the constants that follow from them, the CODATA 2022 measured
-values, and the common mathematical constants (\file{docs/constants.md}):
+values, and the common mathematical constants (\file{docs/advanced/constants.md}):
 
 \lstinputlisting[firstline=21,lastline=40]{int-considered-harmful/b14_constants.cpp}
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -O2 -I ../../include b14_constants.cpp
-h    = 6.62607015e-34 J s
+h    = 6.62607015e-34 J·s
 e    = 1.602176634e-19 C
 N_A  = 6.02214076e+23 mol⁻¹
 k    = 1.380649e-23 J/K
 h nu = 3.578077881e-19 J
-R    = 8.31446261815324 J/(K mol)
+R    = 8.31446261815324 J/(K·mol)
 F    = 96485.3321233100184 C/mol
-hbar = 1.054571818e-34 J s
+hbar = 1.054571818e-34 J·s
 \end{lstlisting}
 
 \noindent
@@ -997,7 +995,7 @@ discount on a 1/300 grid       = $67108864/75   (nothing was lost)
       thirds of a cent it is exactly $67108864/75$ dollars. The rounding
       happened once, at storage, by a stated rule.
 \item \textbf{The friction is small and deliberate.} Literals need a grid
-      (\code{0.08\_q}, \code{just<1, 3>}), and \code{money} needs a
+      (\code{0.08\_q}, \code{"1/3"\_q}), and \code{money} needs a
       declaration. That declaration is where the range, scale and rounding rule
       get written down.
 \end{itemize}
@@ -1020,7 +1018,7 @@ The gain was rounded to whole counts per volt, the division truncated, and the
 over-voltage check compares 2048 counts with 2000 millivolts. With quantities,
 counts get a base dimension of their own, as in \file{examples/adc\_calibration.cpp}:
 
-\lstinputlisting[firstline=14,lastline=39]{int-considered-harmful/m2_after.cpp}
+\lstinputlisting[firstline=14,lastline=42]{int-considered-harmful/m2_after.cpp}
 \begin{lstlisting}[style=term]
 reading            = 1641 mV
 over-voltage?      = no
@@ -1048,7 +1046,7 @@ outright:
 
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -I ../../include x02_range_rejected.cpp
-x02_range_rejected.cpp:14:37: error: uncaught exception of type
+x02_range_rejected.cpp:14:35: error: uncaught exception of type
        'q::detail::error_exception'; 'what()': 'libq: a checked store in a
        constant expression is outside the grid's interval - widen the interval,
        or store with clamp or wrap'
@@ -1086,12 +1084,14 @@ Compile error & a store the grids cannot prove, with no channel & The default (\
 
 \noindent
 Quantities keep these shapes: dividing by a quantity whose grid holds 0 gives
-an \code{expected}, as it does for an \code{num}. The codes form a small closed set (\file{id/detail/error.hpp:32}). A value that
+an \code{expected}, as it does for a num. The codes form a small closed set (\file{id/detail/error.hpp:32}), six for
+numbers and three for reading a quantity's unit from text. A value that
 does not fit is always \code{overflow}, whichever path found it:
 
 \begin{lstlisting}
-enum class error { domain_error, division_by_zero, overflow,
-                  rounding_error, not_finite, invalid_format };
+enum class error { domain_error = 1, division_by_zero, overflow,
+                   rounding_error, not_finite, invalid_format,
+                   missing_unit, unknown_unit, incompatible_unit };
 \end{lstlisting}
 
 \noindent
@@ -1102,9 +1102,9 @@ default it prints and aborts, so the library runs freestanding. Callbacks matter
 domain's semantics. Seconds overflowing 59 is a carry:
 
 \begin{lstlisting}
-void add_seconds(auto n)
+void add_seconds(const auto& d)
 {
-  seconds.on_wrap([&](auto, auto carry) { add_minutes(carry); }) += n;
+  seconds.on_wrap([&](auto&, auto carry) { add_minutes(carry * si::minute); }) += d;
 }
 \end{lstlisting}
 
@@ -1167,15 +1167,15 @@ Regime & When & Measured \\
 \textbf{Negative cost} & A chain of operations whose intermediate ranges the
 grid arithmetic discharges; comparisons that run on raw storage. &
 21\% faster than native checked (\S\ref{sec:checks}); scalar comparison at
-129\% of native \\[0.6em]
+130\% of native \\[0.6em]
 \textbf{Zero cost} & Integer operands, where all the range reasoning happens in
 the type system. &
 Byte-identical disassembly; a unit conversion is one \code{mov}
 (\S\ref{sec:codegen}); construct, add,
-\code{std::accumulate}, transform at 98--100\%, sort at 91\% \\[0.6em]
+\code{std::accumulate}, transform at 99--101\%, sort at 94\% \\[0.6em]
 \textbf{Additional cost} & Continuous (rational) grids, element-wise checking,
 transcendentals correctly rounded at full \code{double} resolution. &
-rational add about 4$\times$ \code{double}; checked loop at 24\%; fine math
+rational add about 4$\times$ \code{double}; checked loop at 16\%; fine math
 4--7$\times$ \code{std} \\
 \bottomrule
 \end{tabular}
@@ -1194,7 +1194,7 @@ least one direction.
 \begin{lstlisting}[style=term]
 $ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp && objdump -d p01.o
 
-0000000000000000 <num_add(num<...>, num<...>)>:
+0000000000000000 <num_add(q::id<...>, q::id<...>)>:
    0:   endbr64
    4:   lea    (%rdi,%rsi,1),%eax
    7:   ret
@@ -1204,7 +1204,7 @@ $ g++-16 -std=c++26 -freflection -O2 -I ../../include -c p01_codegen.cpp && objd
   14:   lea    (%rdi,%rsi,1),%eax
   17:   ret
 
-0000000000000020 <to_mm(quantity<...>)>:
+0000000000000020 <to_mm(q::id<...>)>:
   20:   endbr64
   24:   mov    %edi,%eax
   26:   ret
@@ -1229,7 +1229,7 @@ The fastest row in every table is plain, unchecked native code. It is fastest
 because it does not do the job: it is the code of \S\ref{sec:indictment}.
 The honest baselines are native code that enforces the same range, written as
 a competent programmer would write it
-(\file{tests/bench.test.cpp:66}):
+(\file{tests/bench.test.cpp:53}):
 \begin{itemize}
 \item \code{native clamped}: \code{std::clamp(v, 0, 200)};
 \item \code{native checked}: a hand-rolled bounded struct that throws on
@@ -1247,11 +1247,11 @@ summed pass over 4096 values, repeated 20{,}000 times, with no throws.
 \toprule
 Implementation & ns/op & vs.\ unchecked & enforces? & vs.\ safe native \\
 \midrule
-\code{native unchecked}   & 0.442 & 100.0\% & no  & --- \\
-\code{native clamped}     & 0.460 &  96.1\% & yes & 100.0\% \\
-\code{native checked}     & 0.522 &  84.7\% & yes &  88.1\% \\
-\code{num<checked>}    & 0.587 &  75.3\% & yes & \textbf{78.4\%} \\
-\code{num<unsafe>}     & 0.442 & 100.0\% & no  & --- \\
+\code{native unchecked}   & 0.445 & 100.0\% & no  & --- \\
+\code{native clamped}     & 0.501 &  88.9\% & yes & 100.0\% \\
+\code{native checked}     & 0.532 &  83.6\% & yes &  94.2\% \\
+\code{num<checked>}    & 0.624 &  71.3\% & yes & \textbf{80.2\%} \\
+\code{num<unsafe>}     & 0.446 &  99.9\% & no  & --- \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1259,8 +1259,8 @@ Implementation & ns/op & vs.\ unchecked & enforces? & vs.\ safe native \\
 \noindent
 \emph{Mean of three runs pinned to one core; GCC 16.0.1, \code{-std=c++26 -O2}, x86-64.}
 
-The guarantee itself costs 4--15\% in plain C++. \code{num<checked>} runs at
-88.9\% of the hand-rolled checked struct. The difference is the reporting: the
+The guarantee itself costs 11--16\% in plain C++. \code{num<checked>} runs at
+85.3\% of the hand-rolled checked struct. The difference is the reporting: the
 struct's \code{throw} never returns, so the compiler drops the failure path from
 the loop, while a check that reports into an \code{error} continues with a
 defined value and keeps the channel's address live.
@@ -1306,9 +1306,9 @@ chain. \code{libq} lets intermediates widen and checks only the final store.
 \toprule
 Implementation & ns/op & vs.\ unchecked & runtime checks \\
 \midrule
-\code{native unchecked}  & 0.877 & 100.0\% & 0 \\
-\code{native checked}    & 1.072 &  81.8\% & 3 \\
-\code{num<checked>}   & 0.883 &  \textbf{99.4\%} & \textbf{0} \\
+\code{native unchecked}  & 0.886 & 100.0\% & 0 \\
+\code{native checked}    & 1.073 &  82.6\% & 3 \\
+\code{num<checked>}   & 0.884 & \textbf{100.2\%} & \textbf{0} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1329,44 +1329,45 @@ in \code{int} records what has already been established.
 These come from \file{docs/performance.md} (GCC 16, C++26, \code{-O3}, one run pinned
 to one core). \emph{rel.} is throughput relative to the first row, so smaller
 means slower. Frequency scaling was active, so read the ratios and instruction
-counts, not the nanoseconds. Sub-nanosecond rows move by 15--20\% from run to
-run.
+counts, not the nanoseconds: between runs, nine rows in ten keep their time
+within 10\%, the rest within 1.5$\times$, and instruction counts within
+0.1\%.
 \end{sloppypar}
 
 \begin{benchtablec}{construct (u8 [0,200])}
-  100.0\% & 0.29 & 8.00 & no & \texttt{native uint8} \\
-  62.7\% & 0.47 & 14.00 & yes & \texttt{native clamped} \\
-  89.9\% & 0.33 & 10.00 & yes & \texttt{native checked (exceptions)} \\
-  98.4\% & 0.30 & 8.00 & no & \texttt{num<unsafe>} \\
+  100.0\% & 0.30 & 7.00 & no & \texttt{native uint8} \\
+  72.4\% & 0.41 & 13.00 & yes & \texttt{native clamped} \\
+  90.8\% & 0.33 & 9.00 & yes & \texttt{native checked (exceptions)} \\
+  100.8\% & 0.29 & 7.00 & no & \texttt{num<unsafe>} \\
 \end{benchtablec}
 
 \begin{benchtablec}{add (u8 [0,200])}
-  100.0\% & 0.41 & 12.00 & no & \texttt{native uint8} \\
-  32.9\% & 1.25 & 16.00 & yes & \texttt{native clamped} \\
-  79.5\% & 0.52 & 18.00 & yes & \texttt{native checked (exceptions)} \\
-  100.2\% & 0.41 & 11.00 & no & \texttt{num<unsafe>} \\
+  100.0\% & 0.41 & 11.00 & no & \texttt{native uint8} \\
+  55.5\% & 0.74 & 15.00 & yes & \texttt{native clamped} \\
+  79.7\% & 0.51 & 17.00 & yes & \texttt{native checked (exceptions)} \\
+  100.0\% & 0.41 & 10.00 & no & \texttt{num<unsafe>} \\
 \end{benchtablec}
 
 \begin{benchtable}{accumulate 1000 (u32 [0,200000], per element)}
   100.0\% & 0.05 & 1.03 & \texttt{native loop} \\
-  97.7\% & 0.05 & 1.03 & \texttt{num<unsafe> loop} \\
-  24.2\% & 0.21 & 8.01 & \texttt{num<checked> loop} \\
-  87.4\% & 0.06 & 1.24 & \texttt{q::sum<checked> (bulk check)} \\
-  100.0\% & 0.05 & 1.03 & \texttt{std::accumulate native} \\
-  98.7\% & 0.05 & 1.03 & \texttt{std::accumulate num} \\
+  99.8\% & 0.05 & 1.03 & \texttt{num<unsafe> loop} \\
+  15.6\% & 0.33 & 8.01 & \texttt{num<checked> loop} \\
+  96.5\% & 0.05 & 1.08 & \texttt{q::sum<checked> (bulk check)} \\
+  100.2\% & 0.05 & 1.03 & \texttt{std::accumulate native} \\
+  98.9\% & 0.05 & 1.03 & \texttt{std::accumulate num} \\
 \end{benchtable}
 
 \noindent
 A checked element-wise loop reports each element's store into an \code{error}
 (\code{acc.on\_error(ec) += v}) and so cannot vectorise.
-\code{q::sum} checks the total instead and is 3.6$\times$ faster.
+\code{q::sum} checks the total instead and is 6.2$\times$ faster.
 Without the check, both loops vectorise like native code.
 
 \begin{benchtable}{comparison ==}
-  100.0\% & 0.53 & 13.00 & \texttt{native int16} \\
-  100.3\% & 0.53 & 13.00 & \texttt{num same grid} \\
-  129.0\% & 0.41 & 10.00 & \texttt{num == int scalar (value raw)} \\
-  129.0\% & 0.41 & 10.00 & \texttt{num Q8.8 == int scalar (index raw)} \\
+  100.0\% & 0.53 & 12.00 & \texttt{native int16} \\
+  100.3\% & 0.53 & 12.00 & \texttt{num same grid} \\
+  129.7\% & 0.41 & 9.00 & \texttt{num == int scalar (value raw)} \\
+  130.3\% & 0.41 & 9.00 & \texttt{num Q8.8 == int scalar (index raw)} \\
 \end{benchtable}
 
 \noindent
@@ -1374,17 +1375,17 @@ The grid lets a comparison against a scalar run on raw storage, which takes
 fewer instructions than native.
 
 \begin{benchtable}{rational add (continuous grid)}
-  100.0\% & 4.89 & 98.20 & \texttt{native fraction} \\
-  839.1\% & 0.58 & 13.00 & \texttt{std double (reference)} \\
-  199.7\% & 2.45 & 59.62 & \texttt{num (continuous)} \\
+  100.0\% & 5.00 & 99.20 & \texttt{native fraction} \\
+  861.6\% & 0.58 & 12.00 & \texttt{std double (reference)} \\
+  205.8\% & 2.43 & 56.62 & \texttt{num (continuous)} \\
 \end{benchtable}
 
 \noindent
 Overflow-checked rational addition beats a hand-rolled reduced \code{int64}
 fraction, and costs about 4$\times$ a \code{double}. That is the price of
 exactness. Only continuous grids pay it: any notched grid, thirds included,
-stores an integer index. Sort and \code{std::transform} run at 90.6\% and
-99.5\% of native, and the increment (\code{u32 [0,200000]}) at 111\%.
+stores an integer index. Sort and \code{std::transform} run at 93.6\% and
+100.3\% of native, and the increment (\code{u32 [0,200000]}) at 98.7\%.
 
 \subsection{What correct rounding costs}\label{sec:mathcost}
 
@@ -1397,12 +1398,12 @@ measures it onto the grid deduced from a $2^{-14}$ input:
 \toprule
 Function (deduced grid) & \code{std} ns & \code{num} ns & rel. \\
 \midrule
-\code{sin}   & 3.72 & 4.67 &  79.8\% \\
-\code{hypot} & 2.97 & 3.14 &  94.5\% \\
-\code{atan2} & 7.70 & 7.56 & 101.7\% \\
-\code{log}   & 2.61 & 5.37 &  48.6\% \\
-\code{sqrt}  & 1.23 & 2.20 &  55.6\% \\
-\code{exp}   & 2.87 & 5.37 &  53.5\% \\
+\code{sin}   & 3.46 & 4.46 &  77.5\% \\
+\code{hypot} & 2.95 & 2.77 & 106.6\% \\
+\code{atan2} & 7.72 & 6.28 & 122.9\% \\
+\code{log}   & 2.61 & 4.88 &  53.6\% \\
+\code{sqrt}  & 1.23 & 1.73 &  71.1\% \\
+\code{exp}   & 2.74 & 4.74 &  57.9\% \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1410,7 +1411,7 @@ Function (deduced grid) & \code{std} ns & \code{num} ns & rel. \\
 \noindent
 This flatters the library. \code{std} computes 53 bits, while the deduced
 grids need 15 bits for \code{sin}, 12 for \code{log}, 17 for \code{sqrt} and
-26 for \code{exp}. \file{p04\_math\_cost.cpp} also measures output grids as
+29 for \code{exp}. \file{p04\_math\_cost.cpp} also measures output grids as
 fine as a \code{double}:
 
 \begin{center}
@@ -1419,10 +1420,10 @@ fine as a \code{double}:
 \toprule
 Function & \code{std} ns & deduced grid ns & \code{double}-fine ns & fine vs.\ \code{std} \\
 \midrule
-\code{sin}  ($2^{-52}$) & 3.40 & 4.69 & 13.1 & 3.8$\times$ \\
-\code{exp}  ($2^{-40}$ on $[0,4096]$) & 2.68 & 5.15 & 11.4 & 4.3$\times$ \\
-\code{log}  ($2^{-48}$) & 2.34 & 5.16 & 14.7 & 6.3$\times$ \\
-\code{sqrt} ($2^{-51}$) & 1.24 & 1.97 & 8.91 & 7.2$\times$ \\
+\code{sin}  ($2^{-52}$) & 3.42 & 4.71 & 13.1 & 3.8$\times$ \\
+\code{exp}  ($2^{-40}$ on $[0,4096]$) & 2.68 & 5.20 & 11.4 & 4.2$\times$ \\
+\code{log}  ($2^{-48}$) & 2.33 & 5.16 & 14.8 & 6.3$\times$ \\
+\code{sqrt} ($2^{-51}$) & 1.23 & 1.97 & 8.87 & 7.2$\times$ \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1433,7 +1434,7 @@ Function & \code{std} ns & deduced grid ns & \code{double}-fine ns & fine vs.\ \
 
 At full \code{double} resolution, correct rounding costs \textbf{4 to
 7$\times$} \code{std}. In return, the results are correct to the last bit and
-identical on every platform, compiler and optimisation level, with or without
+identical on every platform, build and optimisation level, with or without
 an FPU. Ask for the output grid you need, not the finest one available.
 
 \medskip
@@ -1441,7 +1442,7 @@ an FPU. Ask for the output grid you need, not the finest one available.
 The imported tables are a single run on one machine. \S\ref{sec:fair},
 \S\ref{sec:checks} and \S\ref{sec:mathcost} are means of three runs. All of
 them establish orders of magnitude, not precise ratios. To decide on the
-margin, rerun \code{perf\_report} and the \file{p0*} programs on your own
+margin, rerun \code{libq.perf\_report} and the \file{p0*} programs on your own
 hardware.
 
 % ============================================================================
@@ -1453,11 +1454,12 @@ hardware.
 \item \textbf{It requires C++26 static reflection}, which today means
       GCC~16 with \code{-freflection}.
 \item \textbf{Compile times increase.} Arithmetic on grids is compile-time
-      work, and it happens in your build. Units add about 7\,ms per
-      expression on top (\file{docs/units.md}).
+      work, and it happens in your build. Units add about 22\,ms per
+      expression on top (\file{docs/advanced/units-model.md}).
 \item \textbf{The units layer is narrower than mp-units.} There are no
-      \code{double} representations, no vector or tensor quantities and no
-      logarithmic units, and the kind rules are a simplified version of
+      \code{double} representations and no logarithmic units; vectors are
+      geometric algebra over basis vectors of your own rather than vector and
+      tensor representations, and the kind rules are a simplified version of
       mp-units'.
 \item \textbf{Error messages are template errors.} On the guided path a
       hand-written message names the fix (\S\ref{sec:inside}). Off it, you get
@@ -1542,8 +1544,8 @@ declaration at a time, at the boundary where a number enters (\code{parse},
 \code{unsafe}, so nobody is silently opted out of knowing. Rejections name
 their reason (\S\ref{sec:inside}), and where the range proves a result fits,
 the generated code is the code of the \code{int} it replaces
-(\S\ref{sec:codegen}). The single header lets anyone try a formula on Compiler
-Explorer, privately, before raising it with anyone.
+(\S\ref{sec:codegen}). The headers need nothing but GCC~16, so anyone can try
+a formula privately, before raising it with anyone.
 
 Mooers also named the way out:
 
@@ -1602,14 +1604,15 @@ down costs whatever the bug costs.
 
 \file{docs/int-considered-harmful/README.md} lists how to build every program.
 The \code{h*} and \code{d*} programs need only a compiler. The others need
-\code{-I ../../include}, and \code{b11} needs \code{g++-16 -std=c++26
--freflection}. The two \code{x*} files are meant to fail to compile. The
-library itself builds with CMake 3.30+:
+the library, \code{g++-16 -std=c++26 -freflection -I ../../include}. The two
+\code{x*} files are meant to fail to compile. The library itself builds with
+CMake 3.30+, which also builds every program here and runs it as a test
+(\code{ctest -L paper}):
 
 \begin{lstlisting}[style=term]
 cmake --preset gcc-release && cmake --build --preset gcc-release
 ctest --preset gcc-release
-ctest --preset gcc-release -L example    # run the 39 example programs
+ctest --preset gcc-release -L example    # run the 46 example programs
 \end{lstlisting}
 
 \section{Program index}
@@ -1708,9 +1711,10 @@ File & Demonstrates \\
       Software}, 17(3):410--423, 1991.
 \item \begin{sloppypar}The \code{libq} repository,
       \url{https://github.com/PeterNeiss/libq}: \file{README.md},
-      \file{docs/tutorial.md}, \file{docs/policies.md},
-      \file{docs/arithmetic.md}, \file{docs/storage.md}, \file{docs/units.md},
-      \file{docs/constants.md}, \file{docs/math.md}, \file{docs/determinism.md}, \file{docs/accuracy.md},
+      \file{docs/getting-started.md}, \file{docs/guide/policies.md},
+      \file{docs/guide/arithmetic.md}, \file{docs/advanced/storage.md},
+      \file{docs/guide/units.md}, \file{docs/advanced/constants.md},
+      \file{docs/guide/math.md}, \file{docs/advanced/determinism.md}, \file{docs/accuracy.md},
       \file{docs/performance.md}, \file{docs/adoption.md}.\end{sloppypar}
 \end{enumerate}
 

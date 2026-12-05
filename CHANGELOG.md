@@ -21,7 +21,7 @@ github.com/PeterNeiss/libq.
   | `#include <inside/inside/…>` | `#include <q/id/…>` |
   | `#include <inside/units.hpp>`, `<inside/math.hpp>`, `<inside/fwd.hpp>`, … | `#include <q/units.hpp>`, `<q/math.hpp>`, `<q/fwd.hpp>`, … |
   | macros and CMake options `INSIDE_…` | `LIBQ_…` (`LIBQ_MATH_NO_FP`, `LIBQ_FMA`, `LIBQ_INSTALL`, …) |
-  | CMake: `find_package(inside)`, `inside::inside` | `find_package(libq)`, `libq::libq` |
+  | CMake: `find_package(inside)`, `inside::inside`, the targets `inside.tests.*`, `inside.perf_report`, … | `find_package(libq)`, `libq::libq`, `libq.tests.*`, `libq.perf_report`, … |
   | `insidable`, `inside_range`, `inside_assignable`, `common_inside_t` | `num_like`, `num_range`, `num_assignable`, `common_num_t` |
   | diagnostics `inside: …`, the error handler's `ins: <message>` | `libq: …`, `libq: <message>` |
 
@@ -49,12 +49,35 @@ github.com/PeterNeiss/libq.
   the loop and the counter reads taken off), with no download. Its `instr/op`
   column counts the call alone; nanobench's `ins/op` took off one instruction
   of the two the loop costs, so small rows read one or two instructions lower.
+  `tools/perf_gate/insdiff.py` is `instrdiff.py`.
+- The developer tools work against the headers again (perfmap, its inventory
+  and twins, `matrix.sh`, `irgate.sh` with all 14 workload keys,
+  `symbol_lengths.sh`), and CI keeps them so: its release configuration builds
+  with `LIBQ_BUILD_TOOLS=ON` and runs the new `tools_check` test.
+  `tools/convert_ids.py` and `convert_ids_symbols.cpp` are gone: they rewrote
+  0.11 spellings, and the v0.12.0 tag keeps them.
+- The programs of *int considered harmful* use today's API and run as tests
+  (`ctest -L paper`); the paper quotes their current output, today's
+  benchmark figures and the current paths.
+- The FP-free smoke test compiles the text headers too: libstdc++'s
+  `<format>` pulls in no `<cmath>`.
+- The README has no Compiler Explorer link: it read the single header, which
+  0.12.0 dropped.
+- The docs say what the code does: the header tables list every header, the
+  inverse trigonometric functions into degrees round once, CI's debug
+  configurations certify the pairs up to 4096 inputs, and more.
 
 ### Fixed
 
 - An installed library compiles: the header file set left out
   `id/detail/constant.hpp` and `units/detail/unit_text.hpp`, so
   `#include <q/id.hpp>` failed after `cmake --install` (0.12.0 too).
+- The weekly `find_grids` test finds the examples' pairs again. Since the
+  string id (0.12.0) a demangled type spells its key text as a char array,
+  which the script did not read, so it found no pair; it now reads that text
+  and writes `id<"…">` types (it wrote `num<…>`, which no longer exist).
+- `tools/perf_gate/perfmap.py` parses again (three rows held unescaped
+  quotes since the `_q` literal).
 
 ## 0.12.0 — 2026-12-04
 
@@ -1667,7 +1690,7 @@ The first C++26-only release: it needs static reflection (GCC 16 with
 
 ### Added
 
-- inside's algorithms on quantities ([units.md](docs/advanced/units-model.md#insides-algorithms-on-quantities)):
+- inside's algorithms on quantities ([units.md](docs/advanced/units-model.md#nums-algorithms-on-quantities)):
   the hooks `q.on_wrap/on_clamp/on_error/on_overflow` (stores take
   quantities, the hook gets the quantity), `++`/`--` by one unit,
   `Q::try_make`, `mul_into`/`div_into` into a quantity type (the unit
@@ -2117,5 +2140,5 @@ between versions.
 - CMake package `beman.inside` (target `beman::inside`) and vcpkg port
   templates in `port/`.
 - Documentation in `docs/`, and the paper
-  [*int considered harmful*](docs/int-considered-harmful.pdf) with its
+  [*int considered harmful*](docs/int-considered-harmful.tex) with its
   runnable programs.

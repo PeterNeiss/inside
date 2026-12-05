@@ -333,7 +333,7 @@ TEST(NumArithmeticTest, free_div_reports_a_zero_divisor) {
 }
 
 // unary -_q composes through the literal parser
-TEST(NumArithmeticTest, unary_ins_composes_through_the_literal_parser) {
+TEST(NumArithmeticTest, unary_minus_composes_through_the_literal_parser) {
     // `-1.5_q` parses as `-(1.5_q)`. Verifies that `id::operator-()` returns
     // a point on the negated grid for rational-storage point bounds.
     static_assert(rational{-1.5_q} == -1.5_r);
@@ -1422,14 +1422,14 @@ TEST(BoundedRationalTest, declared_bound_makes_arithmetic_plain) {
     EXPECT_EQ(rational{a + b}, 1);
 }
 
-TEST(BoundedRationalTest, bounds_past_storage_report_in_cxx23_and_fit_in_cxx26) {
+TEST(BoundedRationalTest, bounds_past_storage_fit_a_wider_fraction) {
     using billionths = id<"[0..1] <1'000'000'000>">;
     using b2         = decltype(billionths{} * billionths{});
     static_assert(!is_expected_v<b2>); // 10^18 fits the 64-bit rational
     using b3 = decltype(b2{} * billionths{});
     static_assert(!is_expected_v<b3>); // a fraction sized for 10^27
     static_assert(fraction_storage<b3>);
-    // (A value whose cube still fits 64 bits, so both modes have one.)
+    // (A value whose cube still fits 64 bits.)
     const billionths x{rational{1, 1000}};
     const auto       x3 = lift_unwrap(x * x * x);
     EXPECT_TRUE(x3 == rational(1, 1'000'000'000));

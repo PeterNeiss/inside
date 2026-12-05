@@ -9,7 +9,7 @@
 //
 //   4 inputs in [0,50]  ->  sum in [0,200]
 //     native checked : 3 checks (one per addition)
-//     num<checked> : 0 checks
+//     num<checked>   : 0 checks
 //
 // Zero, not one: four values in [0,50] sum to [0,200], which is exactly the
 // declared range of `total`, so even the final store is proved safe at compile
@@ -17,7 +17,7 @@
 //
 //     endbr64; add %esi,%edi; add %edx,%edi; lea (%rdi,%rcx,1),%eax; ret
 //
-// Widen `total` to [0,199] and the store check reappears -- the proof is
+// Narrow `total` to [0,199] and the store check reappears -- the proof is
 // genuinely being done, not skipped.
 //
 //   g++-16 -std=c++26 -freflection -O2 -I ../../include p03_check_elision.cpp -o p03 && ./p03
@@ -61,8 +61,8 @@ struct checked_u8
   }
 };
 
-using part  = num<{0, 50}, checked>;    // an input
-using total = num<{0, 200}, checked>;   // the declared result range
+using part  = id<"[0..50]">;    // an input (checked, the default)
+using total = id<"[0..200]">;   // the declared result range
 
 template<typename F>
 static double time_ns_per_op(F&& f)
@@ -134,7 +134,7 @@ int main()
   std::printf("%-24s %8.3f %9.1f%% %8s\n", "native unchecked", raw, 100.0 * raw / raw, "0");
   std::printf("%-24s %8.3f %9.1f%% %8s\n", "native checked",   native, 100.0 * raw / native, "3");
   std::printf("%-24s %8.3f %9.1f%% %8s\n", "num<checked>",   num_chain, 100.0 * raw / num_chain, "0");
-  std::printf("\ninside<checked> vs native checked: %.1f%% "
+  std::printf("\nnum<checked> vs native checked: %.1f%% "
               "(>100%% means libq is faster)\n", 100.0 * native / num_chain);
   return 0;
 }

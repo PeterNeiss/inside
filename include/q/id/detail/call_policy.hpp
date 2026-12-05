@@ -12,13 +12,13 @@
 #include <type_traits>
 
 // The run-time policy of a call or store:
-// detail::call_policy<F, E>, compile-time flags F plus an optional E holding an q::error& (empty by EBO otherwise);
+// detail::call_policy<F, E>, compile-time flags F plus an optional E holding a q::error& (empty by EBO otherwise);
 // make_policy<F>(); and with_flags<O>(pol), a call's policy under the flags O, keeping its error&.
 // The proxies of b.with<F>(), b.on_error(ec) and on_*() are in id/detail/policy_ref.hpp.
 namespace q
 {
   // call_policy derives from E for EBO: the reporting form (E == empty_ref) is zero-sized,
-  // call_policy(ec) carries an q::error& (E == error_ref).
+  // call_policy(ec) carries a q::error& (E == error_ref).
   // No virtuals; the error channel reports `error` directly, with no <system_error>.
   // Users spell it make_policy<F>() or make_policy<F>(ec), or pass a flag.
   namespace detail
@@ -109,7 +109,7 @@ namespace q
     // A policy that reports into an error& (on_error(ec), make_policy<F>(ec)):
     // the free functions then report a failure into it as well as returning the std::unexpected.
     template <typename Pol>
-    inline constexpr bool reports_into_errc = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
+    inline constexpr bool reports_into_error = std::is_base_of_v<error_ref, std::remove_cvref_t<Pol>>;
   } // namespace detail
 
   template <policy_flag F = detail::none>
@@ -130,7 +130,7 @@ namespace q
     template <typename Result, typename P>
     constexpr std::expected<Result, error> report_or_unexpected(P&& policy, error code)
     {
-      if constexpr (reports_into_errc<P>)
+      if constexpr (reports_into_error<P>)
         policy.report(code);
       return std::unexpected{code};
     }
@@ -140,7 +140,7 @@ namespace q
     template <policy_flag O, class Pol>
     constexpr auto with_flags(Pol&& pol)
     {
-      if constexpr (reports_into_errc<Pol>)
+      if constexpr (reports_into_error<Pol>)
         return call_policy<O, error_ref>{pol.Code};
       else
         return call_policy<O, empty_ref>{};

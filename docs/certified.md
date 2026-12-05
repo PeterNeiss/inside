@@ -6,9 +6,9 @@ Regenerate with `cmake --build <build-dir> --target libq.certify_report` (an opt
 Every input of each pair was computed twice, as a run-time call and on the integer path alone (what
 constant evaluation and an `LIBQ_MATH_NO_FP` build compute). A certified pair has no input where
 the two differ and no result left undecided at the engine's precision cap: every result is the correctly
-rounded point, the same in every build. The hash covers every result, so a build on another compiler,
-platform or FPU reproduces it exactly. Every CI configuration checks the pairs up to 2^20 inputs, and
-the weekly run all of them.
+rounded point, the same in every build. The hash covers every result, so a build on another platform,
+FPU or GCC version reproduces it exactly. CI's optimized configurations check the pairs up to 2^20
+inputs, its debug ones those up to 4096, and the weekly run all of them.
 [advanced/certify.md](advanced/certify.md) explains the tool, the hash, and how to certify the grids of your own program.
 
 ## Library pairs
@@ -72,8 +72,8 @@ more inputs than exhaustion can compute.
 | `acos` | `{[-1, 1], 1/4096} round_half_away` | `{[0, 3217/1024], 1/4096} round_half_away` | 8193 | 0 | 0 | `810c89e56e31b187e823abde7186179ad08f700097c20a5686f720de16b86e4f` | certified |
 | `atan2` | `{[-1, 1], 1/16384} round_half_away × {[-1, 1], 1/16384} round_half_away` | `{[-3217/1024, 3217/1024], 1/16384} round_half_away` | 1073807361 | 0 | 0 | `0ea93bb107289163a5a711080b2cd223197ba1d0cdefe478bf4ac1af66f1191d` | certified |
 | `hypot` | `{[-1, 1], 1/16384} round_half_away × {[-1, 1], 1/16384} round_half_away` | `{[0, 23171/16384], 1/16384} round_half_away` | 1073807361 | 0 | 0 | `5e3d50b8cd3b9da832a977a3aa1faae71d5e4b55ac1bf466c46344bd276fcd70` | certified |
-| `atan2` | `{[-1024, 1024], 1/256} round_half_away × {[-1024, 1024], 1/256} round_half_away` | `{[-3294199/1048576, 3294199/1048576], 1/1048576} round_half_away` | 274878955521 | – | – | – | skipped: 274.9 G inputs, over --max-slots (~14 h 43 min) |
-| `hypot` | `{[-1024, 1024], 1/256} round_half_away × {[-1024, 1024], 1/256} round_half_away` | `{[0, 46341/32], 1/256} round_half_away` | 274878955521 | – | – | – | skipped: 274.9 G inputs, over --max-slots (~19 h 38 min) |
+| `atan2` | `{[-1024, 1024], 1/256} round_half_away × {[-1024, 1024], 1/256} round_half_away` | `{[-3294199/1048576, 3294199/1048576], 1/1048576} round_half_away` | 274878955521 | – | – | – | skipped: 274.9 G inputs, over --max-slots (~11 h 10 min) |
+| `hypot` | `{[-1024, 1024], 1/256} round_half_away × {[-1024, 1024], 1/256} round_half_away` | `{[0, 46341/32], 1/256} round_half_away` | 274878955521 | – | – | – | skipped: 274.9 G inputs, over --max-slots (~25 h 21 min) |
 
 ### audio_math.cpp
 
@@ -118,8 +118,8 @@ more inputs than exhaustion can compute.
 
 | function | input | output | inputs | guesses | fp ≠ integer | SHA-256 of the results | verdict |
 |:--|:--|:--|--:|--:|--:|:--|:--|
-| `sin` | `{[0, 4611686018427387903], 1} checked` | `{[-1, 1], 1/4503599627370496} round_half_away` | 4611686018427387904 | – | – | – | skipped: 4.6e+18 inputs, over --max-slots (~7.9e+04 years) |
-| `cos` | `{[0, 4611686018427387903], 1} checked` | `{[-1, 1], 1/4503599627370496} round_half_away` | 4611686018427387904 | – | – | – | skipped: 4.6e+18 inputs, over --max-slots (~8.2e+04 years) |
+| `sin` | `{[0, 4611686018427387903], 1} checked` | `{[-1, 1], 1/4503599627370496} round_half_away` | 4611686018427387904 | – | – | – | skipped: 4.6e+18 inputs, over --max-slots (~8e+04 years) |
+| `cos` | `{[0, 4611686018427387903], 1} checked` | `{[-1, 1], 1/4503599627370496} round_half_away` | 4611686018427387904 | – | – | – | skipped: 4.6e+18 inputs, over --max-slots (~8.3e+04 years) |
 
 ### solar_system.cpp
 

@@ -476,7 +476,7 @@ TEST(DivisionTest, quotient_grid_reaching_2_pow_63) {
 }
 
 // Integer division by a divisor reaching INT64_MIN: the quotient grid was
-// formed from 7/2^63, past the 64-bit rational (C++23 did not compile).
+// formed from 7/2^63, past the 64-bit rational.
 TEST(DivisionTest, integer_division_by_an_int64_min_divisor) {
     constexpr std::int64_t i64_min = INT64_MIN;
     constexpr std::int64_t i64_max = INT64_MAX;

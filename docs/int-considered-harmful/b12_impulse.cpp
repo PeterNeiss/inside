@@ -20,15 +20,15 @@ concept addable = requires(A a, B b) { a + b; };
 
 int main()
 {
-  quantity<lbf_s, num<{0, 100}>> reported{10, lbf_s};   // ground software: lbf·s
-  quantity<n_s, num<{0, 1000}>>  budget{100, n_s};      // navigation: N·s
+  id<"[0..100] [lbf*s]"> reported{10, lbf_s};   // ground software: lbf·s
+  id<"[0..1000] [N*s]">  budget{100, n_s};      // navigation: N·s
 
   // The sum runs in a common unit; both conversions are exact rescales.
   auto total = budget + reported;
   std::cout << "100 N·s + 10 lbf·s = " << total.in(n_s) << "\n";
 
   // An impulse and a length do not add: the expression is ill-formed.
-  quantity<si::metre, num<{0, 1000}>> d{5, si::metre};
+  id<"[0..1000] [m]"> d{5, si::metre};
   static_assert(!addable<decltype(budget), decltype(d)>);
   std::cout << "N·s + m            : does not compile\n";
   return 0;

@@ -79,7 +79,7 @@ TEST(IdTextTest, steps_and_bounds) {
     static_assert(spells("[-1..1] <7>", grid{{-1, 1}, max_denominator{7}}));
 }
 
-TEST(IdTextTest, numbers_read_as_the_ins_literal_reads_them) {
+TEST(IdTextTest, numbers_read_as_the_q_literal_reads_them) {
     static_assert(spells("[0..1e9]", grid{0, 1'000'000'000}));
     static_assert(spells("[0..1'000]", grid{0, 1000}));
     static_assert(spells("[0..0.25]", grid{0, 0.25_q}));

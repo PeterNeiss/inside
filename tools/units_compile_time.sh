@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 # Compile time of units.hpp: the best of three wall times for four TUs,
-#   base     id.hpp (what units.hpp builds on; its text is units_io.hpp)
+#   base     id.hpp (what units.hpp builds on; its text is units/io.hpp)
 #   include  units.hpp, nothing used
 #   plain    the same N expressions' num arithmetic without units (the
 #            grids each one instantiates): the part units.hpp does not add
@@ -23,7 +23,7 @@ printf '#include <q/units.hpp>\nint main() {}\n' > "$DIR/include.cpp"
 {
   echo '#include <q/units.hpp>'
   echo 'using namespace q;'
-  echo '// The kernels keep the old spellings: names of the ids they mean.'
+  echo '// The expressions keep the old spellings, as local aliases of the ids they mean.'
   echo 'template <q::grid G, q::policy_flag P = q::checked>'
   echo 'using num = q::id<q::key{G, P}>;'
   echo 'template <q::reference R, class Rep>'

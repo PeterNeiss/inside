@@ -371,13 +371,13 @@ namespace q
       detail::assign_grid_number(*this, value, make_policy<P>());
     }
     template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
-      requires detail::reports_into_errc<Pol>
+      requires detail::reports_into_error<Pol>
     constexpr id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);
     }
     template <std::same_as<grid_number> V, detail::one_shot_policy Pol>
-      requires(!detail::reports_into_errc<Pol>)
+      requires(!detail::reports_into_error<Pol>)
     consteval id(const V& value, Pol&& pol) : holder{detail::default_raw<id>}
     {
       store_with(value, pol);

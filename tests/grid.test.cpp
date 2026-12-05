@@ -52,8 +52,8 @@ TEST(GridTest, grid_construction_and_max_notch) {
 }
 
 // _q points and num values work as grid corners
-TEST(GridTest, just_num_values_work_as_grid_corners) {
-    // Corners are `rational`, so a num converts via its implicit operator rational().
+TEST(GridTest, point_nums_work_as_grid_corners) {
+    // Corners are grid numbers, so a point num (30_q) converts to one.
     static_assert(grid{0, 30_q} == grid{0, 30});
     static_assert(grid{5_q, 10_q} == grid{5, 10});
     static_assert(grid{2_q} == grid{2}); // 1-arg point grid
@@ -589,8 +589,8 @@ TEST(LiteralsTest, r_literal_hex_float_binary_exponent_p) {
     static_assert(0x1p-14_r == rational{1, 16384}); // Q14 notch
 }
 
-// _q literal: produces point num (std::cw<value>)
-TEST(LiteralsTest, q_literal_produces_point_num_just_value) {
+// _q literal: produces a point num
+TEST(LiteralsTest, q_literal_produces_a_point_num) {
     constexpr auto five = 5_q;
     static_assert(lower_of<decltype(five)> == 5);
     static_assert(upper_of<decltype(five)> == 5);
@@ -617,7 +617,7 @@ TEST(LiteralsTest, a_b_b_b_rational_a_b_value_equivalent_expected_wrapped) {
 }
 
 // _r and _q agree
-TEST(LiteralsTest, r_and_ins_agree) {
+TEST(LiteralsTest, r_and_q_agree) {
     static_assert(1.25_q == 1.25_r);
     static_assert(0x1p-14_q == 0x1p-14_r);
     static_assert(1.5e2_q == 1.5e2_r);

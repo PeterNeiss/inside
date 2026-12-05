@@ -13,8 +13,8 @@ using namespace q;
 
 int main()
 {
-  using val = num<{-100, 100}>;
-  using pos = num<{1, 100}>;   // divisor grid excludes zero
+  using val = id<"[-100..100]">;
+  using pos = id<"[1..100]">;    // divisor grid excludes zero
 
   val n{-7};
   pos d{2};
@@ -25,8 +25,8 @@ int main()
 
   // Or, if you ask for a rounding, the one you name -- per call.
   std::cout << "round_half_away     = " << div(n, d, round_half_away) << "\n";
-  std::cout << "round_floor       = " << div(n, d, round_floor) << "\n";
-  std::cout << "round_ceil        = " << div(n, d, round_ceil) << "\n";
-  std::cout << "round_toward_zero = " << div(n, d, round_toward_zero) << "\n";
+  std::cout << "round_floor         = " << div(n, d, round_floor) << "\n";
+  std::cout << "round_ceil          = " << div(n, d, round_ceil) << "\n";
+  std::cout << "round_toward_zero   = " << div(n, d, round_toward_zero) << "\n";
   return 0;
 }

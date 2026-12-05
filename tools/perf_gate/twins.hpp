@@ -25,9 +25,8 @@
 #include <type_traits>
 
 namespace twin {
-namespace bi = q;
 namespace bd = q::detail;
-using gr     = bd::grid_number;
+using gr     = q::grid_number;
 using gi     = bd::grid_int;
 using i64    = std::int64_t;
 using i128   = __int128;
@@ -36,9 +35,9 @@ enum class mode { trunc, floor, ceil, half_away, half_even };
 enum class range { none, check, clamp, wrap };
 
 // The mode of a policy, as the library reads it (rounding_of).
-template <bi::policy_flag P>
+template <q::policy_flag P>
 inline constexpr mode mode_of = [] {
-    if constexpr (!bi::has_flag(P, bd::snap))
+    if constexpr (!q::has_flag(P, bd::snap))
         return mode::trunc; // not rounding: a store must be exact (checked)
     else
         switch (bd::rounding_of(P)) {
@@ -54,12 +53,12 @@ inline constexpr mode mode_of = [] {
             return mode::trunc;
         }
 }();
-template <bi::policy_flag P>
-inline constexpr bool rounds = bi::has_flag(P, bd::snap);
-template <bi::policy_flag P>
-inline constexpr range range_of = (P & bi::clamp)               ? range::clamp
-                                  : (P & bi::wrap)              ? range::wrap
-                                  : bi::has_flag(P, bi::unsafe) ? range::none
+template <q::policy_flag P>
+inline constexpr bool rounds = q::has_flag(P, bd::snap);
+template <q::policy_flag P>
+inline constexpr range range_of = (P & q::clamp)               ? range::clamp
+                                  : (P & q::wrap)              ? range::wrap
+                                  : q::has_flag(P, q::unsafe) ? range::none
                                                                 : range::check;
 
 // The encoding of B: value = raw·S + O.
@@ -67,8 +66,8 @@ template <class B>
 struct enc {
     using raw                   = bd::raw_t<B>;
     static constexpr bool index = bd::index_storage<B>;
-    static constexpr gr   S     = index ? bi::notch_of<B> : gr{1};
-    static constexpr gr   O     = index ? bi::lower_of<B> : gr{0};
+    static constexpr gr   S     = index ? q::notch_of<B> : gr{1};
+    static constexpr gr   O     = index ? q::lower_of<B> : gr{0};
     static constexpr i64  lo    = static_cast<i64>(bd::raw_lo_exact<B>);
     static constexpr i64  hi    = static_cast<i64>(bd::raw_hi_exact<B>);
 };
@@ -175,7 +174,7 @@ template <class B, range R, mode M, bool Rounds>
 constexpr auto store_int(i64 n) {
     constexpr lin l  = make_lin(gr{1} / enc<B>::S, -enc<B>::O / enc<B>::S);
     using raw        = typename enc<B>::raw;
-    constexpr gr  lo = bi::lower_of<B>, hi = bi::upper_of<B>;
+    constexpr gr  lo = q::lower_of<B>, hi = q::upper_of<B>;
     constexpr i64 nlo =
         to64(bd::grid_numerator(lo) / bd::grid_denominator(lo)) + (lo < gr{0} ? 0 : (den(lo) == gi{1} ? 0 : 1));
     constexpr i64 nhi =

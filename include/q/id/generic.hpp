@@ -92,7 +92,7 @@ namespace q
     template <typename L, typename Pol>
     using twin_with = with_flags_t<L, flags_with<L, Pol>>;
     template <typename L, typename R, typename Pol>
-    concept store_proven_with = store_proven<twin_with<L, Pol>, R, flags_with<L, Pol>> || reports_into_errc<Pol>;
+    concept store_proven_with = store_proven<twin_with<L, Pol>, R, flags_with<L, Pol>> || reports_into_error<Pol>;
 
     // R's notch for a diagnostic (0 for a non-num, which never fails there).
     template <typename R>

@@ -28,32 +28,27 @@ TYPES=(
   'S|id<"[0..100] [S]">'
   'velocity|id<"[0..100] [m/s]{velocity}">'
   'point in C|decltype(point<si::degree_Celsius>(id<"[-50..50]">{20}))'
-  'ftm, unit<>|id<"[0..100] [ftm]">'
-  'ftm, defined_by|id<"[0..100] [ftm]">'
-  'cts, base_unit<>|id<"[0..100] [cts]">'
-  'cts, defined_by|id<"[0..100] [cts]">'
+  'ftm|id<"[0..100] [ftm]">'
+  'cts|id<"[0..100] [cts]">'
   'unit m|std::remove_cvref_t<decltype(si::metre)>'
   'unit km/h|decltype(si::kilo(si::metre) / si::hour)'
-  'unit ftm, defined_by|std::remove_cvref_t<decltype(ftm)>'
+  'unit ftm|std::remove_cvref_t<decltype(ftm)>'
+  'unit cts|std::remove_cvref_t<decltype(cts)>'
   'unit i·i|decltype(i * i)'
   'reference height[m]|decltype(isq::height[si::metre])'
 )
 
-# Units of your own (in q::units, where a text reads them): one-line (content-keyed) and named (defined_by).
+# Units of your own, in q::units, where a text reads them. A unit's type is its text, so a one-line unit and a named
+# one (defined_by) print and mangle alike.
 prologue() {
   printf '#include <q/units.hpp>\n'
   printf 'using namespace q;\n'
   printf 'namespace q::units {\n'
-  printf 'inline constexpr auto     ftm_line = unit<"ftm", 1.8288_q * si::metre>;\n'
-  printf 'inline constexpr unit_def ftm_def{"ftm", 1.8288_q * si::metre};\n'
-  printf 'inline constexpr auto     ftm = defined_by<ftm_def>;\n'
-  printf 'inline constexpr auto     cts_line = base_unit<"cts", "count">;\n'
-  printf 'inline constexpr kind_def count_def{"count", base_dimension<"count">};\n'
-  printf 'inline constexpr unit_def cts_def{"cts", defined_by<count_def>};\n'
-  printf 'inline constexpr auto     cts = defined_by<cts_def>;\n'
-  printf 'inline constexpr auto     e1 = basis_vector<"e1", geometric<+1>>;\n'
-  printf 'inline constexpr auto     e2 = basis_vector<"e2", geometric<+1>>;\n'
-  printf 'inline constexpr auto     i = unit<"i", e1 * e2>;\n'
+  printf 'inline constexpr auto ftm = unit<"ftm", 1.8288_q * si::metre>;\n'
+  printf 'inline constexpr auto cts = base_unit<"cts", "count">;\n'
+  printf 'inline constexpr auto e1  = basis_vector<"e1", geometric<+1>>;\n'
+  printf 'inline constexpr auto e2  = basis_vector<"e2", geometric<+1>>;\n'
+  printf 'inline constexpr auto i   = unit<"i", e1 * e2>;\n'
   printf '}\n'
 }
 

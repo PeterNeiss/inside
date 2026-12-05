@@ -1,6 +1,6 @@
 // EXPECT: across a distinct kind's boundary
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
-// kind_cast cannot cross an distinct boundary (rad → a dimensionless 1).
+// kind_cast cannot cross a distinct kind's boundary (rad → a dimensionless 1).
 #include <q/units.hpp>
 
 int main() {

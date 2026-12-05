@@ -5,7 +5,7 @@
 // `valgrind --tool=cachegrind` and compares the total retired-instruction count
 // (Ir) against tests/perf_baseline.json within a tolerance. Instruction counts
 // are deterministic regardless of host load, so this is a stable signal even on
-// noisy shared CI runners — unlike wall-clock timing.
+// a busy machine — unlike wall-clock timing.
 //
 // One workload per baseline key, selected by argv[1] (default
 // "integer_qformat", the original combined add workload):
@@ -26,8 +26,8 @@
 //                       onto a 2^-20 grid (units/geoalg.hpp, the double tier)
 //
 // The work is intentionally small and scaled by LIBQ_PERF_SCALE so cachegrind
-// (~20-50x slowdown) stays well inside the CI time budget. Bump the scale for a
-// deeper local run; baselines are captured at scale 1.
+// (~20-50x slowdown) stays short. Bump the scale for a deeper run; baselines are
+// captured at scale 1.
 //
 // Everything funnels into a volatile sink so the optimizer can't elide the work,
 // and the input sequence is a fixed integer recurrence (no RNG) so the

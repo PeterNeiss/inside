@@ -78,7 +78,7 @@ and the [certified math pairs](certified.md).
 
 Each header includes what it needs and nothing more, so a translation unit
 pays only for the features it includes: `id.hpp` parses in about 0.6 s,
-most of it the standard library, `units.hpp` and `math.hpp` in about 1.7 s.
+most of it the standard library, `units.hpp` and `math.hpp` in about 1.8 s.
 
 ## Examples
 

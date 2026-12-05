@@ -1185,7 +1185,7 @@ TEST(NumbersTest, scale_pow2_matches_ldexp) {
 }
 } // namespace numbers_tests
 
-// Sanity checks for the overflow-detecting wrappers (GCC/Clang builtins):
+// Sanity checks for the overflow-detecting wrappers (GCC builtins):
 // boundary values per width, signedness, and use in constant evaluation.
 namespace overflow_tests {
 using namespace q;

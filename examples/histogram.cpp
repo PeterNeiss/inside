@@ -71,8 +71,8 @@ int main()
   std::cout << "bin          count\n";
   for (bin b : values<bin>)
   {
-    const auto lo{b * (10_q * ms)}; // {0,9}×{10,10} ms → {0,90} ms
-    bin_label  hi{lo + 9_q * ms};   // {9,99} ms: fits bin_label statically
+    const auto lo{b * (10_q * ms)}; // [0..9] × 10 ms → [0..90] ms
+    bin_label  hi{lo + 9_q * ms};   // [9..99] ms: fits bin_label statically
     std::cout << " " << lo << " - " << hi << "  " << bins[b] << "\n";
   }
 

@@ -77,7 +77,7 @@ rule.
 **Point operands.** A point (`std::cw<c>`, `1_q`: Lower == Upper, notch 0) in a
 product scales the other operand's lattice: `grid × point{c}` has notch N·|c|
 rather than 0, so the product keeps integer storage, and
-`multiplication::point_scale` reuses the operand's offset as the result's
+`detail::point_scale` reuses the operand's offset as the result's
 (counted from the far end for c < 0): no multiply at all.
 
 **Unanchored operands.** A sum lies on (La + Lb) + gcd(Na, Nb)·ℤ, so `+` keeps
@@ -258,7 +258,7 @@ four-level cascade:
 │                                  x.with<F>() = …                 │
 │                                       │ none                     │
 │                                       ▼                          │
-│ 3. the type's policy             id<key{G, clamp}>, id<key{G, P}>  │
+│ 3. the type's policy             id<"[0..9] clamp">              │
 │                                       │ P does not handle it     │
 │                                       ▼                          │
 │ 4. no channel                    a compile error (or a constant) │
@@ -287,10 +287,10 @@ decides whether step 4 runs, and whether a zero divisor is checked: true
 unless P carries `unsafe_marker`, so every policy is checked unless it says
 `unsafe`. A call's policy is a `detail::call_policy<F, E>` (id/detail/call_policy.hpp), from
 a flag or `make_policy<F>(ec)`. The bit
-values are listed in [Reading compiler errors](advanced/diagnostics.md#decoding-a-num).
+values are those of `id/policy_flag.hpp`.
 
 The cascade lives in `id/detail/assignment.hpp` and `id/detail/assign_exact.hpp`:
-`dispatch_out_of_range` (shared by every source kind), `try_clamp_or_fail` (a
+`dispatch_out_of_range` (shared by every source kind), `clamp_or_fail` (a
 num source), `handle_out_of_range` (an integral source), and `apply_clamp`
 and `apply_wrap`. The `is_*_action<A>` traits in `policy_flag.hpp` decide
 which step takes a given set of hooks. A quantity's hooks wrap the num's
@@ -337,7 +337,7 @@ Two shapes, by role:
 | Shape | Role | Why |
 |---|---|---|
 | the policy cascade (`error&`, clamp, wrap, hooks; else a compile error) | **storing** a value into a num: construction, assignment, compound assignment | the caller chose the failure behaviour on the type or the store |
-| `std::expected<T, error>` | every fallible **result**: arithmetic (`/`, `%` by a grid holding 0), queries (`to<T>()`, `try_make`, `parse`) and math (`tan`, `pow`, `sqrt` of a grid that crosses 0) | the caller tests the result and can read the cause; it chains through the lift operators |
+| `std::expected<T, error>` | every fallible **result**: arithmetic (`/`, `%` by a grid holding 0), queries (`to<T>()`, `try_make`, `parse`) and math (`pow` where 0 to a negative power is possible, `fmod` by a grid holding 0, a named output the result can leave) | the caller tests the result and can read the cause; it chains through the lift operators |
 
 `std::expected<num, error>` is larger than a num (a flag and an `error`),
 so it appears only as a **parameter or return value**, never as stored state
@@ -351,9 +351,10 @@ can fail: a result the grids prove total stays a plain num.
 | `a / b`, `a % b`, divisor grid without 0 | num | total |
 | `a / b`, `a % b`, divisor grid with 0 | expected | `division_by_zero` |
 | `math::sin`, `cos`, `exp`, `log`, … | num | total over the asserted domain |
-| `math::tan` | expected | `division_by_zero` (a pole), `overflow` (past `Out`) |
-| `math::pow` | expected | `domain_error` (a negative base), `division_by_zero` (0 to a negative power), `overflow` |
-| `math::sqrt` of a grid that crosses 0 | expected | `domain_error` |
+| `math::tan` into a named `Out` | expected | `overflow` (past `Out`); a pole in the input interval does not compile |
+| `math::pow` | expected where 0 to a negative power is possible | `division_by_zero`, `overflow` (past a named `Out`); a base grid below 0 does not compile |
+| `math::fmod(x, y)`, `y`'s grid holding 0 | expected | `division_by_zero` |
+| `math::sqrt` | num | total: a grid reaching below 0 does not compile |
 | `to<T>()` | `T` where the grid proves it total, else expected | `overflow`, `rounding_error` |
 | `try_make`, `parse` | expected | `overflow`, `rounding_error`, `invalid_format` (text) |
 | construction, assignment | the cascade | by the channel: `overflow`, `rounding_error`, `not_finite` |
@@ -393,7 +394,9 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 
 | Header | Holds |
 |---|---|
+| `fwd.hpp` | the forward declarations (below): names the types, defines none |
 | `id.hpp` | the umbrella of the number: the core and `id/compare.hpp`, `casts.hpp`, `arithmetic.hpp`, `range.hpp`, `cursor.hpp`, `numeric_limits.hpp` |
+| `id/key.hpp` | `key` (a type's grid, policy and unit as text or values) and the declaration of `id<key>`: what `fwd.hpp` names (part of the umbrella) |
 | `id/compare.hpp` | `<=>` and `==` across grids and against integers and `rational` (a floating point is a deleted overload) |
 | `id/grid.hpp` | `grid`, `bounds`, `max_denominator`, `raw_for`, the grid operators |
 | `id/interval.hpp` | `interval`, its operators, `includes`/`excludes`/`overlaps` |
@@ -408,13 +411,19 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `id/formats.hpp` | the native aliases `uint8` … `uq16_16`, `clamp_counter`, `wrap_counter` (opt-in) |
 | `id/io.hpp` | the text of nums: `to_string`, `to_string_debug`, `<<`, `>>`, `parse(string_view)`, `std::formatter`, `type_name_of`. Opt-in; with `units/io.hpp` the only headers that bring `<ostream>` and `<format>` |
 | `id/random.hpp` | `uniform<B>(rng)` (opt-in, `<random>`) |
-| `math.hpp` | `q::math`: the grid operations, `unit_amplitude<K>`, the transcendentals ([Math](guide/math.md)); includes `math/constants.hpp` |
-| `math/constants.hpp` | the 18 math constants as rationals below 2³¹; needs only `id.hpp` |
+| `id/mdspan.hpp` | `std::mdspan` with nums (opt-in): `extents_of`, `index_for`, `indices`, value and raw accessors, exact `sum`, `dot`, matrix products, `transform_into` |
+| `math.hpp` | `q::math`: the grid operations, `unit_amplitude<K>`, the transcendentals ([Math](guide/math.md)); includes `math/constants.hpp` and `math/integer.hpp` |
+| `math/constants.hpp` | the 18 math constants, computed while compiling to the precision each use needs (correctly rounded onto an output, or the simplest fraction within 2⁻³² of an operand's resolution) |
+| `math/integer.hpp` | `factorial`, `binomial`, `falling_factorial`, `rising_factorial`, `multinomial`, `gcd`, `lcm`: exact, on integer grids |
 | `units.hpp` | the umbrella of the units: `units/core.hpp` and `units/systems.hpp` |
-| `units/core.hpp` | the machinery without the catalog: `units/detail/algebra.hpp`, `quantity.hpp`, `point.hpp`; enough for units of your own |
+| `units/core.hpp` | the machinery without the catalog: `units/detail/algebra.hpp`, `define.hpp`, `quantity.hpp`, `point.hpp`; enough for units of your own |
 | `units/systems.hpp` | the catalog: `isq`, `si`, `si2019`, `international`, `percent`, `per_mille` |
 | `units/io.hpp` | the text of quantities: `unit_symbol`, `to_string`, `<<`, `std::formatter`, `parse<Q>` (opt-in, through `id/io.hpp`) |
 | `units/math.hpp` | math on quantities: roots, trig (with π-scaled angles), `atan2`, `hypot`, the number functions, `value_cast` across π |
+| `units/geoalg.hpp` | geometric algebra on units: multivectors (sums of different blades), `wedge`, the contractions, `reverse`, `grade<K>`, `inverse`, `dual`, `regressive` |
+| `units/polynomial.hpp` | polynomials in variables of your own: `substitute`, `derivative`, `antiderivative`, `divmod` |
+| `units/mdspan.hpp` | `std::mdspan` with quantities (opt-in, through `id/mdspan.hpp`) |
+| `units/random.hpp` | `uniform<Q>(rng)` for quantities (opt-in, through `id/random.hpp`) |
 | `units/constants.hpp` | `q::constants::`, the physical constants |
 
 **Implementation headers** (each folder's `detail/`)
@@ -436,7 +445,9 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `id/detail/addition.hpp`, `multiplication.hpp`, `division.hpp` | `addition<L, R>`, `multiplication<L, R>`, `division<L, R, F>`, `modulo<L, R, F>`, `divmod_result` |
 | `id/detail/diag_text.hpp` | `diag_text`: `static_assert` messages with values |
 | `id/detail/rational.hpp` | `rational` and its checked and unchecked arithmetic |
-| `id/detail/number_text.hpp` | the literal and text grammar, and `detail`'s `_r` literal |
+| `id/detail/number_text.hpp` | the number grammar of the literals and of text |
+| `id/detail/id_text.hpp` | the grammar of a type's text (`"[0..10) 1/4 clamp"`) and its canonical text |
+| `id/detail/constant.hpp` | `std::cw<V>` as the point V in the operators, comparisons and stores |
 | `id/detail/float_bits.hpp` | floating points from their IEEE-754 bits: `frexp`, `ldexp`, `is_finite`, `abs_fraction` |
 | `id/detail/grid_rational.hpp` | the grid-number vocabulary (§2a) |
 | `id/detail/big_rational.hpp` | `big_int`, `big_rational`: the values of grid numbers past 64 bits, interned |
@@ -453,6 +464,11 @@ the same split: `units.hpp` holds no text, `units/io.hpp` prints,
 | `units/detail/define.hpp` | the declarations of your own: `unit`, `kind`, `base_dimension`, `base_unit`, `origin`, `basis_vector`, `pi` |
 | `units/detail/quantity.hpp` | `id<quantity_key<R, Rep>>`: construction, arithmetic, casts, num's algorithms on quantities |
 | `units/detail/point.hpp` | `id<point_key<R, O, Rep>>`: points from an origin, their shifts and comparisons |
+| `units/detail/keys.hpp` | `unit_key`, `reference_key` and the tag types they key (`unit_t`, `reference_t`, `kind_t`, `origin_t`): what `fwd.hpp` names of the units |
+| `units/detail/unit_grammar.hpp` | the grammar of a unit's text and the units a text may name (found by reflection in `q::units`) |
+| `units/detail/unit_key.hpp` | a quantity's type as text: its unit, kind and origin read where the type is named, written back canonically |
+| `units/detail/unit_text.hpp` | a quantity read from text: the unit it names and the exact factor into the quantity's (`units/io.hpp`) |
+| `units/detail/geoalg_exp.hpp`, `geoalg_log.hpp` | `math::exp`, `log` and `sqrt` of a multivector, each part rounded once (`units/math.hpp`) |
 
 `fwd.hpp` holds the forward declarations: `id/key.hpp` (a key is a
 template argument of class type, so it is complete) and
@@ -483,8 +499,8 @@ computed, not sorted, and m·s equals s·m. Identity is by content: a unit by it
 and origin; a kind by its name, dimension, recipe, kind boundary and parent
 chain. A kind or origin reference inside these values is a plain pointer that
 is never null: none is the named object `kind_def::none` or `origin_def::none`, told by its
-empty name, because some compilers do not fold `&obj == nullptr` in constant
-expressions. A reference is its kind, unit, whether the kind is the unit's
+empty name, because under GCC's `-fsanitize=undefined` `&obj == nullptr` (and
+under `-fsanitize=pointer-compare` `&a == &b`) is no constant expression. A reference is its kind, unit, whether the kind is the unit's
 own, and the kinds of a product; a quantity's type spells it as the text of
 its key, so the reference itself prints only where it is a template argument.
 
