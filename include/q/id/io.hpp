@@ -39,7 +39,7 @@ namespace q
     // a normalized limb whose reciprocal is a constant (limb::div_preinv: two multiplications per limb, no divide),
     // written from the end of a buffer.
     template <std::size_t N, bool S>
-    std::string wide_to_decimal(wide_int<N, S> v)
+    constexpr std::string wide_to_decimal(wide_int<N, S> v)
     {
       constexpr std::uint64_t d  {10'000'000'000'000'000'000ull}; // ≥ 2^63
       constexpr std::uint64_t inv{limb::reciprocal(d)};
@@ -100,35 +100,37 @@ namespace q
       using W = wide_uint<K + 1>;
       W Rem, Den;
 
-      decimal_stream(const wide_uint<K>& num, const wide_uint<K>& den) : Rem{num}, Den{den} {}
+      constexpr decimal_stream(const wide_uint<K>& num, const wide_uint<K>& den) : Rem{num}, Den{den} {}
 
-      std::string whole()
+      constexpr std::string whole()
       {
         const auto [q, r] = W::divmod(Rem, Den);
         Rem = r;
         return wide_to_decimal(q);
       }
-      std::string next(int n)
+      constexpr std::string next(int n)
       {
         std::string out;
         for (; n > 0; n -= 19)
         {
           const int chunk{n < 19 ? n : 19};
           const auto [q, r] = W::divmod(Rem * W{power_of_ten<std::uint64_t>(chunk)}, Den);
-          const std::string part{std::to_string(static_cast<std::uint64_t>(q))};
+          char        digits[20];
+          const auto  end{std::to_chars(digits, digits + sizeof digits, static_cast<std::uint64_t>(q)).ptr};
+          const std::string_view part{digits, static_cast<std::size_t>(end - digits)};
           out.append(static_cast<std::size_t>(chunk) - part.size(), '0') += part;
           Rem = r;
         }
         return out;
       }
-      bool tail() const { return !Rem.is_zero(); }
+      constexpr bool tail() const { return !Rem.is_zero(); }
     };
 
     // The same for 64-bit parts, in builtin integers:
     // the decimal digits by std::to_chars, and the fraction's by one multiplication (den divides 10^digits);
     // past 19 decimals, the wide form.
     template <std::size_t K>
-    std::string fraction_to_string(bool neg, wide_uint<K> num, wide_uint<K> den, int min_digits);
+    constexpr std::string fraction_to_string(bool neg, wide_uint<K> num, wide_uint<K> den, int min_digits);
     inline std::string fraction_to_string_u64(bool neg, std::uint64_t num, std::uint64_t den, int min_digits)
     {
       if (std::has_single_bit(den)) // a binary fraction: reduce by shifting
@@ -186,7 +188,7 @@ namespace q
     // its exact decimal when the reduced denominator is 2^a·5^b (however many digits, and at least min_digits
     // decimals), else "num/den".
     template <std::size_t K>
-    std::string fraction_to_string(bool neg, wide_uint<K> num, wide_uint<K> den, int min_digits)
+    constexpr std::string fraction_to_string(bool neg, wide_uint<K> num, wide_uint<K> den, int min_digits)
     {
       using U = wide_uint<K>;
       const U g{wide_gcd(den, num)};
@@ -279,7 +281,7 @@ namespace q
   } // namespace detail
 
   // A grid number of any size, in the forms of to_string(rational).
-  [[nodiscard]] inline std::string to_string(const grid_number& g);
+  [[nodiscard]] constexpr std::string to_string(const grid_number& g);
 
   [[nodiscard]] inline std::string to_string(interval ival)
   {
@@ -371,7 +373,7 @@ namespace q
   }
 
   // A grid number of any size, in decimal (reads the interned limbs; no new big values are formed at runtime).
-  [[nodiscard]] inline std::string to_string(const detail::big_int& v)
+  [[nodiscard]] constexpr std::string to_string(const detail::big_int& v)
   {
     detail::big::mag m = v.magnitude();
     std::string      out;
@@ -381,7 +383,8 @@ namespace q
       const std::uint64_t rem{detail::limb::div_1(m.data(), m.data(), m.size(),
                                                   std::uint64_t{10'000'000'000'000'000'000ull})};
       detail::big::trim(m);
-      std::string part{std::to_string(rem)};
+      char        digits[20];
+      std::string part(digits, std::to_chars(digits, digits + sizeof digits, rem).ptr);
       if (!m.empty())
         part.insert(0, 19 - part.size(), '0');
       out.insert(0, part);
@@ -392,14 +395,14 @@ namespace q
   namespace detail
   {
     template <std::size_t K>
-    std::string big_fraction_to_string(const big_rational& r)
+    constexpr std::string big_fraction_to_string(const big_rational& r)
     {
       const auto n{r.Num.truncate_to<wide_uint<K>>()}; // two's complement
       return fraction_to_string(r.Num.negative(), r.Num.negative() ? -n : n, static_cast<wide_uint<K>>(r.Den), 0);
     }
   } // namespace detail
 
-  [[nodiscard]] inline std::string to_string(const grid_number& g)
+  [[nodiscard]] constexpr std::string to_string(const grid_number& g)
   {
     const detail::big_rational r{g.big()};
     const int                  bits{r.Num.bit_width() > r.Den.bit_width() ? r.Num.bit_width() : r.Den.bit_width()};
